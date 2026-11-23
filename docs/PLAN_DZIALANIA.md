@@ -1,0 +1,346 @@
+# MovieMatch — Plan działania i architektura projektu
+
+> Dokument roboczy dla zespołu projektowego (proces iteracyjny — aktualizowany wraz z kolejnymi sprintami).
+> Wersja: **1.0 (Start Sprintu 1)**
+
+---
+
+## 1. Cel projektu
+
+**MovieMatch** to responsywna aplikacja webowa (*mobile-first*) służąca do oceniania filmów oraz rekomendowania tytułów **indywidualnie** i **w grupie znajomych** na podstawie algorytmu uczenia maszynowego (wektorów filmów i wektorów preferencji użytkowników).
+
+**Cel Sprintu 1:**
+Dostarczenie działającej wersji aplikacji, w której użytkownik może:
+1. Założyć konto (**FR-02**),
+2. Zalogować się i wylogować (**FR-03**),
+3. Wyszukać film z bazy ~7780 tytułów TMDB oraz wystawić lub zmienić swoją ocenę w skali `1.0–10.0` z dokładnością do `0.1` (**FR-04**).
+
+---
+
+## 2. Stos technologiczny (Tech Stack)
+
+| Warstwa | Technologia | Rola w projekcie |
+| :--- | :--- | :--- |
+| **Frontend (Widoki)** | **HTML5 + Tailwind CSS + lekki JS (`fetch`)** | Interfejs *mobile-first* bez skomplikowanych frameworków SPA. JS służy głównie do wygodnego suwaka ocen oraz późniejszego odświeżania pokoju grupowego. |
+| **Backend główny** | **PHP 8.2** (`PDO`, `$_SESSION`, `password_hash`) | Obsługa formularzy, sesji, logowania, rejestracji, katalogu filmów, zapisywania ocen i zarządzania grupami. |
+| **Baza danych** | **MariaDB** (`InnoDB`, `utf8mb4_unicode_ci`) | Przechowywanie filmów z TMDB, gatunków, słów kluczowych, kont użytkowników, ocen, grup i wektorów. |
+| **Mikroserwis ML** *(od Sprintu 2)* | **Python 3.11 + FastAPI** (`numpy`, `scikit-learn` / embeddingi) | Generowanie wektorów filmów, przeliczanie wektora preferencji użytkownika oraz dobieranie filmów indywidualnie i grupowo. |
+| **Serwer i Infrastruktura** | **Debian 12 (`Dell-Server`) + Caddy/Nginx + Cron** | Hostowanie aplikacji, szyfrowanie **HTTPS**, codzienne automatyczne backupy bazy (`mysqldump`) oraz czyszczenie nieaktywnych grup (6h) i usuniętych kont (24h). |
+
+### Dlaczego taki podział?
+* **PHP łączy się bezpośrednio z MariaDB** — zespół może od razu budować cały Sprint 1 bez blokowania się na mikroserwis ML.
+* **Python (FastAPI)** uruchamiany jest lokalnie na tym samym serwerze (`http://127.0.0.1:8001`) i obsługuje wyłącznie logikę ML. PHP wysyła do niego krótkie lokalne zapytanie HTTP dopiero po zapisaniu oceny lub ankiety oraz przy generowaniu rekomendacji.
+
+---
+
+## 3. Architektura i przepływ danych (Schematy)
+
+### 3.1. Ogólny schemat systemu (Co z czym rozmawia?)
+
+```mermaid
+flowchart LR
+    subgraph Browser["1. Przeglądarka (Telefon / Komputer)"]
+        UI_REG["Formularz rejestracji"]
+        UI_LOG["Formularz logowania"]
+        UI_MOV["Lista filmów i suwak oceny"]
+    end
+
+    subgraph PHP["2. Aplikacja główna (PHP 8.2)"]
+        P_REG["register.php"]
+        P_LOG["login.php + Sesja"]
+        P_MOV["movies.php"]
+        P_RATE["rate_movie.php"]
+    end
+
+    subgraph DB["3. Baza danych (MariaDB)"]
+        T_USERS[("users")]
+        T_MOVIES[("movies, genres, keywords")]
+        T_RATINGS[("ratings")]
+        T_VECTORS[("wektory - Sprint 2")]
+    end
+
+    ML["4. Mikroserwis ML (Python FastAPI) - od Sprintu 2"]
+
+    UI_REG -- "username, email, hasło" --> P_REG
+    UI_LOG -- "login lub email, hasło" --> P_LOG
+    UI_MOV -- "wyszukiwanie / strona" --> P_MOV
+    UI_MOV -- "movie_id + ocena np. 7.4" --> P_RATE
+
+    P_REG -- "Zapis nowego konta" --> T_USERS
+    P_LOG -- "Weryfikacja hasła" --> T_USERS
+    P_MOV -- "Odczyt filmów i ocen" --> T_MOVIES
+    P_MOV --> T_RATINGS
+    P_RATE -- "Dodanie lub edycja oceny" --> T_RATINGS
+
+    P_RATE -. "Sygnał: przelicz wektor" .-> ML
+    ML -. "Czyta oceny i filmy" .-> T_RATINGS
+    ML -. "Zapisuje wektor" .-> T_VECTORS
+```
+
+### 3.2. Przebieg krok po kroku: Rejestracja, Logowanie, Dodanie i Aktualizacja oceny
+
+```mermaid
+sequenceDiagram
+    actor User as Przeglądarka (Użytkownik)
+    participant PHP as Backend (PHP)
+    participant DB as Baza (MariaDB)
+    participant ML as Mikroserwis ML (Python - Sprint 2)
+
+    Note over User,DB: 1. REJESTRACJA KONTA (FR-02)
+    User->>PHP: POST /register.php (username, email, password)
+    PHP->>DB: SELECT id FROM users WHERE email=? OR username=?
+    alt Email lub nazwa użytkownika są zajęte
+        DB-->>PHP: Znaleziono istniejące konto
+        PHP-->>User: Komunikat błędu (blokada rejestracji)
+    else Dane są wolne i poprawne
+        DB-->>PHP: Brak wyników
+        PHP->>PHP: Hashowanie hasła (password_hash)
+        PHP->>DB: INSERT INTO users (username, email, password_hash)
+        DB-->>PHP: Zapisano konto
+        PHP-->>User: Komunikat sukcesu i przekierowanie na /login.php
+    end
+
+    Note over User,DB: 2. LOGOWANIE (FR-03)
+    User->>PHP: POST /login.php (login_lub_email, password)
+    PHP->>DB: SELECT id, username, password_hash FROM users WHERE email=? OR username=?
+    DB-->>PHP: Dane użytkownika
+    PHP->>PHP: Weryfikacja hasła (password_verify)
+    alt Hasło poprawne
+        PHP->>PHP: Zapisuje $_SESSION['user_id'] = id
+        PHP-->>User: Przekierowanie na ekran główny (/movies.php)
+    else Błędny login lub hasło
+        PHP-->>User: Komunikat: Nieprawidłowy login lub hasło
+    end
+
+    Note over User,ML: 3. DODANIE LUB AKTUALIZACJA OCENY (FR-04)
+    User->>PHP: POST /rate_movie.php (movie_id, rating np. 7.4)
+    alt Gość (brak $_SESSION['user_id'])
+        PHP-->>User: Blokada i przekierowanie na /login.php
+    else Zalogowany użytkownik
+        PHP->>PHP: Walidacja skali 1.0 - 10.0 (krok 0.1)
+        PHP->>DB: INSERT INTO ratings (...) ON DUPLICATE KEY UPDATE rating = VALUES(rating)
+        Note right of DB: Nowy film -> dodaje ocenę. Oceniany wcześniej -> aktualizuje ją.
+        DB-->>PHP: Zapisano / Zaktualizowano
+        PHP-->>User: Potwierdzenie nowej oceny w interfejsie
+        PHP--)ML: (Od Sprintu 2) POST http://127.0.0.1:8001/ml/users/{id}/update
+    end
+```
+
+### Najważniejsze zasady tego przepływu:
+1. **Przeglądarka nigdy nie łączy się z bazą bezpośrednio** — zawsze wysyła formularz (lub zapytanie `fetch`) do pliku `.php`.
+2. **Dodawanie nowej oceny i edycja starej obsługiwane są jednym plikiem (`rate_movie.php`) i jednym zapytaniem SQL** (`INSERT ... ON DUPLICATE KEY UPDATE`), dzięki ograniczeniu `UNIQUE (user_id, movie_id)` w tabeli `ratings`.
+3. **Niezależność od Pythona w Sprincie 1:** w pierwszym sprincie działa wyłącznie ścieżka `Przeglądarka -> PHP -> MariaDB`. Sygnał do Pythona dopniemy w Sprincie 2 z krótkim timeoutem, aby awaria/restart mikroserwisu ML nigdy nie blokował zapisu oceny.
+
+---
+
+## 4. Struktura bazy danych (`moviematch`)
+
+Wszystkie tabele działają na silniku **`InnoDB`** z kodowaniem **`utf8mb4_unicode_ci`**.
+
+### 4.1. Diagram relacji (stan na Sprint 1)
+
+```mermaid
+erDiagram
+    USERS {
+        int id PK
+        varchar username UK
+        varchar email UK
+        varchar password_hash
+        tinyint is_active
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    MOVIES {
+        int id PK
+        int tmdb_id UK
+        varchar title
+        text overview
+        int release_year
+        varchar poster_path
+        float vote_average
+        int vote_count
+        varchar original_language
+        varchar director
+    }
+
+    RATINGS {
+        int id PK
+        int user_id FK
+        int movie_id FK
+        decimal rating
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    GENRES {
+        int id PK
+        int tmdb_genre_id UK
+        varchar name
+    }
+
+    MOVIE_GENRES {
+        int movie_id PK
+        int genre_id PK
+    }
+
+    KEYWORDS {
+        int id PK
+        int tmdb_keyword_id UK
+        varchar name
+    }
+
+    MOVIE_KEYWORDS {
+        int movie_tmdb_id PK
+        int keyword_id PK
+    }
+
+    USERS ||--o{ RATINGS : "wystawia"
+    MOVIES ||--o{ RATINGS : "otrzymuje"
+    MOVIES ||--o{ MOVIE_GENRES : "ma"
+    GENRES ||--o{ MOVIE_GENRES : "nalezy"
+    MOVIES ||--o{ MOVIE_KEYWORDS : "opisany przez tmdb_id"
+    KEYWORDS ||--o{ MOVIE_KEYWORDS : "nalezy"
+```
+
+### 4.2. Ważne detale techniczne bazy
+* **`ratings`**:
+  * `rating DECIMAL(3,1)` + `CHECK (rating >= 1.0 AND rating <= 10.0)` — baza sama pilnuje skali `1.0–10.0`.
+  * `UNIQUE KEY uq_user_movie (user_id, movie_id)` — gwarancja **jednej oceny na film per użytkownik**.
+  * `ON DELETE CASCADE` — usunięcie użytkownika z `users` automatycznie czyści jego oceny.
+* **Uwaga przy `JOIN`-ach do `movie_keywords`:**
+  * `movie_genres` łączy się z `movies` przez **`movies.id`** (`movie_genres.movie_id = movies.id`),
+  * `movie_keywords` łączy się z `movies` przez **`movies.tmdb_id`** (`movie_keywords.movie_tmdb_id = movies.tmdb_id`).
+* **Zalecane drobne usprawnienie na Sprint 1:** dodać indeks na tytuł filmu dla szybszego wyszukiwania:
+  ```sql
+  ALTER TABLE movies ADD INDEX idx_movies_title (title);
+  ```
+
+### 4.3. Planowane rozszerzenia bazy w kolejnych sprintach
+| Sprint | Zmiany w MariaDB | Powiązane wymaganie |
+| :--- | :--- | :--- |
+| **Sprint 2** | `users.survey_completed`, tabela `user_favorite_genres`, `movie_vectors`, `user_vectors`, `user_rejected_movies` | FR-01, FR-11, NFR (Algorytm ML) |
+| **Sprint 3** | Tabele `watch_groups` (`invite_code`, `is_temporary`, `last_activity_at`, `current_movie_id`) oraz `group_members` | FR-06, FR-07, FR-10, FR-13 |
+| **Sprint 4** | `users.deleted_at` + zadanie `cron` usuwające konta po 24h i grupy tymczasowe po 6h | NFR (Prywatność, Niezawodność) |
+| **Wersja 1.2** *(opcjonalnie)* | `users.friend_code`, tabela `friendships` | FR-05 |
+
+---
+
+## 5. Szczegółowy plan działania — Sprint 1
+
+### Zadanie 0: Setup repozytorium i bazy kodu (Start sprintu)
+* [ ] Utworzenie pliku `.gitignore` (wykluczenie `.env`, `.venv/`, `__pycache__/`, `vendor/`).
+* [ ] Utworzenie szablonu `.env.example` (bez prawdziwych haseł) oraz lokalnego `.env` z danymi do MariaDB.
+* [ ] Przygotowanie wspólnego pliku połączenia z bazą `web/config/db.php` (używającego `PDO` z trybem wyjątków i `utf8mb4`).
+* [ ] Przygotowanie wspólnego układu strony (*header* + nawigacja *mobile-first* z Tailwind CSS).
+
+### Zadanie 1: Rejestracja konta (FR-02)
+* [ ] Widok i formularz `register.php`: pola `username`, `email`, `password` (+ powtórzenie hasła).
+* [ ] Walidacja po stronie PHP: poprawność formatu e-maila (`filter_var($email, FILTER_VALIDATE_EMAIL)`), minimalna długość hasła, brak pustych pól.
+* [ ] Sprawdzenie w `users`, czy `email` lub `username` już istnieją — jeśli tak, wyświetlenie czytelnego błędu.
+* [ ] Zahaszowanie hasła przez `password_hash($password, PASSWORD_DEFAULT)` i zapis do `users`.
+* [ ] Komunikat potwierdzający i przekierowanie do `login.php`.
+
+### Zadanie 2: Logowanie i wylogowanie (FR-03)
+* [ ] Widok i formularz `login.php`: jedno pole **„E-mail lub nazwa użytkownika”** oraz pole **„Hasło”**.
+* [ ] Wyszukanie konta (`WHERE email = ? OR username = ?`) i weryfikacja hasła przez `password_verify()`.
+* [ ] Przy błędnych danych: blokada dostępu i ogólny komunikat *„Nieprawidłowy login lub hasło”*.
+* [ ] Po sukcesie: `session_regenerate_id(true)`, zapisanie `$_SESSION['user_id']` i `$_SESSION['username']`, przekierowanie na ekran główny (`movies.php`).
+* [ ] Akcja `logout.php` czyszcząca sesję i przekierowująca na stronę logowania.
+
+### Zadanie 3: Katalog filmów i Ocenianie (FR-04)
+* [ ] Widok `movies.php`:
+  * Paginowana lista filmów (np. 20 filmów na stronę), domyślnie sortowana po `vote_count DESC` (popularne filmy na górze).
+  * Pasek wyszukiwania po tytule (`WHERE title LIKE ?`).
+  * Wyświetlanie plakatów z TMDB: `https://image.tmdb.org/t/p/w500` + `poster_path` (z obrazkiem zastępczym, gdy `poster_path` jest `NULL`).
+  * Dla zalogowanego użytkownika: dołączenie jego aktualnej oceny (`LEFT JOIN ratings r ON r.movie_id = m.id AND r.user_id = ?`), aby widział, co już ocenił.
+* [ ] Obsługa oceniania (`rate_movie.php`):
+  * Jeśli brak `$_SESSION['user_id']` (Gość) → blokada i przekierowanie na `login.php`.
+  * Walidacja oceny w PHP: zakres `1.0–10.0`, zaokrąglenie do 1 miejsca po przecinku (`round($rating, 1)`).
+  * Zapis/edycja jednym zapytaniem:
+    ```sql
+    INSERT INTO ratings (user_id, movie_id, rating)
+    VALUES (?, ?, ?)
+    ON DUPLICATE KEY UPDATE rating = VALUES(rating);
+    ```
+* [ ] Kontrolka oceniania w interfejsie (*mobile-first*): suwak `<input type="range" min="1" max="10" step="0.1">` zsynchronizowany z polem liczbowym / podglądem wartości (np. `7.4`).
+
+### Zadanie równoległe (przygotowanie pod Sprint 2 — ML)
+* [ ] Utworzenie szkieletu katalogu `ml-service/` (Python 3.11 + `venv`).
+* [ ] Prototyp skryptu budującego wektory filmów na podstawie `movies` (`overview`, `director`, `cast_members`, `release_year`), `genres` oraz `keywords`.
+
+---
+
+## 6. Proponowana struktura plików w repozytorium
+
+```text
+MovieMatch/
+├── docs/
+│   └── PLAN_DZIALANIA.md        # Ten dokument
+├── database/
+│   └── migrations/              # Pliki .sql ze zmianami schematu (historia zmian bazy)
+├── web/                         # Aplikacja główna w PHP (Sprint 1+)
+│   ├── config/
+│   │   ├── db.php               # Połączenie PDO z MariaDB (czyta z .env)
+│   │   └── auth.php             # Funkcje pomocnicze: start sesji, require_login()
+│   ├── templates/
+│   │   ├── header.php           # Wspólny nagłówek + Tailwind CSS + menu mobile-first
+│   │   └── footer.php
+│   ├── index.php                # Ekran główny / przekierowanie do katalogu
+│   ├── register.php             # FR-02: Rejestracja
+│   ├── login.php                # FR-03: Logowanie
+│   ├── logout.php               # Wylogowanie
+│   ├── movies.php               # Katalog i wyszukiwarka filmów
+│   └── rate_movie.php           # FR-04: Dodanie i edycja oceny
+├── ml-service/                  # Mikroserwis ML w Pythonie / FastAPI (od Sprintu 2)
+├── .env.example                 # Szablon zmiennych środowiskowych (bez haseł!)
+└── .gitignore
+```
+
+---
+
+## 7. Roadmapa kolejnych sprintów (Wersja 1.0 i 1.2)
+
+* **Sprint 2 — Profilowanie, Ranking i Rekomendacje Indywidualne:**
+  * Uruchomienie mikroserwisu ML (FastAPI) i wygenerowanie wektorów dla wszystkich filmów.
+  * **FR-01:** Początkowa ankieta ulubionych gatunków (wyświetlana tylko przy pierwszym logowaniu).
+  * **FR-08:** Widok rankingu ocenionych filmów użytkownika (sortowanie po ocenie/dacie, edycja i usuwanie ocen).
+  * **FR-11:** Dobieranie indywidualne filmu (z wykluczaniem już ocenionych i możliwością odrzucenia propozycji).
+* **Sprint 3 — Sesje Grupowe:**
+  * **FR-07 / FR-06 / FR-13:** Tworzenie grupy (stała / tymczasowa 6h), zapraszanie linkiem jednym kliknięciem, zarządzanie członkami przez administratora.
+  * **FR-10:** Dobieranie grupowe filmu + synchronizacja widoku dla wszystkich uczestników pokoju (lekki polling w JS co 1–2s).
+* **Sprint 4 — Wdrożenie produkcyjne i wymagania niefunkcjonalne (NFR):**
+  * Konfiguracja **HTTPS** (Caddy/Nginx + Let's Encrypt).
+  * Automatyczny codzienny backup bazy (`cron` + `mysqldump`).
+  * Usuwanie konta z **24-godzinnym czasem na cofnięcie** oraz automatyczne wygaszanie grup tymczasowych po **6 godzinach nieaktywności**.
+  * Testy responsywności i wydajności (< 3s przy 10 jednoczesnych użytkownikach).
+* **Opcjonalnie (Wersja 1.2 — Could Have):**
+  * **FR-05:** Dodawanie znajomych (po nazwie użytkownika / kodzie znajomego).
+  * **FR-09:** Filtrowanie katalogu filmów po gatunkach.
+
+---
+
+## 8. Checklista ukończenia Sprintu 1 (Definition of Done)
+
+- [ ] Rejestracja waliduje format e-maila i blokuje duplikaty (`email` oraz `username`).
+- [ ] Wszystkie hasła w tabeli `users` są zahaszowane (`password_hash`).
+- [ ] Logowanie działa zarówno przez e-mail, jak i przez nazwę użytkownika.
+- [ ] Gość (niezalogowany) może przeglądać filmy, ale przy próbie oceny zostaje przekierowany na `login.php`.
+- [ ] Zalogowany użytkownik może wystawić ocenę w skali `1.0–10.0` (np. `7.4`) i później ją edytować — w tabeli `ratings` istnieje zawsze maksymalnie 1 rekord dla pary `(user_id, movie_id)`.
+- [ ] Widoki są w pełni czytelne i wygodne na ekranie telefonu (*mobile-first*).
+- [ ] Brak haseł w repozytorium Git (wszystko w `.env`).
+- [ ] Aplikacja działa na `Dell-Server`.
+
+---
+
+## 9. Żelazne zasady dla zespołu (Ściągawka)
+
+1. **Zero haseł w Gicie** — hasło do MariaDB trzymamy wyłącznie w lokalnym pliku `.env` (dodanym do `.gitignore`).
+2. **Zawsze `PDO` + Prepared Statements (`?` / `:param`)** — nigdy nie wklejamy danych z `$_POST` / `$_GET` bezpośrednio w zapytanie SQL (ochrona przed *SQL Injection*).
+3. **Zawsze escapujemy dane przy wypisywaniu w HTML** — używamy `htmlspecialchars($tekst, ENT_QUOTES, 'UTF-8')` (ochrona przed *XSS*).
+4. **Praca na gałęziach (Git)** — nie wrzucamy niedokończonego kodu prosto na `main`; pracujemy na branchach typu `feature/rejestracja`, `feature/ocenianie`.
+5. **Lokalne połączenie z bazą na serwerze:**
+   ```bash
+   ssh -L 3307:127.0.0.1:3306 dell-server -N
+   ```
+   Po odpaleniu tunelu baza MariaDB z serwera jest dostępna lokalnie pod `127.0.0.1:3307`.
