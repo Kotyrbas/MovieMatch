@@ -13,7 +13,7 @@
 Dostarczenie działającej wersji aplikacji, w której użytkownik może:
 1. Założyć konto (**FR-02**),
 2. Zalogować się i wylogować (**FR-03**),
-3. Wyszukać film z bazy ~7780 tytułów TMDB oraz wystawić lub zmienić swoją ocenę w skali `1.0–10.0` z dokładnością do `0.1` (**FR-04**).
+3. Wyszukać film z bazy ~8240 tytułów TMDB oraz wystawić lub zmienić swoją ocenę w skali `1.0–10.0` z dokładnością do `0.1` (**FR-04**).
 
 ---
 
@@ -23,7 +23,7 @@ Dostarczenie działającej wersji aplikacji, w której użytkownik może:
 | :--- | :--- | :--- |
 | **Frontend (Widoki)** | **HTML5 + Tailwind CSS + lekki JS (`fetch`)** | Interfejs *mobile-first* bez skomplikowanych frameworków SPA. JS służy głównie do wygodnego suwaka ocen oraz późniejszego odświeżania pokoju grupowego. |
 | **Backend główny** | **PHP 8.2** (`PDO`, `$_SESSION`, `password_hash`) | Obsługa formularzy, sesji, logowania, rejestracji, katalogu filmów, zapisywania ocen i zarządzania grupami. |
-| **Baza danych** | **MariaDB** (`InnoDB`, `utf8mb4_unicode_ci`) | Przechowywanie filmów z TMDB, gatunków, słów kluczowych, kont użytkowników, ocen, grup i wektorów. |
+| **Baza danych** | **MariaDB** (`InnoDB`, `utf8mb4_unicode_ci`) | Przechowywanie filmów z TMDB, gatunków, aktorów, słów kluczowych, kont użytkowników, ocen, grup i wektorów. |
 | **Mikroserwis ML** *(od Sprintu 2)* | **Python 3.11 + FastAPI** (`numpy`, `scikit-learn` / embeddingi) | Generowanie wektorów filmów, przeliczanie wektora preferencji użytkownika oraz dobieranie filmów indywidualnie i grupowo. |
 | **Serwer i Infrastruktura** | **Debian 12 (`Dell-Server`) + Caddy/Nginx + Cron** | Hostowanie aplikacji, szyfrowanie **HTTPS**, codzienne automatyczne backupy bazy (`mysqldump`) oraz czyszczenie nieaktywnych grup (6h) i usuniętych kont (24h). |
 
@@ -54,7 +54,7 @@ flowchart LR
 
     subgraph DB["3. Baza danych (MariaDB)"]
         T_USERS[("users")]
-        T_MOVIES[("movies, genres, keywords")]
+        T_MOVIES[("movies, genres, actors, keywords")]
         T_RATINGS[("ratings")]
         T_VECTORS[("wektory - Sprint 2")]
     end
@@ -184,6 +184,18 @@ erDiagram
         int genre_id PK
     }
 
+    ACTORS {
+        int id PK
+        int tmdb_person_id UK
+        varchar name
+    }
+
+    MOVIE_ACTORS {
+        int movie_id PK
+        int actor_id PK
+        tinyint cast_order
+    }
+
     KEYWORDS {
         int id PK
         int tmdb_keyword_id UK
@@ -199,6 +211,8 @@ erDiagram
     MOVIES ||--o{ RATINGS : "otrzymuje"
     MOVIES ||--o{ MOVIE_GENRES : "ma"
     GENRES ||--o{ MOVIE_GENRES : "nalezy"
+    MOVIES ||--o{ MOVIE_ACTORS : "wystepuje"
+    ACTORS ||--o{ MOVIE_ACTORS : "gra"
     MOVIES ||--o{ MOVIE_KEYWORDS : "opisany przez tmdb_id"
     KEYWORDS ||--o{ MOVIE_KEYWORDS : "nalezy"
 ```
@@ -208,20 +222,21 @@ erDiagram
   * `rating DECIMAL(3,1)` + `CHECK (rating >= 1.0 AND rating <= 10.0)` — baza sama pilnuje skali `1.0–10.0`.
   * `UNIQUE KEY uq_user_movie (user_id, movie_id)` — gwarancja **jednej oceny na film per użytkownik**.
   * `ON DELETE CASCADE` — usunięcie użytkownika z `users` automatycznie czyści jego oceny.
+* **`actors` i `movie_actors`**:
+  * Znormalizowane tabele obsady (do 5 głównych aktorów na film z zachowaniem kolejności `cast_order`), połączone po **`movies.id`**.
 * **Uwaga przy `JOIN`-ach do `movie_keywords`:**
-  * `movie_genres` łączy się z `movies` przez **`movies.id`** (`movie_genres.movie_id = movies.id`),
-  * `movie_keywords` łączy się z `movies` przez **`movies.tmdb_id`** (`movie_keywords.movie_tmdb_id = movies.tmdb_id`).
+  * `movie_genres`, `movie_actors` i `ratings` łączą się z `movies` przez **`movies.id`**,
+  * natomiast `movie_keywords` łączy się z `movies` przez **`movies.tmdb_id`** (`movie_keywords.movie_tmdb_id = movies.tmdb_id`).
 * **Zalecane drobne usprawnienie na Sprint 1:** dodać indeks na tytuł filmu dla szybszego wyszukiwania:
   ```sql
   ALTER TABLE movies ADD INDEX idx_movies_title (title);
   ```
 
-### 4.3. Planowane rozszerzenia bazy w kolejnych sprintach
+### 4.3. Planowane rozszerzenia bazy w kolejnych sprintach (Plan 3-sprintowy)
 | Sprint | Zmiany w MariaDB | Powiązane wymaganie |
 | :--- | :--- | :--- |
-| **Sprint 2** | `users.survey_completed`, tabela `user_favorite_genres`, `movie_vectors`, `user_vectors`, `user_rejected_movies` | FR-01, FR-11, NFR (Algorytm ML) |
-| **Sprint 3** | Tabele `watch_groups` (`invite_code`, `is_temporary`, `last_activity_at`, `current_movie_id`) oraz `group_members` | FR-06, FR-07, FR-10, FR-13 |
-| **Sprint 4** | `users.deleted_at` + zadanie `cron` usuwające konta po 24h i grupy tymczasowe po 6h | NFR (Prywatność, Niezawodność) |
+| **Sprint 2** | `users.survey_completed`, tabela `user_favorite_genres`, `movie_vectors`, `user_vectors`, `user_rejected_movies` | FR-01, FR-08, FR-11, NFR (Algorytm ML) |
+| **Sprint 3** | Tabele `watch_groups` (`invite_code`, `is_temporary`, `last_activity_at`, `current_movie_id`), `group_members`, `users.deleted_at` + zadanie `cron` (backupy, grupy 6h, konta 24h) | FR-06, FR-07, FR-10, FR-13, NFR (Prywatność, Niezawodność) |
 | **Wersja 1.2** *(opcjonalnie)* | `users.friend_code`, tabela `friendships` | FR-05 |
 
 ---
@@ -229,7 +244,7 @@ erDiagram
 ## 5. Szczegółowy plan działania — Sprint 1
 
 ### Zadanie 0: Setup repozytorium i bazy kodu (Start sprintu)
-* [ ] Utworzenie pliku `.gitignore` (wykluczenie `.env`, `.venv/`, `__pycache__/`, `vendor/`).
+* [x] Utworzenie pliku `.gitignore` (wykluczenie `.env`, `.venv/`, `__pycache__/`, `vendor/`).
 * [ ] Utworzenie szablonu `.env.example` (bez prawdziwych haseł) oraz lokalnego `.env` z danymi do MariaDB.
 * [ ] Przygotowanie wspólnego pliku połączenia z bazą `web/config/db.php` (używającego `PDO` z trybem wyjątków i `utf8mb4`).
 * [ ] Przygotowanie wspólnego układu strony (*header* + nawigacja *mobile-first* z Tailwind CSS).
@@ -267,7 +282,7 @@ erDiagram
 
 ### Zadanie równoległe (przygotowanie pod Sprint 2 — ML)
 * [ ] Utworzenie szkieletu katalogu `ml-service/` (Python 3.11 + `venv`).
-* [ ] Prototyp skryptu budującego wektory filmów na podstawie `movies` (`overview`, `director`, `cast_members`, `release_year`), `genres` oraz `keywords`.
+* [ ] Prototyp skryptu budującego wektory filmów na podstawie `movies` (`overview`, `director`, `release_year`), `actors` (`movie_actors`), `genres` oraz `keywords`.
 
 ---
 
@@ -276,9 +291,11 @@ erDiagram
 ```text
 MovieMatch/
 ├── docs/
-│   └── PLAN_DZIALANIA.md        # Ten dokument
+│   ├── PLAN_DZIALANIA.md        # Ten dokument (architektura i plan 3 sprintów)
+│   └── GIT_TUTORIAL.md          # Poradnik Git i GitHub dla zespołu (Desktop + Terminal)
 ├── database/
 │   └── migrations/              # Pliki .sql ze zmianami schematu (historia zmian bazy)
+├── scripts/                     # Skrypty synchronizacji danych z TMDB (Python)
 ├── web/                         # Aplikacja główna w PHP (Sprint 1+)
 │   ├── config/
 │   │   ├── db.php               # Połączenie PDO z MariaDB (czyta z .env)
@@ -299,23 +316,16 @@ MovieMatch/
 
 ---
 
-## 7. Roadmapa kolejnych sprintów (Wersja 1.0 i 1.2)
+## 7. Roadmapa 3 sprintów (Wersja 1.0)
 
-* **Sprint 2 — Profilowanie, Ranking i Rekomendacje Indywidualne:**
-  * Uruchomienie mikroserwisu ML (FastAPI) i wygenerowanie wektorów dla wszystkich filmów.
-  * **FR-01:** Początkowa ankieta ulubionych gatunków (wyświetlana tylko przy pierwszym logowaniu).
-  * **FR-08:** Widok rankingu ocenionych filmów użytkownika (sortowanie po ocenie/dacie, edycja i usuwanie ocen).
-  * **FR-11:** Dobieranie indywidualne filmu (z wykluczaniem już ocenionych i możliwością odrzucenia propozycji).
-* **Sprint 3 — Sesje Grupowe:**
-  * **FR-07 / FR-06 / FR-13:** Tworzenie grupy (stała / tymczasowa 6h), zapraszanie linkiem jednym kliknięciem, zarządzanie członkami przez administratora.
-  * **FR-10:** Dobieranie grupowe filmu + synchronizacja widoku dla wszystkich uczestników pokoju (lekki polling w JS co 1–2s).
-* **Sprint 4 — Wdrożenie produkcyjne i wymagania niefunkcjonalne (NFR):**
-  * Konfiguracja **HTTPS** (Caddy/Nginx + Let's Encrypt).
-  * Automatyczny codzienny backup bazy (`cron` + `mysqldump`).
-  * Usuwanie konta z **24-godzinnym czasem na cofnięcie** oraz automatyczne wygaszanie grup tymczasowych po **6 godzinach nieaktywności**.
-  * Testy responsywności i wydajności (< 3s przy 10 jednoczesnych użytkownikach).
-* **Opcjonalnie (Wersja 1.2 — Could Have):**
-  * **FR-05:** Dodawanie znajomych (po nazwie użytkownika / kodzie znajomego).
+| Sprint | Główny cel | Zakres funkcjonalny i techniczny |
+| :--- | :--- | :--- |
+| **Sprint 1** *(aktualny)* | **Fundamenty, Autoryzacja i Ocenianie** | • **FR-02** Rejestracja konta (walidacja, unikalność, hashowanie haseł)<br>• **FR-03** Logowanie (e-mail lub nazwa użytkownika) i wylogowanie<br>• **FR-04** Katalog/wyszukiwarka filmów + wystawianie i edycja ocen (`1.0–10.0` z krokiem `0.1`)<br>• Responsywny layout *mobile-first* + wdrożenie na `Dell-Server`<br>• *(Równolegle)* Prototyp wektorów ML dla ~8240 filmów |
+| **Sprint 2** | **Silnik ML, Ankieta, Ranking i Rekomendacje Indywidualne** | • Uruchomienie mikroserwisu **ML (FastAPI)** i zapis wektorów filmów/użytkowników w bazie<br>• **FR-01** Początkowa ankieta ulubionych gatunków (tylko przy pierwszym logowaniu)<br>• **FR-08** Widok rankingu ocenionych filmów użytkownika (sortowanie po ocenie/dacie, edycja i usuwanie ocen)<br>• **FR-11** Dobieranie indywidualne filmu (wykluczanie już ocenionych, możliwość odrzucenia i losowania kolejnego)<br>• Podpięcie sygnału z PHP do mikroserwisu ML po zapisie oceny/ankiety |
+| **Sprint 3** | **Sesje Grupowe, Wymagania NFR i Finalizacja v1.0** | • **FR-07** Tworzenie grupy (stała lub tymczasowa z automatycznym usuwaniem po 6h nieaktywności)<br>• **FR-06** Dołączanie do grupy linkiem jednym kliknięciem<br>• **FR-13** Zarządzanie grupą przez administratora (usuwanie członków, zmiana nazwy, usuwanie grupy)<br>• **FR-10** Dobieranie grupowe filmu + synchronizacja widoku w pokoju (polling JS co 1–2s)<br>• **NFR:** szyfrowanie **HTTPS** (Caddy/Nginx + Let's Encrypt), automatyczny codzienny backup bazy (`cron` + `mysqldump`), usuwanie konta z **24h czasem na cofnięcie**, testy mobile-first i wydajności (< 3s przy 10 użytkownikach) |
+
+* **Opcjonalnie (Wersja 1.2 — *Could Have*, jeśli zostanie czas w Sprincie 3):**
+  * **FR-05:** Dodawanie znajomych (wyszukiwanie po nazwie użytkownika lub kodzie znajomego).
   * **FR-09:** Filtrowanie katalogu filmów po gatunkach.
 
 ---
@@ -338,7 +348,7 @@ MovieMatch/
 1. **Zero haseł w Gicie** — hasło do MariaDB trzymamy wyłącznie w lokalnym pliku `.env` (dodanym do `.gitignore`).
 2. **Zawsze `PDO` + Prepared Statements (`?` / `:param`)** — nigdy nie wklejamy danych z `$_POST` / `$_GET` bezpośrednio w zapytanie SQL (ochrona przed *SQL Injection*).
 3. **Zawsze escapujemy dane przy wypisywaniu w HTML** — używamy `htmlspecialchars($tekst, ENT_QUOTES, 'UTF-8')` (ochrona przed *XSS*).
-4. **Praca na gałęziach (Git)** — nie wrzucamy niedokończonego kodu prosto na `main`; pracujemy na branchach typu `feature/rejestracja`, `feature/ocenianie`.
+4. **Praca na gałęziach (Git)** — nie wrzucamy niedokończonego kodu prosto na `main`; pełna instrukcja krok po kroku (GitHub Desktop i Terminal) znajduje się w [GIT_TUTORIAL.md](GIT_TUTORIAL.md).
 5. **Lokalne połączenie z bazą na serwerze:**
    ```bash
    ssh -L 3307:127.0.0.1:3306 dell-server -N
