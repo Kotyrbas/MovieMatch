@@ -37,10 +37,13 @@ Otwórz `index.html` w przeglądarce. Gotowy `css/output.css` wystarcza do uruch
 
 ## Punkty integracji z backendem
 
+Strona `index.html` jest demonstracją frontendu. [Plan działania](PLAN_DZIALANIA.md) opisuje docelowe widoki PHP w katalogu `web/`. Plan przewiduje przejście do `movies.php` po logowaniu, a `index.php` opisuje jako ekran główny lub przekierowanie. Rolę obecnej strony w tym przepływie ustali zespół podczas integracji.
+
 - W `js/main.js` wywołanie `createHomeDataSource()` korzysta domyślnie z danych demonstracyjnych. Po ustaleniu interfejsu PHP można przekazać konfigurację operacji `recommendation(currentId)`, `groups()` i `searchTitles(query)`.
 - Operacja w `js/home-data.js` buduje parametry `fetch()`. Funkcja `decode(response)` mapuje odpowiedź na dane karty albo listy. Na potrzeby widoku brak rekomendacji to `null`, a brak grup lub wyników wyszukiwania to pusta tablica. Adresy, metody i format odpowiedzi ustala zespół.
 - Formularz `#title-search` przekazuje frazę z pola `q` do operacji wyszukiwania. `showCreateGroup()` jest punktem podłączenia formularza tworzenia. `showGroup()` i obsługa `#group-session` są punktami przejścia do pokoju po identyfikatorze.
-- Akcje profilu i grup wymagają sesji oraz kontroli uprawnień po stronie PHP. Po podłączeniu usług należy zaktualizować komunikaty oznaczające dane demonstracyjne.
+- Przeglądarka wysyła żądania do PHP. PHP obsługuje sesję, uprawnienia i dostęp do MariaDB oraz pośredniczy w komunikacji z mikroserwisem rekomendacji. Frontend wstawia teksty do DOM przez `textContent`. W szablonach PHP obowiązuje escapowanie danych zgodnie z planem.
+- Rejestracja, logowanie, katalog filmów i oceny w skali 1–10 z krokiem 0,1 należą do Sprintu 1. Bieżąca dokumentacja obejmuje wyłącznie stronę demonstracyjną. Po podłączeniu usług należy zaktualizować komunikaty oznaczające dane demonstracyjne.
 
 ## Wyniki testów
 
@@ -72,8 +75,9 @@ Chrome 157.0.8103.80 na Windows, Playwright oraz lokalny Tailwind CLI. Szerokoś
 | HP-22 | Opóźniona odpowiedź | Starsza odpowiedź nie przejmuje aktualnego widoku. | Spóźnione dane nie zastąpiły innego okna dialogowego ani świeżo wybranej karty filmu. | Zaliczone |
 | HP-23 | Adapter danych | Symulowane żądania są mapowane na dane widoku. | Adapter wyrenderował rekomendację i wyniki, przekazał dokładną frazę i rozróżnił grupy o tej samej nazwie po ID. | Zaliczone |
 | HP-24 | Rzeczywiste połączenie z PHP | Przepływ działa z uzgodnionym API i sesją. | Brak podłączonego API oraz sesji w zakresie strony głównej. Adapter sprawdzono na symulowanych odpowiedziach w HP-19–23. | Nieprzeprowadzony |
+| HP-25 | Fokus po wyjściu z panelu mobilnego | Panel zamyka się po opuszczeniu go klawiaturą i odsłania przycisk w treści. | Przy 320, 390, 402, 667 i 768 px Shift+Tab przeszedł z obu paneli do widocznego przycisku „Utwórz grupę”. Enter otworzył podgląd. | Zaliczone |
 
-**Podsumowanie** — 24 pozycje, 23 przeprowadzone i zaliczone, 0 niepowodzeń, 1 nieprzeprowadzony.
+**Podsumowanie** — 25 pozycji, 24 przeprowadzone i zaliczone, 0 niepowodzeń, 1 nieprzeprowadzony.
 
 ## Znane ograniczenia
 

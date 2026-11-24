@@ -171,6 +171,12 @@ function closeMobileMenu(restoreFocus = false) {
   activeMobileToggle = null;
 }
 
+function closeMobileMenuOutside(target) {
+  if (activeMobileToggle && !mobileNavigation.contains(target) && !target.closest("[data-mobile-menu]")) {
+    closeMobileMenu();
+  }
+}
+
 function toggleMobileMenu(button) {
   if (activeMobileToggle === button) {
     closeMobileMenu(true);
@@ -327,9 +333,7 @@ document.addEventListener("click", (event) => {
     closeProfile();
   }
 
-  if (activeMobileToggle && !mobileNavigation.contains(target) && !target.closest("[data-mobile-menu]")) {
-    closeMobileMenu();
-  }
+  closeMobileMenuOutside(target);
 
   if (!button) {
     if (mobileNavigation.contains(target) && target.closest("a")) closeMobileMenu();
@@ -366,6 +370,8 @@ document.addEventListener("click", (event) => {
     showDialog(feature, unavailableDetails[feature] ?? "Ta podstrona nie jest jeszcze dostępna w podglądzie strony głównej.", button);
   }
 });
+
+document.addEventListener("focusin", (event) => closeMobileMenuOutside(event.target));
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || dialog.open) return;

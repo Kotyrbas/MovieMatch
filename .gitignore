@@ -1,1 +1,6 @@
 /tools/
+
+.env
+.venv/
+__pycache__/
+vendor/

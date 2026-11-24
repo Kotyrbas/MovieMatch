@@ -1,0 +1,17 @@
+{
+  "version": 1.1,
+  "atDirectives": [
+    {
+      "name": "@source",
+      "description": "Wskazuje dodatkowe źródła klas Tailwind."
+    },
+    {
+      "name": "@theme",
+      "description": "Definiuje zmienne motywu i odpowiadające im klasy Tailwind."
+    },
+    {
+      "name": "@apply",
+      "description": "Stosuje istniejące klasy Tailwind w regule CSS."
+    }
+  ]
+}
