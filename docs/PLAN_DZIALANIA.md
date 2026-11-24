@@ -21,7 +21,7 @@ Dostarczenie działającej wersji aplikacji, w której użytkownik może:
 
 | Warstwa | Technologia | Rola w projekcie |
 | :--- | :--- | :--- |
-| **Frontend (Widoki)** | **HTML5 + Tailwind CSS + lekki JS (`fetch`)** | Interfejs *mobile-first* bez skomplikowanych frameworków SPA. JS służy głównie do wygodnego suwaka ocen oraz późniejszego odświeżania pokoju grupowego. |
+| **Frontend (Widoki)** | **HTML5 + Tailwind CSS v4 (Standalone CLI) + lekki JS (`fetch`)** | Interfejs *mobile-first* bez ciężkich frameworków SPA. Style kompilujemy z `app/css/input.css` do `app/css/output.css` (który trzymamy w Gicie). JS służy do interakcji, suwaka ocen oraz odświeżania pokoju grupowego. |
 | **Backend główny** | **PHP 8.2** (`PDO`, `$_SESSION`, `password_hash`) | Obsługa formularzy, sesji, logowania, rejestracji, katalogu filmów, zapisywania ocen i zarządzania grupami. |
 | **Baza danych** | **MariaDB** (`InnoDB`, `utf8mb4_unicode_ci`) | Przechowywanie filmów z TMDB, gatunków, aktorów, słów kluczowych, kont użytkowników, ocen, grup i wektorów. |
 | **Mikroserwis ML** *(od Sprintu 2)* | **Python 3.11 + FastAPI** (`numpy`, `scikit-learn` / embeddingi) | Generowanie wektorów filmów, przeliczanie wektora preferencji użytkownika oraz dobieranie filmów indywidualnie i grupowo. |
@@ -227,10 +227,7 @@ erDiagram
 * **Uwaga przy `JOIN`-ach do `movie_keywords`:**
   * `movie_genres`, `movie_actors` i `ratings` łączą się z `movies` przez **`movies.id`**,
   * natomiast `movie_keywords` łączy się z `movies` przez **`movies.tmdb_id`** (`movie_keywords.movie_tmdb_id = movies.tmdb_id`).
-* **Zalecane drobne usprawnienie na Sprint 1:** dodać indeks na tytuł filmu dla szybszego wyszukiwania:
-  ```sql
-  ALTER TABLE movies ADD INDEX idx_movies_title (title);
-  ```
+* **Indeksy wyszukiwania:** kolumna `movies.title` posiada indeks (`idx_movies_title`) przyspieszający wyszukiwanie po tytule.
 
 ### 4.3. Planowane rozszerzenia bazy w kolejnych sprintach (Plan 3-sprintowy)
 | Sprint | Zmiany w MariaDB | Powiązane wymaganie |
@@ -244,10 +241,11 @@ erDiagram
 ## 5. Szczegółowy plan działania — Sprint 1
 
 ### Zadanie 0: Setup repozytorium i bazy kodu (Start sprintu)
-* [x] Utworzenie pliku `.gitignore` (wykluczenie `.env`, `.venv/`, `__pycache__/`, `vendor/`).
+* [x] Utworzenie pliku `.gitignore` (wykluczenie `.env`, `.venv/`, `__pycache__/`, `vendor/`, `node_modules/`, `tools/`).
+* [x] Przygotowanie makiet UI (`docs/atlas_moviematch/`) oraz pierwszego szkicu strony głównej w `app/` (HTML5 + Tailwind CSS v4 CLI + Vanilla JS; szczegóły w [HOMEPAGE.md](HOMEPAGE.md)).
 * [ ] Utworzenie szablonu `.env.example` (bez prawdziwych haseł) oraz lokalnego `.env` z danymi do MariaDB.
-* [ ] Przygotowanie wspólnego pliku połączenia z bazą `web/config/db.php` (używającego `PDO` z trybem wyjątków i `utf8mb4`).
-* [ ] Przygotowanie wspólnego układu strony (*header* + nawigacja *mobile-first* z Tailwind CSS).
+* [ ] Przygotowanie wspólnego pliku połączenia z bazą `app/config/db.php` (używającego `PDO` z trybem wyjątków i `utf8mb4`).
+* [ ] Wydzielenie wspólnego układu strony (*header* + nawigacja *mobile-first* z `app/css/output.css`) do szablonów PHP w `app/templates/` oraz dopisanie `@source "../*.php";` i `@source "../templates";` w `app/css/input.css`.
 
 ### Zadanie 1: Rejestracja konta (FR-02)
 * [ ] Widok i formularz `register.php`: pola `username`, `email`, `password` (+ powtórzenie hasła).
@@ -286,24 +284,33 @@ erDiagram
 
 ---
 
-## 6. Proponowana struktura plików w repozytorium
+## 6. Struktura plików w repozytorium
 
 ```text
 MovieMatch/
 ├── docs/
 │   ├── PLAN_DZIALANIA.md        # Ten dokument (architektura i plan 3 sprintów)
-│   └── GIT_TUTORIAL.md          # Poradnik Git i GitHub dla zespołu (Desktop + Terminal)
+│   ├── GIT_TUTORIAL.md          # Poradnik Git i GitHub dla zespołu (Desktop + Terminal)
+│   ├── HOMEPAGE.md              # Dokumentacja i wyniki testów strony głównej (frontend)
+│   └── atlas_moviematch/        # Zaakceptowane makiety referencyjne UI (PNG)
 ├── database/
 │   └── migrations/              # Pliki .sql ze zmianami schematu (historia zmian bazy)
 ├── scripts/                     # Skrypty synchronizacji danych z TMDB (Python)
-├── web/                         # Aplikacja główna w PHP (Sprint 1+)
-│   ├── config/
+├── app/                         # Aplikacja główna (Frontend + PHP, Sprint 1+)
+│   ├── assets/                  # Font Inter, lokalne grafiki
+│   ├── css/
+│   │   ├── input.css            # Źródło Tailwind CSS v4 (tokeny motywu, komponenty)
+│   │   └── output.css           # Skompilowany arkusz CSS (trzymany w Gicie)
+│   ├── js/
+│   │   ├── home-data.js         # Adapter fetch() / dane demo dla strony głównej
+│   │   └── main.js              # Interakcje frontendu
+│   ├── config/                  # (Sprint 1)
 │   │   ├── db.php               # Połączenie PDO z MariaDB (czyta z .env)
 │   │   └── auth.php             # Funkcje pomocnicze: start sesji, require_login()
-│   ├── templates/
+│   ├── templates/               # (Sprint 1)
 │   │   ├── header.php           # Wspólny nagłówek + Tailwind CSS + menu mobile-first
 │   │   └── footer.php
-│   ├── index.php                # Ekran główny / przekierowanie do katalogu
+│   ├── index.html               # Demonstracja strony głównej (docelowo index.php)
 │   ├── register.php             # FR-02: Rejestracja
 │   ├── login.php                # FR-03: Logowanie
 │   ├── logout.php               # Wylogowanie

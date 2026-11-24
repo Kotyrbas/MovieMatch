@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101116">
+  <meta name="description" content="MovieMatch pomaga znaleźć film dla siebie lub z grupą.">
+  <title>MovieMatch — Co dziś oglądamy?</title>
+  <link rel="stylesheet" href="./css/output.css">
+  <script src="./js/home-data.js" defer></script>
+  <script src="./js/main.js" defer></script>
+</head>
+<body class="page-shell min-h-dvh bg-page font-sans text-ink lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+  <svg class="absolute size-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="brand-gradient" x2="1" y2="1">
+        <stop stop-color="#d4c1ff"/>
+        <stop offset="1" stop-color="#9b74ef"/>
+      </linearGradient>
+    </defs>
+    <symbol id="icon-play" viewBox="0 0 28 28"><path fill="url(#brand-gradient)" d="M3 3.8c0-2.1 2.3-3.4 4.1-2.3l18 10.2c1.8 1 1.8 3.6 0 4.6L7.1 26.5C5.3 27.6 3 26.3 3 24.2z"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="7.5"/><path d="m16.2 16.2 5.4 5.4"/></symbol>
+    <symbol id="icon-profile" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4.2"/><path d="M4.5 21v-1.8c0-3 2.7-5.4 5.7-5.4h3.6c3 0 5.7 2.4 5.7 5.4V21"/></symbol>
+    <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 8.3-7.4a1 1 0 0 1 1.4 0L21 10v9.1a1.9 1.9 0 0 1-1.9 1.9H4.9A1.9 1.9 0 0 1 3 19.1Z"/></symbol>
+    <symbol id="icon-film" viewBox="0 0 24 24"><rect x="2.5" y="3" width="19" height="18" rx="1.4"/><path d="M7 3v18m10-18v18M2.5 8H7m-4.5 8H7m10-8h4.5M17 16h4.5M7 12h10"/></symbol>
+    <symbol id="icon-series" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="1.5"/><path d="M12 17v4m-4 0h8"/></symbol>
+    <symbol id="icon-categories" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="icon-group" viewBox="0 0 24 24"><circle cx="9" cy="7" r="3.7"/><path d="M2.5 21v-2.2c0-2.8 2.3-5 5.1-5h2.8c2.8 0 5.1 2.2 5.1 5V21m.5-17.4a3.7 3.7 0 0 1 0 7.2m2.3 3.1c2 .7 3.2 2.6 3.2 4.9V21"/></symbol>
+    <symbol id="icon-star" viewBox="0 0 24 24"><path d="m12 2.6 2.8 5.9 6.5.8-4.8 4.6 1.2 6.5-5.7-3.2-5.7 3.2 1.2-6.5-4.8-4.6 6.5-.8Z"/></symbol>
+    <symbol id="icon-wheel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 2.5V12l-7.7 5.6M12 12l7.7 5.6M3 8.9l9 3.1 9-3.1M12 12v9.5"/></symbol>
+    <symbol id="icon-more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="4.5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="19.5" cy="12" r="1.65"/></g></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+
+  <a href="#main-content" class="sr-only z-50 rounded-xl bg-accent px-4 py-3 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Przejdź do treści</a>
+
+  <header id="start" class="relative z-30 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-2 px-5 pt-2.5 lg:col-span-2 lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)_auto] lg:gap-0 lg:px-0 lg:pt-0">
+    <div class="flex h-full items-center lg:border-r lg:border-line/40 lg:px-7">
+      <a href="#start" class="-ml-1 inline-flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-1 text-[1.5625rem] leading-none font-bold tracking-[-0.015em] lg:text-[1.8125rem]">
+        <svg class="size-[1.625rem] shrink-0 lg:size-7" aria-hidden="true"><use href="#icon-play"/></svg>
+        MovieMatch
+      </a>
+    </div>
+
+    <form id="title-search" role="search" class="col-span-2 col-start-1 row-start-2 flex h-11 min-w-0 items-center rounded-xl border border-control/90 bg-raised/85 shadow-[inset_0_0_0_1px_#b5b8c915] focus-within:border-accent lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:my-6 lg:mr-12 lg:ml-[2.125rem] lg:h-[3.125rem]">
+      <label for="title-query" class="sr-only">Szukaj filmów i seriali</label>
+      <button type="submit" aria-label="Szukaj" class="grid h-full min-w-11 shrink-0 place-items-center rounded-l-xl text-ink hover:bg-ink/8 lg:min-w-14">
+        <svg class="icon size-5 lg:size-7" aria-hidden="true"><use href="#icon-search"/></svg>
+      </button>
+      <input id="title-query" name="q" type="search" maxlength="120" autocomplete="off" placeholder="Szukaj filmów i seriali" class="h-full min-w-0 flex-1 rounded-r-xl bg-transparent pr-3 pl-1 text-base text-ink placeholder:text-[#c9cbdc] focus-visible:-outline-offset-2 lg:px-2 lg:text-lg">
+    </form>
+
+    <button id="profile-toggle" type="button" aria-label="Profil" aria-expanded="false" aria-controls="profile-menu" class="col-start-2 row-start-1 grid size-11 place-items-center rounded-full border border-control/65 bg-[#2a2d3a] text-ink hover:bg-[#353849] lg:col-start-3 lg:mr-6 lg:size-[3.125rem]">
+      <svg class="icon size-[1.625rem] lg:size-7" aria-hidden="true"><use href="#icon-profile"/></svg>
+    </button>
+
+    <nav id="profile-menu" aria-label="Menu profilu" hidden class="absolute top-[calc(100%+0.5rem)] right-4 max-h-[calc(100dvh-8rem)] w-[min(21rem,calc(100%-2rem))] overflow-y-auto rounded-xl shadow-xl lg:top-[calc(100%-0.75rem)] lg:right-4 lg:flex lg:w-auto lg:flex-row-reverse lg:items-start lg:overflow-visible lg:shadow-none">
+      <div id="profile-root" data-profile-panel data-current class="relative w-full rounded-xl border border-control bg-surface p-2 lg:w-56 lg:shadow-xl">
+        <span aria-hidden="true" class="absolute -top-[6px] right-5 hidden size-3 rotate-45 border-t border-l border-control bg-surface lg:block"></span>
+        <ul class="relative">
+          <li class="border-b border-line pb-1"><button type="button" class="panel-action" data-profile-level="1" aria-expanded="false" aria-controls="profile-groups"><svg class="icon size-4 rotate-180 text-accent" aria-hidden="true"><use href="#icon-chevron"/></svg>Grupa</button></li>
+          <li class="pt-1"><button type="button" class="panel-action pl-9" data-unavailable="Ustawienia konta">Ustawienia konta</button></li>
+          <li><button type="button" class="panel-action pl-9" data-unavailable="Pomoc">Pomoc</button></li>
+          <li class="mt-1 border-t border-line pt-1"><button type="button" class="panel-action pl-9" data-unavailable="Wyloguj się">Wyloguj się</button></li>
+        </ul>
+      </div>
+      <div id="profile-groups" data-profile-panel hidden class="w-full rounded-xl border border-control bg-surface p-2 lg:mt-2 lg:w-56 lg:shadow-xl">
+        <button type="button" class="panel-action mb-1 font-semibold text-focus lg:hidden" data-profile-level="0"><svg class="icon size-4 rotate-180" aria-hidden="true"><use href="#icon-chevron"/></svg>Wstecz</button>
+        <ul>
+          <li class="border-b border-line pb-1"><button type="button" class="panel-action" data-profile-level="2" aria-expanded="false" aria-controls="profile-create"><svg class="icon size-4 rotate-180 text-accent" aria-hidden="true"><use href="#icon-chevron"/></svg>Stwórz grupę</button></li>
+          <li class="border-b border-line py-1"><button type="button" class="panel-action pl-9" data-unavailable="Dodaj do grupy">Dodaj do grupy</button></li>
+          <li class="pt-1"><button type="button" class="panel-action pl-9" data-unavailable="Zarządzaj grupą">Zarządzaj grupą</button></li>
+        </ul>
+      </div>
+      <div id="profile-create" data-profile-panel hidden class="w-full rounded-xl border border-control bg-surface p-2 lg:mt-8 lg:w-56 lg:shadow-xl">
+        <button type="button" class="panel-action mb-1 font-semibold text-focus lg:hidden" data-profile-level="1"><svg class="icon size-4 rotate-180" aria-hidden="true"><use href="#icon-chevron"/></svg>Wstecz</button>
+        <ul>
+          <li><button type="button" class="panel-action" data-unavailable="Dodaj stałą grupę">Dodaj stałą grupę</button></li>
+          <li><button type="button" class="panel-action" data-unavailable="Dodaj tymczasową">Dodaj tymczasową</button></li>
+        </ul>
+      </div>
+    </nav>
+  </header>
+
+  <aside class="hidden border-r border-line/40 pt-[1.625rem] pr-[0.875rem] pl-[1.4375rem] lg:block">
+    <nav aria-label="Nawigacja główna">
+      <ul class="grid gap-2">
+        <li><a href="#start" class="side-link" aria-current="page"><svg class="icon size-7" aria-hidden="true"><use href="#icon-home"/></svg>Start</a></li>
+        <li><button type="button" class="side-link" data-unavailable="Filmy"><svg class="icon size-7" aria-hidden="true"><use href="#icon-film"/></svg>Filmy</button></li>
+        <li><button type="button" class="side-link" data-unavailable="Seriale"><svg class="icon size-7" aria-hidden="true"><use href="#icon-series"/></svg>Seriale</button></li>
+        <li><button type="button" class="side-link" data-unavailable="Kategorie"><svg class="icon size-7" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</button></li>
+        <li><a href="#groups" class="side-link"><svg class="icon size-7" aria-hidden="true"><use href="#icon-group"/></svg>Grupy</a></li>
+        <li><button type="button" class="side-link" data-unavailable="Moje recenzje"><svg class="icon size-7" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje</button></li>
+        <li><button type="button" class="side-link" data-unavailable="Koło fortuny"><svg class="icon size-7" aria-hidden="true"><use href="#icon-wheel"/></svg>Koło fortuny</button></li>
+      </ul>
+    </nav>
+  </aside>
+
+  <main id="main-content" tabindex="-1" class="mx-auto w-full min-w-0 max-w-[75rem] px-3 pt-[1.125rem] pb-[calc(var(--mobile-bar-height)+1.5rem)] sm:px-6 lg:px-[1.375rem] lg:pt-[2.1875rem] lg:pb-8">
+    <section aria-labelledby="home-title">
+      <div class="px-2 lg:px-3">
+        <h1 id="home-title" class="text-[clamp(1.75rem,9vw,2.25rem)] leading-[1.06] font-bold tracking-[-0.009em] lg:text-[clamp(2.75rem,4.8vw,3.25rem)] lg:leading-[3.5rem]">Co dziś oglądamy?</h1>
+        <p class="mt-1.5 text-[clamp(0.9375rem,4.45vw,1.125rem)] leading-6 text-muted lg:mt-2 lg:text-[1.5625rem] lg:leading-8">Znajdź film dla siebie lub z grupą.</p>
+      </div>
+
+      <!-- Kartę wypełnia main.js na podstawie danych o rekomendacji. -->
+      <article id="recommendation" aria-labelledby="film-title" aria-describedby="demo-note" hidden class="card-surface mt-[1.125rem] grid overflow-hidden rounded-[1.125rem] md:min-h-[21rem] md:grid-cols-[minmax(0,0.97fr)_minmax(0,1.03fr)] lg:mt-8 lg:min-h-[23.25rem] lg:rounded-[1.25rem]">
+        <picture class="block aspect-[9/4] overflow-hidden bg-raised md:relative md:col-start-2 md:row-start-1 md:aspect-auto">
+          <source id="film-mobile" media="(width < 48rem)" srcset="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=">
+          <img id="film-cover" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" width="405" height="369" alt="" fetchpriority="high" class="block size-full object-cover object-center md:absolute md:inset-0">
+        </picture>
+        <div class="min-w-0 px-[1.0625rem] pt-[0.875rem] pb-[1.125rem] md:col-start-1 md:row-start-1 md:flex md:flex-col md:justify-center md:p-6 lg:px-[1.625rem]">
+          <p id="film-match" class="text-base leading-6 font-semibold tracking-[-0.02em] text-match lg:text-[1.3125rem] lg:leading-7"></p>
+          <h2 id="film-title" class="mt-0.5 text-[clamp(1.5rem,7.7vw,1.9375rem)] leading-[2.125rem] font-bold tracking-[-0.012em] lg:mt-2.5 lg:text-[clamp(2.25rem,3.95vw,2.6875rem)] lg:leading-[1.1]"></h2>
+          <p id="film-meta" class="mt-0.5 text-base leading-6 text-muted lg:mt-2 lg:text-[1.3125rem] lg:leading-7"></p>
+          <p id="film-reason" class="mt-0.5 text-base leading-6 text-muted lg:mt-1.5 lg:text-[1.3125rem] lg:leading-7"></p>
+          <div class="mt-4 grid gap-2.5 lg:mt-6 lg:gap-3.5">
+            <button id="next-film" type="button" class="action action-primary min-h-[2.875rem] text-[1.0625rem] lg:min-h-14 lg:text-[1.3125rem]">Pokaż inną propozycję</button>
+            <button id="group-session" type="button" class="action action-outline text-[1.0625rem] lg:min-h-[3.25rem] lg:text-[1.3125rem]">Seans grupowy</button>
+          </div>
+        </div>
+      </article>
+      <p id="recommendation-status" class="sr-only mt-3 text-sm leading-5 text-muted" role="status"></p>
+    </section>
+
+    <section id="groups" aria-labelledby="groups-title" class="mt-[1.125rem] scroll-mt-4 lg:mt-11">
+      <div class="grid items-center gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:px-1">
+        <h2 id="groups-title" tabindex="-1" class="px-0.5 text-[1.625rem] leading-8 font-bold tracking-[-0.015em] lg:px-0 lg:text-[2.125rem] lg:leading-10">Twoje grupy</h2>
+        <button type="button" data-create-group class="action action-outline hidden lg:inline-flex lg:px-5 lg:text-lg">
+          <svg class="icon size-[1.375rem]" aria-hidden="true"><use href="#icon-plus"/></svg>Utwórz grupę
+        </button>
+      </div>
+      <p id="group-status" class="mt-3.5 text-sm leading-5 text-muted" role="status" hidden></p>
+      <ul id="group-list" class="mt-3.5 grid gap-7 md:grid-cols-2 md:gap-4 lg:mt-[1.6875rem] lg:gap-3.5 lg:px-1" hidden></ul>
+      <template id="group-card">
+        <li class="min-w-0">
+          <button type="button" class="card-surface flex h-full min-h-20 w-full items-center gap-3.5 rounded-2xl px-4 py-3 text-left hover:border-control active:bg-raised lg:min-h-28" data-group-id>
+            <svg class="icon size-[1.875rem] lg:size-[2.375rem]" aria-hidden="true"><use href="#icon-group"/></svg>
+            <span class="min-w-0 flex-1">
+              <span data-group-name class="block text-xl leading-6 font-semibold tracking-[-0.02em] lg:text-2xl lg:leading-7"></span>
+              <span data-group-summary class="mt-0.5 block text-sm leading-5 text-muted"></span>
+            </span>
+            <svg class="icon size-4 lg:size-5" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          </button>
+        </li>
+      </template>
+      <button type="button" data-create-group class="action action-outline mt-5 w-full lg:hidden">
+        <svg class="icon size-5" aria-hidden="true"><use href="#icon-plus"/></svg>Utwórz grupę
+      </button>
+      <p id="demo-note" class="mt-5 px-1 text-xs leading-5 text-muted lg:mt-9">Dane demonstracyjne</p>
+    </section>
+  </main>
+
+  <nav id="mobile-navigation" aria-label="Nawigacja główna" class="fixed inset-x-0 bottom-0 z-40 grid h-(--mobile-bar-height) grid-cols-4 items-center gap-1 border-t border-line/55 bg-[#151720] px-3 pb-[env(safe-area-inset-bottom,0px)] lg:hidden">
+    <a href="#start" class="mobile-link" aria-current="page"><svg class="icon size-6" aria-hidden="true"><use href="#icon-home"/></svg>Start</a>
+    <button type="button" class="mobile-link" aria-controls="discover-menu" aria-expanded="false" data-mobile-toggle><svg class="icon size-6" aria-hidden="true"><use href="#icon-search"/></svg>Odkrywaj</button>
+    <a href="#groups" class="mobile-link"><svg class="icon size-6" aria-hidden="true"><use href="#icon-group"/></svg>Grupy</a>
+    <button type="button" class="mobile-link" aria-controls="more-menu" aria-expanded="false" data-mobile-toggle><svg class="icon size-6" aria-hidden="true"><use href="#icon-more"/></svg>Więcej</button>
+  </nav>
+
+  <nav id="discover-menu" data-mobile-menu aria-label="Odkrywaj" hidden class="fixed inset-x-3 bottom-[calc(var(--mobile-bar-height)+0.5rem)] z-40 mx-auto max-w-lg rounded-xl border border-control bg-surface p-2 shadow-xl lg:hidden">
+    <ul>
+      <li><button type="button" class="panel-action" data-unavailable="Filmy"><svg class="icon size-5" aria-hidden="true"><use href="#icon-film"/></svg>Filmy</button></li>
+      <li><button type="button" class="panel-action" data-unavailable="Seriale"><svg class="icon size-5" aria-hidden="true"><use href="#icon-series"/></svg>Seriale</button></li>
+      <li><button type="button" class="panel-action" data-unavailable="Kategorie"><svg class="icon size-5" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</button></li>
+    </ul>
+  </nav>
+
+  <nav id="more-menu" data-mobile-menu aria-label="Więcej" hidden class="fixed inset-x-3 bottom-[calc(var(--mobile-bar-height)+0.5rem)] z-40 mx-auto max-w-lg rounded-xl border border-control bg-surface p-2 shadow-xl lg:hidden">
+    <ul>
+      <li><button type="button" class="panel-action" data-unavailable="Moje recenzje"><svg class="icon size-5" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje</button></li>
+      <li><button type="button" class="panel-action" data-unavailable="Koło fortuny"><svg class="icon size-5" aria-hidden="true"><use href="#icon-wheel"/></svg>Koło fortuny</button></li>
+    </ul>
+  </nav>
+
+  <dialog id="home-dialog" aria-labelledby="dialog-title" aria-describedby="dialog-description" class="fixed inset-0 z-50 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-control bg-surface p-5 text-ink shadow-2xl sm:p-6">
+    <div class="flex items-start justify-between gap-4">
+      <h2 id="dialog-title" class="pt-1 text-2xl leading-8 font-bold tracking-tight"></h2>
+      <button id="dialog-close" type="button" aria-label="Zamknij" class="grid size-11 shrink-0 place-items-center rounded-xl hover:bg-raised" autofocus><svg class="icon size-5" aria-hidden="true"><use href="#icon-close"/></svg></button>
+    </div>
+    <p id="dialog-description" class="mt-2 text-base leading-6 text-muted" aria-live="polite"></p>
+    <ul id="dialog-options" hidden class="mt-4 grid gap-2"></ul>
+  </dialog>
+</body>
+</html>
