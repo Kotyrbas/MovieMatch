@@ -32,25 +32,25 @@
       <form id="registration-form" method="post" novalidate class="mt-7 grid gap-4 md:mt-8">
         <div>
           <label for="register-email" class="mb-2 block text-base leading-6 text-muted">Adres e-mail</label>
-          <input id="register-email" class="register-input" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required aria-describedby="register-email-error">
+          <input id="register-email" class="auth-input" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required aria-describedby="register-email-error">
           <p id="register-email-error" class="mt-1.5 text-sm leading-5 text-error" hidden></p>
         </div>
 
         <div>
           <label for="register-username" class="mb-2 block text-base leading-6 text-muted">Nazwa użytkownika</label>
-          <input id="register-username" class="register-input" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required aria-describedby="register-username-error">
+          <input id="register-username" class="auth-input" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required aria-describedby="register-username-error">
           <p id="register-username-error" class="mt-1.5 text-sm leading-5 text-error" hidden></p>
         </div>
 
         <div>
           <label for="register-password" class="mb-2 block text-base leading-6 text-muted">Hasło</label>
-          <input id="register-password" class="register-input" name="password" type="password" autocomplete="new-password" required aria-describedby="register-password-error">
+          <input id="register-password" class="auth-input" name="password" type="password" autocomplete="new-password" required aria-describedby="register-password-error">
           <p id="register-password-error" class="mt-1.5 text-sm leading-5 text-error" hidden></p>
         </div>
 
         <div>
           <label for="register-confirmation" class="mb-2 block text-base leading-6 text-muted">Powtórz hasło</label>
-          <input id="register-confirmation" class="register-input" type="password" autocomplete="new-password" required aria-describedby="register-confirmation-error">
+          <input id="register-confirmation" class="auth-input" type="password" autocomplete="new-password" required aria-describedby="register-confirmation-error">
           <p id="register-confirmation-error" class="mt-1.5 text-sm leading-5 text-error" hidden></p>
         </div>
 
@@ -60,7 +60,7 @@
       <noscript><p class="mt-4 text-sm text-muted">Włącz JavaScript, aby sprawdzić poprawność formularza.</p></noscript>
       <p id="registration-status" role="status" class="mt-4 text-sm leading-5 text-muted empty:sr-only"></p>
       <div class="mt-2 flex justify-center">
-        <button id="registration-login" type="button" class="min-h-11 rounded-lg px-3 text-base text-ink underline underline-offset-4 hover:text-accent">Zaloguj się</button>
+        <a id="registration-login" href="./login.html" class="inline-flex min-h-11 items-center rounded-lg px-3 text-base text-ink underline underline-offset-4 hover:text-accent">Zaloguj się</a>
       </div>
     </section>
   </main>

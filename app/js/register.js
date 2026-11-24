@@ -62,9 +62,4 @@ form.addEventListener("input", (event) => {
   }
 });
 
-// Zastąp kontrolkę odnośnikiem po wdrożeniu widoku logowania.
-document.querySelector("#registration-login").addEventListener("click", () => {
-  formStatus.textContent = "Strona logowania będzie dostępna w kolejnym etapie.";
-});
-
 form.querySelector('button[type="submit"]').disabled = false;
