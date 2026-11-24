@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @source "../index.html";
+@source "../pages";
 @source "../js";
 
 @font-face {
@@ -21,6 +22,7 @@
   --color-accent: #b8a5ff;
   --color-on-accent: #1d1630;
   --color-focus: #e5d9ff;
+  --color-error: #ff9da8;
   --color-match: #87e2b6;
   --color-selected: #2a2342;
 }
@@ -81,6 +83,12 @@
   .action-outline {
     @apply border-2 border-ink/85 text-ink hover:bg-ink/8 active:bg-ink/14;
   }
+
+  .register-input {
+    @apply block h-12 w-full rounded-xl border border-control bg-raised/80 px-4 text-base text-ink md:h-[3.25rem];
+  }
+
+  .register-input[aria-invalid="true"] { @apply border-error; }
 
   .side-link {
     @apply flex min-h-14 w-full items-center gap-[1.125rem] rounded-xl px-[1.1875rem] text-left text-xl leading-6 hover:bg-raised;
