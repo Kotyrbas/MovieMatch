@@ -23,6 +23,7 @@ vendor/
 *.sql.bak
 backup_*.sql
 
-# Node.js
-
+# Node.js & Frontend CLI tools
 node_modules/
+tools/
+
