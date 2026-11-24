@@ -4,7 +4,7 @@ Otwórz [formularz](../app/pages/register.html) w przeglądarce. Katalog `app/pa
 
 Formularz sprawdza obecność danych, format e-maila i zgodność haseł. Powtórzenie hasła wynika z planu. Minimalną długość hasła ma ustalić zespół. Poprawne dane wywołują komunikat o gotowości formularza.
 
-W `app/js/register.js` po walidacji podłącz uzgodnioną wysyłkę danych `email`, `username` i `password`. Powtórzenie służy do porównania w widoku. Błędy przypisane do pól pokaż funkcją `showFieldError`, a komunikat ogólny w `registration-status`. PHP odpowiada za walidację, unikalność konta i potwierdzenie rejestracji. Przejście do logowania zależy od potwierdzonego wyniku.
+W `app/js/register.js` po walidacji podłącz uzgodnioną wysyłkę danych `email`, `username` i `password`. Powtórzenie służy do porównania w widoku. Błędy przypisane do pól pokaż funkcją `showFieldError`, a komunikat ogólny w `registration-status`. PHP odpowiada za walidację, unikalność konta i potwierdzenie rejestracji. Automatyczne przejście do logowania zależy od potwierdzonego wyniku. Link „Zaloguj się” otwiera [widok logowania](../app/pages/login.html).
 
 Po zmianie klas zbuduj CSS z głównego katalogu repozytorium.
 
@@ -25,7 +25,7 @@ Testy przeprowadzono w lokalnym Chrome na Windows. Formularz otwarto z pliku, a 
 | RG-01 | Pola FR-02 i planu | Adres e-mail, nazwa użytkownika, hasło i potwierdzenie mają unikalne ID, etykiety i powiązane komunikaty. Dane formularza zawierają `email`, `username` i `password`. | Zaliczone |
 | RG-02 | Responsywność | Przy 320, 390, 402, 768, 1024, 1366 i 1920 px pola mieszczą się w obszarze widoku, mają co najmniej 44 px wysokości, a lokalny Inter jest załadowany. | Zaliczone |
 | RG-03 | Walidacja | Puste pola, błędny e-mail i różne hasła pokazują polskie komunikaty. Fokus trafia do pierwszego błędu, a poprawienie wartości usuwa oznaczenie. | Zaliczone |
-| RG-04 | Klawiatura i logowanie | Tab zachowuje kolejność i widoczny fokus. Enter uruchamia walidację lub komunikat o dostępności logowania, zgodnie z aktywną kontrolką. | Zaliczone |
+| RG-04 | Klawiatura i logowanie | Link „Zaloguj się” przyjmuje fokus i otwiera widok logowania po naciśnięciu Enter. Po zmianie odnośnika ponowiono testy walidacji i porównano zrzuty rejestracji przy 402 i 1366 px. | Zaliczone |
 | RG-05 | Wysyłka i przechowywanie danych | Po poprawnym wypełnieniu formularza przez lokalny HTTP zarejestrowano 0 żądań. Local Storage, Session Storage, cookies, IndexedDB i Cache Storage były puste. Po przeładowaniu pola haseł były puste. | Zaliczone |
 | RG-06 | Wyłączony JavaScript | Przycisk pozostał nieaktywny. Enter w wypełnionym formularzu nie wysłał żądania. | Zaliczone |
 | RG-07 | Regresja strony głównej | Zrzuty przy 402 i 1366 px były zgodne piksel w piksel z wersją sprzed dodania rejestracji. Przełączenie rekomendacji działało. | Zaliczone |

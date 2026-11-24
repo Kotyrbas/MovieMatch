@@ -302,6 +302,9 @@
   .mt-7 {
     margin-top: calc(var(--spacing) * 7);
   }
+  .mt-8 {
+    margin-top: calc(var(--spacing) * 8);
+  }
   .mt-\[1\.125rem\] {
     margin-top: 1.125rem;
   }
@@ -943,6 +946,9 @@
     .md\:row-start-1 {
       grid-row-start: 1;
     }
+    .md\:mt-4 {
+      margin-top: calc(var(--spacing) * 4);
+    }
     .md\:mt-8 {
       margin-top: calc(var(--spacing) * 8);
     }
@@ -1362,7 +1368,7 @@
       }
     }
   }
-  .register-input {
+  .auth-input {
     display: block;
     height: calc(var(--spacing) * 12);
     width: 100%;
@@ -1382,7 +1388,7 @@
       height: 3.25rem;
     }
   }
-  .register-input[aria-invalid="true"] {
+  .auth-input[aria-invalid="true"] {
     border-color: var(--color-error);
   }
   .side-link {
