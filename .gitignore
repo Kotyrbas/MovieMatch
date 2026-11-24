@@ -1,6 +1,28 @@
+# Environment & secrets
+.env
+*.env
+!.env.example
 /tools/
 
-.env
-.venv/
+# Python
 __pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# PHP / Composer
 vendor/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# Backups
+*.sql.bak
+backup_*.sql
+
+# Node.js
+
+node_modules/
