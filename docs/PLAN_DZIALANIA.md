@@ -21,10 +21,10 @@ Dostarczenie działającej wersji aplikacji, w której użytkownik może:
 
 | Warstwa | Technologia | Rola w projekcie |
 | :--- | :--- | :--- |
-| **Frontend (Widoki)** | **HTML5 + Tailwind CSS + lekki JS (`fetch`)** | Interfejs *mobile-first* bez skomplikowanych frameworków SPA. JS służy głównie do wygodnego suwaka ocen oraz późniejszego odświeżania pokoju grupowego. |
+| **Frontend (Widoki)** | **HTML5 + Tailwind CSS v4 (Standalone CLI) + lekki JS (`fetch`)** | Interfejs *mobile-first* bez ciężkich frameworków SPA. Style kompilujemy z `app/css/input.css` do `app/css/output.css` (który trzymamy w Gicie). JS służy do interakcji, suwaka ocen oraz odświeżania pokoju grupowego. |
 | **Backend główny** | **PHP 8.2** (`PDO`, `$_SESSION`, `password_hash`) | Obsługa formularzy, sesji, logowania, rejestracji, katalogu filmów, zapisywania ocen i zarządzania grupami. |
 | **Baza danych** | **MariaDB** (`InnoDB`, `utf8mb4_unicode_ci`) | Przechowywanie filmów z TMDB, gatunków, aktorów, słów kluczowych, kont użytkowników, ocen, grup i wektorów. |
-| **Mikroserwis ML** *(od Sprintu 2)* | **Python 3.11 + FastAPI** (`numpy`, `scikit-learn` / embeddingi) | Generowanie wektorów filmów, przeliczanie wektora preferencji użytkownika oraz dobieranie filmów indywidualnie i grupowo. |
+| **Mikroserwis ML** *(od Sprintu 2)* | **Python 3.11 + FastAPI + `numpy`** *(offline: `sentence-transformers`)* | Generowanie wektorów filmów (raz offline), przeliczanie wektora preferencji użytkownika oraz szybkie dobieranie filmów indywidualnie i grupowo. |
 | **Serwer i Infrastruktura** | **Debian 12 (`Dell-Server`) + Caddy/Nginx + Cron** | Hostowanie aplikacji, szyfrowanie **HTTPS**, codzienne automatyczne backupy bazy (`mysqldump`) oraz czyszczenie nieaktywnych grup (6h) i usuniętych kont (24h). |
 
 ### Dlaczego taki podział?
@@ -160,6 +160,7 @@ erDiagram
         varchar poster_path
         float vote_average
         int vote_count
+        decimal weighted_rating
         varchar original_language
         varchar director
     }
@@ -227,10 +228,7 @@ erDiagram
 * **Uwaga przy `JOIN`-ach do `movie_keywords`:**
   * `movie_genres`, `movie_actors` i `ratings` łączą się z `movies` przez **`movies.id`**,
   * natomiast `movie_keywords` łączy się z `movies` przez **`movies.tmdb_id`** (`movie_keywords.movie_tmdb_id = movies.tmdb_id`).
-* **Zalecane drobne usprawnienie na Sprint 1:** dodać indeks na tytuł filmu dla szybszego wyszukiwania:
-  ```sql
-  ALTER TABLE movies ADD INDEX idx_movies_title (title);
-  ```
+* **Indeksy wyszukiwania:** kolumna `movies.title` posiada indeks (`idx_movies_title`) przyspieszający wyszukiwanie po tytule.
 
 ### 4.3. Planowane rozszerzenia bazy w kolejnych sprintach (Plan 3-sprintowy)
 | Sprint | Zmiany w MariaDB | Powiązane wymaganie |
@@ -244,10 +242,11 @@ erDiagram
 ## 5. Szczegółowy plan działania — Sprint 1
 
 ### Zadanie 0: Setup repozytorium i bazy kodu (Start sprintu)
-* [x] Utworzenie pliku `.gitignore` (wykluczenie `.env`, `.venv/`, `__pycache__/`, `vendor/`).
+* [x] Utworzenie pliku `.gitignore` (wykluczenie `.env`, `.venv/`, `__pycache__/`, `vendor/`, `node_modules/`, `tools/`).
+* [x] Przygotowanie makiet UI (`docs/atlas_moviematch/`) oraz pierwszego szkicu strony głównej w `app/` (HTML5 + Tailwind CSS v4 CLI + Vanilla JS; szczegóły w [HOMEPAGE.md](HOMEPAGE.md)).
 * [ ] Utworzenie szablonu `.env.example` (bez prawdziwych haseł) oraz lokalnego `.env` z danymi do MariaDB.
-* [ ] Przygotowanie wspólnego pliku połączenia z bazą `web/config/db.php` (używającego `PDO` z trybem wyjątków i `utf8mb4`).
-* [ ] Przygotowanie wspólnego układu strony (*header* + nawigacja *mobile-first* z Tailwind CSS).
+* [ ] Przygotowanie wspólnego pliku połączenia z bazą `app/config/db.php` (używającego `PDO` z trybem wyjątków i `utf8mb4`).
+* [ ] Wydzielenie wspólnego układu strony (*header* + nawigacja *mobile-first* z `app/css/output.css`) do szablonów PHP w `app/templates/` oraz dopisanie `@source "../*.php";` i `@source "../templates";` w `app/css/input.css`.
 
 ### Zadanie 1: Rejestracja konta (FR-02)
 * [ ] Widok i formularz `register.php`: pola `username`, `email`, `password` (+ powtórzenie hasła).
@@ -286,30 +285,40 @@ erDiagram
 
 ---
 
-## 6. Proponowana struktura plików w repozytorium
+## 6. Struktura plików w repozytorium
 
 ```text
 MovieMatch/
 ├── docs/
 │   ├── PLAN_DZIALANIA.md        # Ten dokument (architektura i plan 3 sprintów)
-│   └── GIT_TUTORIAL.md          # Poradnik Git i GitHub dla zespołu (Desktop + Terminal)
+│   ├── GIT_TUTORIAL.md          # Poradnik Git i GitHub dla zespołu (Desktop + Terminal)
+│   ├── HOMEPAGE.md              # Dokumentacja i wyniki testów strony głównej (frontend)
+│   └── atlas_moviematch/        # Zaakceptowane makiety referencyjne UI (PNG)
 ├── database/
 │   └── migrations/              # Pliki .sql ze zmianami schematu (historia zmian bazy)
 ├── scripts/                     # Skrypty synchronizacji danych z TMDB (Python)
-├── web/                         # Aplikacja główna w PHP (Sprint 1+)
-│   ├── config/
+├── app/                         # Aplikacja główna (Frontend + PHP, Sprint 1+)
+│   ├── assets/                  # Font Inter, lokalne grafiki
+│   ├── css/
+│   │   ├── input.css            # Źródło Tailwind CSS v4 (tokeny motywu, komponenty)
+│   │   └── output.css           # Skompilowany arkusz CSS (trzymany w Gicie)
+│   ├── js/
+│   │   ├── home-data.js         # Adapter fetch() / dane demo dla strony głównej
+│   │   └── main.js              # Interakcje frontendu
+│   ├── config/                  # (Sprint 1)
 │   │   ├── db.php               # Połączenie PDO z MariaDB (czyta z .env)
 │   │   └── auth.php             # Funkcje pomocnicze: start sesji, require_login()
-│   ├── templates/
+│   ├── templates/               # (Sprint 1)
 │   │   ├── header.php           # Wspólny nagłówek + Tailwind CSS + menu mobile-first
 │   │   └── footer.php
-│   ├── index.php                # Ekran główny / przekierowanie do katalogu
+│   ├── index.html               # Demonstracja strony głównej (docelowo index.php)
 │   ├── register.php             # FR-02: Rejestracja
 │   ├── login.php                # FR-03: Logowanie
 │   ├── logout.php               # Wylogowanie
 │   ├── movies.php               # Katalog i wyszukiwarka filmów
 │   └── rate_movie.php           # FR-04: Dodanie i edycja oceny
 ├── ml-service/                  # Mikroserwis ML w Pythonie / FastAPI (od Sprintu 2)
+├── AGENTS.md                    # Twardy kontrakt i instrukcje dla agentów AI zespołu
 ├── .env.example                 # Szablon zmiennych środowiskowych (bez haseł!)
 └── .gitignore
 ```
@@ -320,13 +329,15 @@ MovieMatch/
 
 | Sprint | Główny cel | Zakres funkcjonalny i techniczny |
 | :--- | :--- | :--- |
-| **Sprint 1** *(aktualny)* | **Fundamenty, Autoryzacja i Ocenianie** | • **FR-02** Rejestracja konta (walidacja, unikalność, hashowanie haseł)<br>• **FR-03** Logowanie (e-mail lub nazwa użytkownika) i wylogowanie<br>• **FR-04** Katalog/wyszukiwarka filmów + wystawianie i edycja ocen (`1.0–10.0` z krokiem `0.1`)<br>• Responsywny layout *mobile-first* + wdrożenie na `Dell-Server`<br>• *(Równolegle)* Prototyp wektorów ML dla ~8240 filmów |
+| **Sprint 1** *(aktualny)* | **Fundamenty, Autoryzacja i Ocenianie** | • **FR-02** Rejestracja konta (walidacja, unikalność, hashowanie haseł)<br>• **FR-03** Logowanie (e-mail lub nazwa użytkownika) i wylogowanie<br>• **FR-04** Katalog/wyszukiwarka filmów + wystawianie i edycja ocen (`1.0–10.0` z krokiem `0.1`)<br>• Responsywny layout *mobile-first* + wdrożenie na `Dell-Server`<br>• *(Równolegle)* Prototyp wektorów ML dla ~8 244 filmów |
 | **Sprint 2** | **Silnik ML, Ankieta, Ranking i Rekomendacje Indywidualne** | • Uruchomienie mikroserwisu **ML (FastAPI)** i zapis wektorów filmów/użytkowników w bazie<br>• **FR-01** Początkowa ankieta ulubionych gatunków (tylko przy pierwszym logowaniu)<br>• **FR-08** Widok rankingu ocenionych filmów użytkownika (sortowanie po ocenie/dacie, edycja i usuwanie ocen)<br>• **FR-11** Dobieranie indywidualne filmu (wykluczanie już ocenionych, możliwość odrzucenia i losowania kolejnego)<br>• Podpięcie sygnału z PHP do mikroserwisu ML po zapisie oceny/ankiety |
 | **Sprint 3** | **Sesje Grupowe, Wymagania NFR i Finalizacja v1.0** | • **FR-07** Tworzenie grupy (stała lub tymczasowa z automatycznym usuwaniem po 6h nieaktywności)<br>• **FR-06** Dołączanie do grupy linkiem jednym kliknięciem<br>• **FR-13** Zarządzanie grupą przez administratora (usuwanie członków, zmiana nazwy, usuwanie grupy)<br>• **FR-10** Dobieranie grupowe filmu + synchronizacja widoku w pokoju (polling JS co 1–2s)<br>• **NFR:** szyfrowanie **HTTPS** (Caddy/Nginx + Let's Encrypt), automatyczny codzienny backup bazy (`cron` + `mysqldump`), usuwanie konta z **24h czasem na cofnięcie**, testy mobile-first i wydajności (< 3s przy 10 użytkownikach) |
 
 * **Opcjonalnie (Wersja 1.2 — *Could Have*, jeśli zostanie czas w Sprincie 3):**
   * **FR-05:** Dodawanie znajomych (wyszukiwanie po nazwie użytkownika lub kodzie znajomego).
   * **FR-09:** Filtrowanie katalogu filmów po gatunkach.
+* **Poza zakresem (*Won't Have*):**
+  * **FR-12:** Koło fortuny — odrzucone z zakresu projektu.
 
 ---
 
@@ -345,11 +356,12 @@ MovieMatch/
 
 ## 9. Żelazne zasady dla zespołu (Ściągawka)
 
-1. **Zero haseł w Gicie** — hasło do MariaDB trzymamy wyłącznie w lokalnym pliku `.env` (dodanym do `.gitignore`).
+1. **Zero haseł w Gicie i czysty `app/`** — hasło do MariaDB trzymamy wyłącznie w lokalnym pliku `.env` w katalogu głównym (poziom wyżej niż publiczny katalog `app/`).
 2. **Zawsze `PDO` + Prepared Statements (`?` / `:param`)** — nigdy nie wklejamy danych z `$_POST` / `$_GET` bezpośrednio w zapytanie SQL (ochrona przed *SQL Injection*).
 3. **Zawsze escapujemy dane przy wypisywaniu w HTML** — używamy `htmlspecialchars($tekst, ENT_QUOTES, 'UTF-8')` (ochrona przed *XSS*).
-4. **Praca na gałęziach (Git)** — nie wrzucamy niedokończonego kodu prosto na `main`; pełna instrukcja krok po kroku (GitHub Desktop i Terminal) znajduje się w [GIT_TUTORIAL.md](GIT_TUTORIAL.md).
-5. **Lokalne połączenie z bazą na serwerze:**
+4. **Style w Tailwind CSS v4** — edytujemy tylko `app/css/input.css` i klasy w HTML/PHP, a potem przebudowujemy `app/css/output.css` przez CLI (nigdy nie edytujemy `output.css` ręcznie).
+5. **Praca na gałęziach (Git) i z AI agentami** — nie wrzucamy niedokończonego kodu prosto na `main` (poradnik w [GIT_TUTORIAL.md](GIT_TUTORIAL.md)). Jeśli pracujesz z agentem AI, wskaż mu plik [`AGENTS.md`](../AGENTS.md) w katalogu głównym repo.
+6. **Lokalne połączenie z bazą na serwerze:**
    ```bash
    ssh -L 3307:127.0.0.1:3306 dell-server -N
    ```

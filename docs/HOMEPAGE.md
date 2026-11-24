@@ -10,21 +10,21 @@ Frontend używa HTML5, Tailwind CSS v4 (Standalone CLI) i Vanilla JavaScript. St
 
 | Plik lub katalog | Przeznaczenie |
 | --- | --- |
-| [`index.html`](../index.html) | Semantyczny układ, formularz wyszukiwania, menu, szablon kart grup i wspólne okno dialogowe. Jeden dokument obsługuje widok mobilny i desktopowy. |
-| [`css/input.css`](../css/input.css) | Źródło Tailwinda, zmienne motywu, style współdzielonych komponentów i odstęp przewijania nad dolną nawigacją. |
-| [`css/output.css`](../css/output.css) | Arkusz generowany z kodu źródłowego i ładowany przez przeglądarkę. Edycje stylów wprowadza się w `input.css` lub klasach komponentów. |
-| [`js/home-data.js`](../js/home-data.js) | Dane demo, stałe identyfikatory filmów i grup oraz adapter `fetch()`. Oddziela źródło danych od widoku. |
-| [`js/main.js`](../js/main.js) | Renderowanie, interakcje, komunikaty stanu i obsługa fokusu. |
-| [`assets/`](../assets/) | Lokalne kadry, font Inter i jego licencja. |
+| [`app/index.html`](../app/index.html) | Semantyczny układ, formularz wyszukiwania, menu, szablon kart grup i wspólne okno dialogowe. Jeden dokument obsługuje widok mobilny i desktopowy. |
+| [`app/css/input.css`](../app/css/input.css) | Źródło Tailwinda, zmienne motywu, style współdzielonych komponentów i odstęp przewijania nad dolną nawigacją. |
+| [`app/css/output.css`](../app/css/output.css) | Arkusz generowany z kodu źródłowego i ładowany przez przeglądarkę. Edycje stylów wprowadza się w `input.css` lub klasach komponentów. |
+| [`app/js/home-data.js`](../app/js/home-data.js) | Dane demo, stałe identyfikatory filmów i grup oraz adapter `fetch()`. Oddziela źródło danych od widoku. |
+| [`app/js/main.js`](../app/js/main.js) | Renderowanie, interakcje, komunikaty stanu i obsługa fokusu. |
+| [`app/assets/`](../app/assets/) | Lokalne kadry, font Inter i jego licencja. |
 | `tools/tailwindcss.exe` | Lokalny CLI do kompilacji arkusza. Projektowy `.gitignore` wyklucza katalog `tools/`. |
-| [`Atlas MovieMatch/`](<../Atlas MovieMatch/>) | Zaakceptowane makiety referencyjne. |
+| [`docs/atlas_moviematch/`](atlas_moviematch/) | Zaakceptowane makiety referencyjne. |
 
 ## Uruchomienie
 
-Otwórz `index.html` w przeglądarce. Gotowy `css/output.css` wystarcza do uruchomienia. Po zmianie stylów uruchom z katalogu głównego projektu, w PowerShell, samodzielny CLI umieszczony w `tools/`. Weryfikację przeprowadzono wersją 4.3.5.
+Otwórz `app/index.html` w przeglądarce. Gotowy `app/css/output.css` wystarcza do uruchomienia. Po zmianie stylów uruchom z katalogu głównego projektu, w PowerShell, samodzielny CLI umieszczony w `tools/`. Weryfikację przeprowadzono wersją 4.3.5.
 
 ```powershell
-.\tools\tailwindcss.exe -i .\css\input.css -o .\css\output.css
+.\tools\tailwindcss.exe -i .\app\css\input.css -o .\app\css\output.css
 ```
 
 ## Działające funkcje
@@ -37,10 +37,10 @@ Otwórz `index.html` w przeglądarce. Gotowy `css/output.css` wystarcza do uruch
 
 ## Punkty integracji z backendem
 
-Strona `index.html` jest demonstracją frontendu. [Plan działania](PLAN_DZIALANIA.md) opisuje docelowe widoki PHP w katalogu `web/`. Plan przewiduje przejście do `movies.php` po logowaniu, a `index.php` opisuje jako ekran główny lub przekierowanie. Rolę obecnej strony w tym przepływie ustali zespół podczas integracji.
+Strona `app/index.html` jest demonstracją frontendu. [Plan działania](PLAN_DZIALANIA.md) opisuje docelowe widoki PHP w katalogu `app/`. Plan przewiduje przejście do `movies.php` po logowaniu, a `index.php` opisuje jako ekran główny lub przekierowanie. Rolę obecnej strony w tym przepływie ustali zespół podczas integracji.
 
-- W `js/main.js` wywołanie `createHomeDataSource()` korzysta domyślnie z danych demonstracyjnych. Po ustaleniu interfejsu PHP można przekazać konfigurację operacji `recommendation(currentId)`, `groups()` i `searchTitles(query)`.
-- Operacja w `js/home-data.js` buduje parametry `fetch()`. Funkcja `decode(response)` mapuje odpowiedź na dane karty albo listy. Na potrzeby widoku brak rekomendacji to `null`, a brak grup lub wyników wyszukiwania to pusta tablica. Adresy, metody i format odpowiedzi ustala zespół.
+- W `app/js/main.js` wywołanie `createHomeDataSource()` korzysta domyślnie z danych demonstracyjnych. Po ustaleniu interfejsu PHP można przekazać konfigurację operacji `recommendation(currentId)`, `groups()` i `searchTitles(query)`.
+- Operacja w `app/js/home-data.js` buduje parametry `fetch()`. Funkcja `decode(response)` mapuje odpowiedź na dane karty albo listy. Na potrzeby widoku brak rekomendacji to `null`, a brak grup lub wyników wyszukiwania to pusta tablica. Adresy, metody i format odpowiedzi ustala zespół.
 - Formularz `#title-search` przekazuje frazę z pola `q` do operacji wyszukiwania. `showCreateGroup()` jest punktem podłączenia formularza tworzenia. `showGroup()` i obsługa `#group-session` są punktami przejścia do pokoju po identyfikatorze.
 - Przeglądarka wysyła żądania do PHP. PHP obsługuje sesję, uprawnienia i dostęp do MariaDB oraz pośredniczy w komunikacji z mikroserwisem rekomendacji. Frontend wstawia teksty do DOM przez `textContent`. W szablonach PHP obowiązuje escapowanie danych zgodnie z planem.
 - Rejestracja, logowanie, katalog filmów i oceny w skali 1–10 z krokiem 0,1 należą do Sprintu 1. Bieżąca dokumentacja obejmuje wyłącznie stronę demonstracyjną. Po podłączeniu usług należy zaktualizować komunikaty oznaczające dane demonstracyjne.
