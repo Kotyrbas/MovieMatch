@@ -1,0 +1,87 @@
+# MovieMatch — strona główna
+
+## Opis
+
+Strona umożliwia przeglądanie przykładowych propozycji filmowych, wyszukiwanie tytułów i podgląd grup. Układ ma nawigację boczną na komputerze i dolny pasek na węższych ekranach.
+
+## Technologie i pliki
+
+Frontend używa HTML5, Tailwind CSS v4 (Standalone CLI) i Vanilla JavaScript. Strona i jej zasoby działają lokalnie.
+
+| Plik lub katalog | Przeznaczenie |
+| --- | --- |
+| [`index.html`](../index.html) | Semantyczny układ, formularz wyszukiwania, menu, szablon kart grup i wspólne okno dialogowe. Jeden dokument obsługuje widok mobilny i desktopowy. |
+| [`css/input.css`](../css/input.css) | Źródło Tailwinda, zmienne motywu, style współdzielonych komponentów i odstęp przewijania nad dolną nawigacją. |
+| [`css/output.css`](../css/output.css) | Arkusz generowany z kodu źródłowego i ładowany przez przeglądarkę. Edycje stylów wprowadza się w `input.css` lub klasach komponentów. |
+| [`js/home-data.js`](../js/home-data.js) | Dane demo, stałe identyfikatory filmów i grup oraz adapter `fetch()`. Oddziela źródło danych od widoku. |
+| [`js/main.js`](../js/main.js) | Renderowanie, interakcje, komunikaty stanu i obsługa fokusu. |
+| [`assets/`](../assets/) | Lokalne kadry, font Inter i jego licencja. |
+| `tools/tailwindcss.exe` | Lokalny CLI do kompilacji arkusza. Projektowy `.gitignore` wyklucza katalog `tools/`. |
+| [`Atlas MovieMatch/`](<../Atlas MovieMatch/>) | Zaakceptowane makiety referencyjne. |
+
+## Uruchomienie
+
+Otwórz `index.html` w przeglądarce. Gotowy `css/output.css` wystarcza do uruchomienia. Po zmianie stylów uruchom z katalogu głównego projektu, w PowerShell, samodzielny CLI umieszczony w `tools/`. Weryfikację przeprowadzono wersją 4.3.5.
+
+```powershell
+.\tools\tailwindcss.exe -i .\css\input.css -o .\css\output.css
+```
+
+## Działające funkcje
+
+- Przełączanie dwóch propozycji filmowych i wyszukiwanie ich po fragmencie tytułu, również po wpisaniu frazy bez polskich znaków.
+- Wyświetlanie kart grup z podglądem danych, wyborem grupy do seansu i podglądem typu grupy.
+- Przejścia do sekcji Start i Grupy, mobilne panele „Odkrywaj” i „Więcej” oraz menu profilu w układzie kaskadowym na komputerze.
+- Komunikaty oczekiwania, braku danych i błędów dla rekomendacji, grup i wyszukiwania. Wbudowane źródło demo odpowiada od razu.
+- Obsługa Tab, Enter i Escape, odnośnik pomijający nawigację, powrót fokusu po zamknięciu okna i przewijanie nad dolnym paskiem.
+
+## Punkty integracji z backendem
+
+Strona `index.html` jest demonstracją frontendu. [Plan działania](PLAN_DZIALANIA.md) opisuje docelowe widoki PHP w katalogu `web/`. Plan przewiduje przejście do `movies.php` po logowaniu, a `index.php` opisuje jako ekran główny lub przekierowanie. Rolę obecnej strony w tym przepływie ustali zespół podczas integracji.
+
+- W `js/main.js` wywołanie `createHomeDataSource()` korzysta domyślnie z danych demonstracyjnych. Po ustaleniu interfejsu PHP można przekazać konfigurację operacji `recommendation(currentId)`, `groups()` i `searchTitles(query)`.
+- Operacja w `js/home-data.js` buduje parametry `fetch()`. Funkcja `decode(response)` mapuje odpowiedź na dane karty albo listy. Na potrzeby widoku brak rekomendacji to `null`, a brak grup lub wyników wyszukiwania to pusta tablica. Adresy, metody i format odpowiedzi ustala zespół.
+- Formularz `#title-search` przekazuje frazę z pola `q` do operacji wyszukiwania. `showCreateGroup()` jest punktem podłączenia formularza tworzenia. `showGroup()` i obsługa `#group-session` są punktami przejścia do pokoju po identyfikatorze.
+- Przeglądarka wysyła żądania do PHP. PHP obsługuje sesję, uprawnienia i dostęp do MariaDB oraz pośredniczy w komunikacji z mikroserwisem rekomendacji. Frontend wstawia teksty do DOM przez `textContent`. W szablonach PHP obowiązuje escapowanie danych zgodnie z planem.
+- Rejestracja, logowanie, katalog filmów i oceny w skali 1–10 z krokiem 0,1 należą do Sprintu 1. Bieżąca dokumentacja obejmuje wyłącznie stronę demonstracyjną. Po podłączeniu usług należy zaktualizować komunikaty oznaczające dane demonstracyjne.
+
+## Wyniki testów
+
+Chrome 157.0.8103.80 na Windows, Playwright oraz lokalny Tailwind CLI. Szerokości dotyczą obszaru widoku w pikselach CSS. Dotyk emulowano w przeglądarce. Porównanie z atlasem wykonano wizualnie na zrzutach 402 i 1366 px.
+
+| ID testu | Opis testu | Oczekiwany wynik | Rzeczywisty wynik | Status |
+| --- | --- | --- | --- | --- |
+| HP-01 | Uruchomienie lokalne | Strona, skrypty, style, font i kadr są dostępne. | Plik otworzył się przez `file://`. Dwa skrypty, CSS, Inter i kadr załadowały się poprawnie. Powiązania etykiet i identyfikatorów są poprawne. | Zaliczone |
+| HP-02 | Tailwind CLI | Wynik kompilacji zgadza się z zapisanym arkuszem. | CLI 4.3.5 wygenerował taką samą treść `output.css`. Sprawdzono też składnię obu skryptów. | Zaliczone |
+| HP-03 | Układ 320 px | Szerokość treści mieści się w oknie. Elementy układu nie kolidują. | Szerokość przewijania 320 px. Pasek dolny, kadr nad treścią. Obie propozycje mieszczą się w karcie. | Zaliczone |
+| HP-04 | Układ 390 px | Układ mobilny mieści się w oknie. | Szerokość przewijania 390 px. Pasek dolny, kadr nad treścią. Sprawdzone elementy bez kolizji. | Zaliczone |
+| HP-05 | Układ 402 px | Układ mobilny mieści się w oknie. | Szerokość przewijania 402 px. Pasek dolny, kadr nad treścią. Sprawdzone elementy bez kolizji. | Zaliczone |
+| HP-06 | Układ 768 px | Kadr i treść mieszczą się obok siebie przy nawigacji dolnej. | Szerokość przewijania 768 px. Kadr obok treści, pasek dolny. Sprawdzone elementy bez kolizji. | Zaliczone |
+| HP-07 | Układ 1024 px | Układ przełącza się na nawigację boczną. | Szerokość przewijania 1024 px. Nawigacja boczna, kadr obok treści. Sprawdzone elementy bez kolizji. | Zaliczone |
+| HP-08 | Układ 1366 px | Układ desktopowy mieści się w oknie. | Szerokość przewijania 1366 px. Nawigacja boczna, kadr obok treści. Sprawdzone elementy bez kolizji. | Zaliczone |
+| HP-09 | Układ 1920 px | Układ desktopowy mieści się w oknie. | Szerokość przewijania 1920 px. Nawigacja boczna, kadr obok treści. Sprawdzone elementy bez kolizji. | Zaliczone |
+| HP-10 | Porównanie z makietą | Hierarchia, motyw i położenie nawigacji odpowiadają atlasowi. | Potwierdzono układ, kolejność sekcji, kadry i styl kontrolek w obu wariantach. Kadrowanie na desktopie dostosowuje się do szerokości. | Zaliczone |
+| HP-11 | Nawigacja desktopowa | Start i Grupy przewijają stronę. Pozostałe akcje komunikują stan demo. | Sprawdzono oba odnośniki i komunikaty wszystkich pięciu pozostałych pozycji. | Zaliczone |
+| HP-12 | Nawigacja mobilna | Panele otwierają się przez dotyk, a odnośniki prowadzą do sekcji. | „Odkrywaj” i „Więcej” otworzyły się i zamknęły. Start i Grupy prowadzą do właściwych sekcji. | Zaliczone |
+| HP-13 | Menu profilu | Menu obsługuje poziomy i zamykanie. | Trzy panele na desktopie i jeden poziom naraz na telefonie. Zadziałały „Wstecz”, Escape i kliknięcie poza menu. | Zaliczone |
+| HP-14 | Wyszukiwanie demo | Dopasowanie po fragmencie, wybór karty i komunikat o braku wyników. | `swiatlo` zwróciło dwa tytuły. Wybór zmienił kartę. Pustą frazę pominięto, a niedopasowaną obsłużono komunikatem. | Zaliczone |
+| HP-15 | Karty filmów i grup | Propozycje i grupy wyświetlają właściwe dane. | Sprawdzono cykl dwóch filmów, obie grupy z odrębnymi ID, wybór seansu i podgląd grupy tymczasowej. | Zaliczone |
+| HP-16 | Klawiatura i dialog | Odnośnik pomijający, fokus, Enter i Escape działają. | Fokus przeszedł do treści i przycisków. Obrys miał 2 px. Escape zamknął dialog, a fokus wrócił do przycisku. | Zaliczone |
+| HP-17 | Fokus nad dolnym paskiem | Tab i Shift+Tab pozostawiają aktywną kartę widoczną. | Przy 320, 390, 402 i 768 px karta i obrys były nad paskiem. Przy 402 px dolna krawędź karty była na 682 px, a pasek zaczynał się od 810 px. | Zaliczone |
+| HP-18 | Konsola i zasoby | Typowe interakcje przebiegają bez błędów wykonania. | W ścieżkach demonstracyjnych zarejestrowano 0 błędów JavaScript, błędów konsoli i nieudanych wczytań zasobów. | Zaliczone |
+| HP-19 | Stan ładowania | Opóźnione odpowiedzi wyświetlają odpowiedni komunikat. | Przy kontrolowanym opóźnieniu pojawiły się komunikaty dla propozycji, listy grup, wyboru grupy i wyszukiwania. | Zaliczone |
+| HP-20 | Brak danych | Puste odpowiedzi dają komunikaty zamiast pustych lub błędnych kart. | Zweryfikowano brak propozycji, brak grup i brak wyników wyszukiwania. | Zaliczone |
+| HP-21 | Błędy pobierania | Błąd HTTP, połączenia lub dekodowania jest obsłużony. | Symulowane HTTP 503, przerwanie połączenia i niepoprawny JSON dały komunikaty w odpowiednich widokach. | Zaliczone |
+| HP-22 | Opóźniona odpowiedź | Starsza odpowiedź nie przejmuje aktualnego widoku. | Spóźnione dane nie zastąpiły innego okna dialogowego ani świeżo wybranej karty filmu. | Zaliczone |
+| HP-23 | Adapter danych | Symulowane żądania są mapowane na dane widoku. | Adapter wyrenderował rekomendację i wyniki, przekazał dokładną frazę i rozróżnił grupy o tej samej nazwie po ID. | Zaliczone |
+| HP-24 | Rzeczywiste połączenie z PHP | Przepływ działa z uzgodnionym API i sesją. | Brak podłączonego API oraz sesji w zakresie strony głównej. Adapter sprawdzono na symulowanych odpowiedziach w HP-19–23. | Nieprzeprowadzony |
+| HP-25 | Fokus po wyjściu z panelu mobilnego | Panel zamyka się po opuszczeniu go klawiaturą i odsłania przycisk w treści. | Przy 320, 390, 402, 667 i 768 px Shift+Tab przeszedł z obu paneli do widocznego przycisku „Utwórz grupę”. Enter otworzył podgląd. | Zaliczone |
+
+**Podsumowanie** — 25 pozycji, 24 przeprowadzone i zaliczone, 0 niepowodzeń, 1 nieprzeprowadzony.
+
+## Znane ograniczenia
+
+- Wyszukiwarka zapowiada filmy i seriale, a dane demo zawierają dwa filmy. Przy dalszych pracach można podłączyć katalog obu typów albo dopasować etykietę do zakresu demonstracyjnego.
+- Wyniki dopasowania i dane grup są przykładowe. Tworzenie grupy, seans grupowy, konto i pozostałe podstrony mają komunikaty lub podglądy. Operacje zapisu i uprawnień będą wymagały integracji.
+- Adapter i stany interfejsu są przygotowane do podłączenia danych. Test całości będzie możliwy po ustaleniu adresów, formatu odpowiedzi i zasad sesji. Weryfikacja dostępności obejmowała klawiaturę, fokus i powiązania etykiet w Chrome.
+
