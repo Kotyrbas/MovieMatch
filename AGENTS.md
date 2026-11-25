@@ -11,6 +11,7 @@ Ten plik stanowi główne źródło prawdy technicznej dla każdego agenta AI (o
 Kluczowe dokumenty w repozytorium:
 - `docs/PLAN_DZIALANIA.md` — architektura, diagramy przepływu, schemat ERD, zadania Sprintu 1 i roadmapa 3 sprintów.
 - `docs/HOMEPAGE.md` — opis gotowego prototypu strony głównej (`app/index.html`), punktów integracji z PHP i wyników testów.
+- `docs/MOVIE_RATING.md` — katalog, szczegóły filmu, demonstracyjne ocenianie FR-04, testy i punkty integracji z PHP.
 - `docs/atlas_moviematch/` — zaakceptowane makiety referencyjne UI (12 plansz PNG). Wszystkie nowe widoki mają być spójne wizualnie z tymi makietami.
 - `docs/GIT_TUTORIAL.md` — zasady pracy z Gitem i GitHubem dla zespołu.
 
@@ -42,6 +43,7 @@ MovieMatch/
 │   ├── js/
 │   │   ├── home-data.js     # Adapter fetch() + dane demonstracyjne strony głównej
 │   │   └── main.js          # Logika UI strony głównej
+│   ├── pages/               # Statyczne podstrony prototypu, w tym katalog i szczegóły filmu
 │   ├── config/              # (Sprint 1) db.php (PDO + .env), auth.php (sesje)
 │   ├── templates/           # (Sprint 1) header.php, footer.php (wspólny layout)
 │   └── *.php / index.html   # Widoki i endpointy aplikacji
@@ -131,7 +133,7 @@ Wszystkie tabele używają silnika `InnoDB` oraz `utf8mb4_unicode_ci`.
    - Niezalogowany użytkownik (Gość) próbujący ocenić film lub wejść na chronioną stronę musi zostać zablokowany i przekierowany do `login.php` (lub otrzymać HTTP `401` dla wywołań `fetch()`).
 5. **Walidacja ocen (FR-04):** sprawdzaj po stronie PHP zakres `1.0 <= $rating <= 10.0` i normalizuj do 1 miejsca po przecinku (`round($rating, 1)`).
 6. **Komunikacja PHP → ML (Sprint 2+):** wywołania cURL do `http://127.0.0.1:8001` muszą mieć krótki timeout (ok. 2s) i tryb *fail-safe* — niedostępność serwisu ML nie może blokować zapisu oceny ani logowania.
-7. **Integracja z `app/js/home-data.js`:** strona główna korzysta z adaptera `createHomeDataSource(requests)`. Nowe endpointy JSON dla strony głównej projektuj pod jego kontrakt (`recommendation(currentId)` → obiekt lub `null`, `groups()` → tablica, `searchTitles(query)` → tablica).
+7. **Integracja z `app/js/home-data.js`:** strona główna korzysta z adaptera `createHomeDataSource(requests)`. Nowe endpointy JSON dla strony głównej projektuj pod jego kontrakt (`recommendation(currentId)` → obiekt lub `null`, `groups()` → tablica). Wyszukiwanie filmów prowadzi do katalogu, który ładuje wyniki przez `loadCatalogPage(query, page)`.
 
 ---
 

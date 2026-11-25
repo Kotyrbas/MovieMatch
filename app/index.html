@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pl">
+<html lang="pl" class="app-viewport">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -10,12 +10,12 @@
   <script src="./js/home-data.js" defer></script>
   <script src="./js/main.js" defer></script>
 </head>
-<body class="page-shell min-h-dvh bg-page font-sans text-ink lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+<body class="page-shell app-layout">
   <svg class="absolute size-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="brand-gradient" x2="1" y2="1">
-        <stop stop-color="#d4c1ff"/>
-        <stop offset="1" stop-color="#9b74ef"/>
+        <stop/>
+        <stop offset="1"/>
       </linearGradient>
     </defs>
     <symbol id="icon-play" viewBox="0 0 28 28"><path fill="url(#brand-gradient)" d="M3 3.8c0-2.1 2.3-3.4 4.1-2.3l18 10.2c1.8 1 1.8 3.6 0 4.6L7.1 26.5C5.3 27.6 3 26.3 3 24.2z"/></symbol>
@@ -36,37 +36,38 @@
 
   <a href="#main-content" class="sr-only z-50 rounded-xl bg-accent px-4 py-3 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Przejdź do treści</a>
 
-  <header id="start" class="relative z-30 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-2 px-5 pt-2.5 lg:col-span-2 lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)_auto] lg:gap-0 lg:px-0 lg:pt-0">
-    <div class="flex h-full items-center lg:border-r lg:border-line/40 lg:px-7">
-      <a href="#start" class="-ml-1 inline-flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-1 text-[1.5625rem] leading-none font-bold tracking-[-0.015em] lg:text-[1.8125rem]">
-        <svg class="size-[1.625rem] shrink-0 lg:size-7" aria-hidden="true"><use href="#icon-play"/></svg>
+  <header id="start" class="app-header">
+    <div class="app-header-brand">
+      <a href="./index.html" aria-label="MovieMatch — strona główna" class="brand-link">
+        <svg class="brand-icon" aria-hidden="true"><use href="#icon-play"/></svg>
         MovieMatch
       </a>
     </div>
 
-    <form id="title-search" role="search" class="col-span-2 col-start-1 row-start-2 flex h-11 min-w-0 items-center rounded-xl border border-control/90 bg-raised/85 shadow-[inset_0_0_0_1px_#b5b8c915] focus-within:border-accent lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:my-6 lg:mr-12 lg:ml-[2.125rem] lg:h-[3.125rem]">
-      <label for="title-query" class="sr-only">Szukaj filmów i seriali</label>
-      <button type="submit" aria-label="Szukaj" class="grid h-full min-w-11 shrink-0 place-items-center rounded-l-xl text-ink hover:bg-ink/8 lg:min-w-14">
-        <svg class="icon size-5 lg:size-7" aria-hidden="true"><use href="#icon-search"/></svg>
+    <form id="title-search" action="./pages/movies.html" method="get" role="search" class="app-search">
+      <label for="title-query" class="sr-only">Szukaj filmów po tytule</label>
+      <button type="submit" aria-label="Szukaj">
+        <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
       </button>
-      <input id="title-query" name="q" type="search" maxlength="120" autocomplete="off" placeholder="Szukaj filmów i seriali" class="h-full min-w-0 flex-1 rounded-r-xl bg-transparent pr-3 pl-1 text-base text-ink placeholder:text-[#c9cbdc] focus-visible:-outline-offset-2 lg:px-2 lg:text-lg">
+      <input id="title-query" name="q" type="search" maxlength="120" autocomplete="off" placeholder="Szukaj filmów po tytule">
     </form>
 
-    <button id="profile-toggle" type="button" aria-label="Profil" aria-expanded="false" aria-controls="profile-menu" class="col-start-2 row-start-1 grid size-11 place-items-center rounded-full border border-control/65 bg-[#2a2d3a] text-ink hover:bg-[#353849] lg:col-start-3 lg:mr-6 lg:size-[3.125rem]">
-      <svg class="icon size-[1.625rem] lg:size-7" aria-hidden="true"><use href="#icon-profile"/></svg>
+    <button id="profile-toggle" type="button" aria-label="Profil" aria-expanded="false" aria-controls="profile-menu" class="app-profile-trigger">
+      <svg class="icon" aria-hidden="true"><use href="#icon-profile"/></svg>
     </button>
 
     <nav id="profile-menu" aria-label="Menu profilu" hidden class="absolute top-[calc(100%+0.5rem)] right-4 max-h-[calc(100dvh-8rem)] w-[min(21rem,calc(100%-2rem))] overflow-y-auto rounded-xl shadow-xl lg:top-[calc(100%-0.75rem)] lg:right-4 lg:flex lg:w-auto lg:flex-row-reverse lg:items-start lg:overflow-visible lg:shadow-none">
-      <div id="profile-root" data-profile-panel data-current class="relative w-full rounded-xl border border-control bg-surface p-2 lg:w-56 lg:shadow-xl">
-        <span aria-hidden="true" class="absolute -top-[6px] right-5 hidden size-3 rotate-45 border-t border-l border-control bg-surface lg:block"></span>
+      <div id="profile-root" data-profile-panel data-current class="app-menu-panel app-profile-pointer relative w-full lg:w-56 lg:shadow-xl">
         <ul class="relative">
           <li class="border-b border-line pb-1"><button type="button" class="panel-action" data-profile-level="1" aria-expanded="false" aria-controls="profile-groups"><svg class="icon size-4 rotate-180 text-accent" aria-hidden="true"><use href="#icon-chevron"/></svg>Grupa</button></li>
-          <li class="pt-1"><button type="button" class="panel-action pl-9" data-unavailable="Ustawienia konta">Ustawienia konta</button></li>
-          <li><button type="button" class="panel-action pl-9" data-unavailable="Pomoc">Pomoc</button></li>
-          <li class="mt-1 border-t border-line pt-1"><button type="button" class="panel-action pl-9" data-unavailable="Wyloguj się">Wyloguj się</button></li>
+          <li class="pt-1"><a href="./pages/login.html" class="panel-action pl-9">Zaloguj się</a></li>
+          <li><a href="./pages/register.html" class="panel-action pl-9">Zarejestruj się</a></li>
+          <li class="mt-1 border-t border-line pt-1"><button type="button" class="panel-action pl-9" aria-label="Ustawienia konta — niedostępne" disabled>Ustawienia konta</button></li>
+          <li><button type="button" class="panel-action pl-9" aria-label="Pomoc — niedostępne" disabled>Pomoc</button></li>
+          <li class="mt-1 border-t border-line pt-1"><button type="button" class="panel-action pl-9" aria-label="Wyloguj się — niedostępne" disabled>Wyloguj się</button></li>
         </ul>
       </div>
-      <div id="profile-groups" data-profile-panel hidden class="w-full rounded-xl border border-control bg-surface p-2 lg:mt-2 lg:w-56 lg:shadow-xl">
+      <div id="profile-groups" data-profile-panel hidden class="app-menu-panel w-full lg:mt-2 lg:w-56 lg:shadow-xl">
         <button type="button" class="panel-action mb-1 font-semibold text-focus lg:hidden" data-profile-level="0"><svg class="icon size-4 rotate-180" aria-hidden="true"><use href="#icon-chevron"/></svg>Wstecz</button>
         <ul>
           <li class="border-b border-line pb-1"><button type="button" class="panel-action" data-profile-level="2" aria-expanded="false" aria-controls="profile-create"><svg class="icon size-4 rotate-180 text-accent" aria-hidden="true"><use href="#icon-chevron"/></svg>Stwórz grupę</button></li>
@@ -74,7 +75,7 @@
           <li class="pt-1"><button type="button" class="panel-action pl-9" data-unavailable="Zarządzaj grupą">Zarządzaj grupą</button></li>
         </ul>
       </div>
-      <div id="profile-create" data-profile-panel hidden class="w-full rounded-xl border border-control bg-surface p-2 lg:mt-8 lg:w-56 lg:shadow-xl">
+      <div id="profile-create" data-profile-panel hidden class="app-menu-panel w-full lg:mt-8 lg:w-56 lg:shadow-xl">
         <button type="button" class="panel-action mb-1 font-semibold text-focus lg:hidden" data-profile-level="1"><svg class="icon size-4 rotate-180" aria-hidden="true"><use href="#icon-chevron"/></svg>Wstecz</button>
         <ul>
           <li><button type="button" class="panel-action" data-unavailable="Dodaj stałą grupę">Dodaj stałą grupę</button></li>
@@ -84,24 +85,24 @@
     </nav>
   </header>
 
-  <aside class="hidden border-r border-line/40 pt-[1.625rem] pr-[0.875rem] pl-[1.4375rem] lg:block">
+  <aside class="app-sidebar">
     <nav aria-label="Nawigacja główna">
-      <ul class="grid gap-2">
-        <li><a href="#start" class="side-link" aria-current="page"><svg class="icon size-7" aria-hidden="true"><use href="#icon-home"/></svg>Start</a></li>
-        <li><button type="button" class="side-link" data-unavailable="Filmy"><svg class="icon size-7" aria-hidden="true"><use href="#icon-film"/></svg>Filmy</button></li>
-        <li><button type="button" class="side-link" data-unavailable="Seriale"><svg class="icon size-7" aria-hidden="true"><use href="#icon-series"/></svg>Seriale</button></li>
-        <li><button type="button" class="side-link" data-unavailable="Kategorie"><svg class="icon size-7" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</button></li>
-        <li><a href="#groups" class="side-link"><svg class="icon size-7" aria-hidden="true"><use href="#icon-group"/></svg>Grupy</a></li>
-        <li><button type="button" class="side-link" data-unavailable="Moje recenzje"><svg class="icon size-7" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje</button></li>
-        <li><button type="button" class="side-link" data-unavailable="Koło fortuny"><svg class="icon size-7" aria-hidden="true"><use href="#icon-wheel"/></svg>Koło fortuny</button></li>
+      <ul>
+        <li><a href="#start" class="side-link" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg>Start</a></li>
+        <li><a href="./pages/movies.html" class="side-link"><svg class="icon" aria-hidden="true"><use href="#icon-film"/></svg>Filmy</a></li>
+        <li><button type="button" class="side-link" aria-label="Seriale — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-series"/></svg>Seriale</button></li>
+        <li><button type="button" class="side-link" aria-label="Kategorie — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</button></li>
+        <li><a href="#groups" aria-label="Grupy — podgląd demonstracyjny" class="side-link"><svg class="icon" aria-hidden="true"><use href="#icon-group"/></svg>Grupy</a></li>
+        <li><button type="button" class="side-link" aria-label="Moje recenzje — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje</button></li>
+        <li><button type="button" class="side-link" aria-label="Koło fortuny — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-wheel"/></svg>Koło fortuny</button></li>
       </ul>
     </nav>
   </aside>
 
-  <main id="main-content" tabindex="-1" class="mx-auto w-full min-w-0 max-w-[75rem] px-3 pt-[1.125rem] pb-[calc(var(--mobile-bar-height)+1.5rem)] sm:px-6 lg:px-[1.375rem] lg:pt-[2.1875rem] lg:pb-8">
+  <main id="main-content" tabindex="-1" class="app-main">
     <section aria-labelledby="home-title">
       <div class="px-2 lg:px-3">
-        <h1 id="home-title" class="text-[clamp(1.75rem,9vw,2.25rem)] leading-[1.06] font-bold tracking-[-0.009em] lg:text-[clamp(2.75rem,4.8vw,3.25rem)] lg:leading-[3.5rem]">Co dziś oglądamy?</h1>
+        <h1 id="home-title" class="app-title">Co dziś oglądamy?</h1>
         <p class="mt-1.5 text-[clamp(0.9375rem,4.45vw,1.125rem)] leading-6 text-muted lg:mt-2 lg:text-[1.5625rem] lg:leading-8">Znajdź film dla siebie lub z grupą.</p>
       </div>
 
@@ -153,25 +154,25 @@
     </section>
   </main>
 
-  <nav id="mobile-navigation" aria-label="Nawigacja główna" class="fixed inset-x-0 bottom-0 z-40 grid h-(--mobile-bar-height) grid-cols-4 items-center gap-1 border-t border-line/55 bg-[#151720] px-3 pb-[env(safe-area-inset-bottom,0px)] lg:hidden">
-    <a href="#start" class="mobile-link" aria-current="page"><svg class="icon size-6" aria-hidden="true"><use href="#icon-home"/></svg>Start</a>
-    <button type="button" class="mobile-link" aria-controls="discover-menu" aria-expanded="false" data-mobile-toggle><svg class="icon size-6" aria-hidden="true"><use href="#icon-search"/></svg>Odkrywaj</button>
-    <a href="#groups" class="mobile-link"><svg class="icon size-6" aria-hidden="true"><use href="#icon-group"/></svg>Grupy</a>
-    <button type="button" class="mobile-link" aria-controls="more-menu" aria-expanded="false" data-mobile-toggle><svg class="icon size-6" aria-hidden="true"><use href="#icon-more"/></svg>Więcej</button>
+  <nav id="mobile-navigation" aria-label="Nawigacja główna" class="app-mobile-bar">
+    <a href="#start" class="mobile-link" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg>Start</a>
+    <button type="button" class="mobile-link" aria-controls="discover-menu" aria-expanded="false" data-mobile-toggle><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>Odkrywaj</button>
+    <a href="#groups" aria-label="Grupy — podgląd demonstracyjny" class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#icon-group"/></svg>Grupy</a>
+    <button type="button" class="mobile-link" aria-controls="more-menu" aria-expanded="false" data-mobile-toggle><svg class="icon" aria-hidden="true"><use href="#icon-more"/></svg>Więcej</button>
   </nav>
 
-  <nav id="discover-menu" data-mobile-menu aria-label="Odkrywaj" hidden class="fixed inset-x-3 bottom-[calc(var(--mobile-bar-height)+0.5rem)] z-40 mx-auto max-w-lg rounded-xl border border-control bg-surface p-2 shadow-xl lg:hidden">
+  <nav id="discover-menu" data-mobile-menu tabindex="-1" aria-label="Odkrywaj" hidden class="app-menu-panel app-mobile-panel">
     <ul>
-      <li><button type="button" class="panel-action" data-unavailable="Filmy"><svg class="icon size-5" aria-hidden="true"><use href="#icon-film"/></svg>Filmy</button></li>
-      <li><button type="button" class="panel-action" data-unavailable="Seriale"><svg class="icon size-5" aria-hidden="true"><use href="#icon-series"/></svg>Seriale</button></li>
-      <li><button type="button" class="panel-action" data-unavailable="Kategorie"><svg class="icon size-5" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</button></li>
+      <li><a href="./pages/movies.html" class="panel-action"><svg class="icon size-5" aria-hidden="true"><use href="#icon-film"/></svg>Filmy</a></li>
+      <li><button type="button" class="panel-action" aria-label="Seriale — niedostępne" disabled><svg class="icon size-5" aria-hidden="true"><use href="#icon-series"/></svg>Seriale</button></li>
+      <li><button type="button" class="panel-action" aria-label="Kategorie — niedostępne" disabled><svg class="icon size-5" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</button></li>
     </ul>
   </nav>
 
-  <nav id="more-menu" data-mobile-menu aria-label="Więcej" hidden class="fixed inset-x-3 bottom-[calc(var(--mobile-bar-height)+0.5rem)] z-40 mx-auto max-w-lg rounded-xl border border-control bg-surface p-2 shadow-xl lg:hidden">
+  <nav id="more-menu" data-mobile-menu tabindex="-1" aria-label="Więcej" hidden class="app-menu-panel app-mobile-panel">
     <ul>
-      <li><button type="button" class="panel-action" data-unavailable="Moje recenzje"><svg class="icon size-5" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje</button></li>
-      <li><button type="button" class="panel-action" data-unavailable="Koło fortuny"><svg class="icon size-5" aria-hidden="true"><use href="#icon-wheel"/></svg>Koło fortuny</button></li>
+      <li><button type="button" class="panel-action" aria-label="Moje recenzje — niedostępne" disabled><svg class="icon size-5" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje</button></li>
+      <li><button type="button" class="panel-action" aria-label="Koło fortuny — niedostępne" disabled><svg class="icon size-5" aria-hidden="true"><use href="#icon-wheel"/></svg>Koło fortuny</button></li>
     </ul>
   </nav>
 

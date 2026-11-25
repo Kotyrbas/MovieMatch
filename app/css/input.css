@@ -33,6 +33,9 @@
     --mobile-bar-height: calc(5.25rem + env(safe-area-inset-bottom, 0px));
   }
 
+  /* Zachowuje szerokość układu podczas przechodzenia między stronami o różnej wysokości. */
+  html.app-viewport { scrollbar-gutter: stable; }
+
   @media (width < 64rem) {
     /* Zostawia miejsce na pasek i obrys podczas przewijania do fokusu. */
     html { scroll-padding-bottom: calc(var(--mobile-bar-height) + 0.75rem); }
@@ -59,9 +62,107 @@
   }
 
   .page-shell {
+    @apply min-h-dvh bg-page font-sans text-ink;
+    --accent-gradient: linear-gradient(105deg, #b394f9, #b79af4);
     --sidebar-width: clamp(14rem, 23.5vw, 16rem);
     background-image: radial-gradient(ellipse at 53% 65%, #17192372, transparent 75%);
   }
+
+  .app-layout {
+    @apply lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)] lg:grid-rows-[auto_1fr];
+  }
+
+  .app-header {
+    @apply relative z-30 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-2 px-5 pt-2.5
+      lg:col-span-2 lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)_auto] lg:gap-0 lg:px-0 lg:pt-0;
+  }
+
+  .app-header-brand {
+    @apply flex h-full items-center lg:border-r lg:border-line/40 lg:px-7;
+  }
+
+  .brand-link {
+    @apply -ml-1 inline-flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-1 text-[1.5625rem]
+      leading-none font-bold tracking-[-0.015em];
+  }
+
+  .brand-icon { @apply size-[1.625rem] shrink-0; }
+
+  #brand-gradient stop:first-child { stop-color: #d4c1ff; }
+  #brand-gradient stop:last-child { stop-color: #9b74ef; }
+
+  .app-header .brand-link { @apply lg:text-[1.8125rem]; }
+  .app-header .brand-icon { @apply lg:size-7; }
+
+  .app-search {
+    @apply col-span-2 col-start-1 row-start-2 flex h-11 min-w-0 items-center rounded-xl border
+      border-control/90 bg-raised/85 shadow-[inset_0_0_0_1px_#b5b8c915] focus-within:border-accent
+      lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:my-6 lg:mr-12 lg:ml-[2.125rem] lg:h-[3.125rem];
+  }
+
+  .app-search button {
+    @apply grid h-full min-w-11 shrink-0 place-items-center rounded-l-xl text-ink hover:bg-ink/8 lg:min-w-14;
+  }
+
+  .app-search button .icon { @apply size-5 lg:size-7; }
+
+  .app-search input[type="search"] {
+    @apply h-full min-w-0 flex-1 rounded-r-xl bg-transparent pr-3 pl-1 text-base text-ink
+      placeholder:text-[#c9cbdc] focus-visible:-outline-offset-2 lg:px-2 lg:text-lg;
+  }
+
+  .app-profile-trigger {
+    @apply col-start-2 row-start-1 grid size-11 place-items-center rounded-full border border-control/65
+      bg-[#2a2d3a] text-ink hover:bg-[#353849] lg:col-start-3 lg:mr-6 lg:size-[3.125rem];
+  }
+
+  .app-profile-trigger .icon { @apply size-[1.625rem] lg:size-7; }
+
+  .app-sidebar {
+    @apply hidden border-r border-line/40 pt-[1.625rem] pr-[0.875rem] pl-[1.4375rem] lg:block;
+  }
+
+  .app-sidebar > nav > ul { @apply grid gap-2; }
+
+  .app-main {
+    @apply mx-auto w-full min-w-0 max-w-[75rem] px-3 pt-[1.125rem]
+      pb-[calc(var(--mobile-bar-height)+1.5rem)] sm:px-6 lg:px-[1.375rem] lg:pt-[2.1875rem] lg:pb-8;
+  }
+
+  .app-title {
+    @apply text-[clamp(1.75rem,9vw,2.25rem)] leading-[1.06] font-bold tracking-[-0.009em]
+      wrap-anywhere lg:text-[clamp(2.75rem,4.8vw,3.25rem)] lg:leading-[3.5rem];
+  }
+
+  .app-mobile-bar {
+    @apply fixed inset-x-0 bottom-0 z-40 grid h-(--mobile-bar-height) grid-cols-4 items-center gap-1
+      border-t border-line/55 bg-[#151720] px-3 pb-[env(safe-area-inset-bottom,0px)] lg:hidden;
+  }
+
+  .app-menu-panel { @apply rounded-xl border border-control bg-surface p-2 text-ink; }
+
+  .app-mobile-panel {
+    @apply fixed inset-x-3 top-auto bottom-[calc(var(--mobile-bar-height)+0.5rem)] z-40
+      mx-auto mt-0 mb-0 w-[calc(100%-1.5rem)] max-w-lg shadow-xl lg:hidden;
+  }
+
+  .app-profile-popover {
+    @apply fixed top-[7.125rem] right-4 bottom-auto left-auto m-0 max-h-[calc(100dvh-8rem)]
+      w-[min(21rem,calc(100%-2rem))] shadow-xl lg:top-[5.375rem] lg:w-56 lg:overflow-visible;
+  }
+
+  .app-profile-pointer::before {
+    content: "";
+    @apply absolute -top-[6px] right-5 hidden size-3 rotate-45 border-t border-l border-control bg-surface lg:block;
+  }
+
+  .auth-header { @apply px-5 pt-4 md:px-10 md:pt-7; }
+  .auth-header .brand-link { @apply md:text-[1.8125rem]; }
+  .auth-header .brand-icon { @apply md:size-7; }
+  .auth-main { @apply mx-auto w-full max-w-[37rem] px-5 pt-10 pb-12 md:pt-12; }
+  .card-surface.auth-card { @apply max-md:border-0 max-md:bg-none md:rounded-[1.25rem] md:px-8 md:py-8; }
+  .auth-title { @apply text-4xl leading-tight font-bold tracking-[-0.025em] md:text-[2.75rem]; }
+  .auth-alternate { @apply inline-flex min-h-11 items-center rounded-lg px-3 text-base text-ink underline underline-offset-4 hover:text-accent; }
 
   .card-surface {
     background: linear-gradient(126deg, #191c25, #1a1d27 64%, #161923);
@@ -74,7 +175,7 @@
 
   .action-primary {
     color: var(--color-on-accent);
-    background: linear-gradient(105deg, #b394f9, #b79af4);
+    background: var(--accent-gradient);
   }
 
   .action-primary:hover { background: #cbbaff; }
@@ -90,26 +191,77 @@
 
   .auth-input[aria-invalid="true"] { @apply border-error; }
 
+
+  .rating-range {
+    --rating-fill: 50%;
+    appearance: none;
+    background: transparent;
+  }
+
+  .rating-range::-webkit-slider-runnable-track {
+    height: 0.5rem;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--color-accent) 0 var(--rating-fill), var(--color-control) var(--rating-fill) 100%);
+  }
+
+  .rating-range::-webkit-slider-thumb {
+    appearance: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-top: -0.5rem;
+    border-radius: 50%;
+    background: var(--color-accent);
+    box-shadow: 0 0 0 1px var(--color-on-accent);
+  }
+
+  .rating-range::-moz-range-track,
+  .rating-range::-moz-range-progress {
+    height: 0.5rem;
+    border-radius: 999px;
+    background: var(--color-control);
+  }
+
+  .rating-range::-moz-range-progress { background: var(--color-accent); }
+
+  .rating-range::-moz-range-thumb {
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 1px solid var(--color-on-accent);
+    border-radius: 50%;
+    background: var(--color-accent);
+  }
+
   .side-link {
-    @apply flex min-h-14 w-full items-center gap-[1.125rem] rounded-xl px-[1.1875rem] text-left text-xl leading-6 hover:bg-raised;
+    @apply flex min-h-14 w-full items-center gap-[1.125rem] rounded-xl px-[1.1875rem] text-left text-xl leading-6;
   }
 
-  .side-link[aria-current="page"] {
+  .side-link:not(:disabled):hover { @apply bg-raised; }
+  .side-link .icon { @apply size-7; }
+  .side-link:disabled, .panel-action:disabled { @apply text-muted; }
+
+  .side-link[aria-current="page"],
+  .side-link[aria-current="location"] {
     @apply relative font-semibold text-on-accent;
-    background: linear-gradient(105deg, #b394f9, #b79af4);
+    background: var(--accent-gradient);
   }
 
-  .side-link[aria-current="page"]::before {
+  .side-link[aria-current="page"]::before,
+  .side-link[aria-current="location"]::before {
     content: "";
     @apply absolute inset-y-0 -left-[9px] w-[4px] rounded-l-full bg-accent;
   }
 
   .mobile-link {
-    @apply flex min-h-11 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl text-[0.75rem] leading-4 text-ink hover:bg-raised;
+    @apply flex min-h-11 min-w-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl text-[0.75rem] leading-4 text-ink hover:bg-raised;
   }
 
+  .mobile-link .icon { @apply size-6; }
+
   .mobile-link[aria-current="page"],
-  .mobile-link[aria-expanded="true"] {
+  .mobile-link[aria-current="location"],
+  .mobile-link[aria-expanded="true"],
+  .app-layout:has(nav[id$="-discover"]:popover-open) .mobile-link[popovertarget$="-discover"],
+  .app-layout:has(nav[id$="-more"]:popover-open) .mobile-link[popovertarget$="-more"] {
     @apply font-semibold text-accent;
   }
 
@@ -117,7 +269,9 @@
     @apply flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left leading-6 text-ink hover:bg-raised;
   }
 
-  .panel-action[aria-expanded="true"] { @apply bg-selected text-focus; }
+  .panel-action[aria-expanded="true"],
+  .panel-action[aria-current="page"],
+  .panel-action[aria-current="location"] { @apply bg-selected text-focus; }
 
   @media (width < 64rem) {
     [data-profile-panel]:not([data-current]) { display: none; }
