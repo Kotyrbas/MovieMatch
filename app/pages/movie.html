@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="pl" class="app-viewport">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101116">
+  <title>Szczegóły filmu — MovieMatch</title>
+  <link rel="stylesheet" href="../css/output.css">
+  <script src="../js/catalog-navigation.js" defer></script>
+  <script src="../js/home-data.js" defer></script>
+  <script src="../js/movie-rating-data.js" defer></script>
+  <script src="../js/movie-catalog-data.js" defer></script>
+  <script src="../js/movie-rating.js" defer></script>
+  <script src="../js/movie.js" defer></script>
+</head>
+<body class="page-shell app-layout">
+  <svg class="absolute size-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="brand-gradient" x2="1" y2="1">
+        <stop/>
+        <stop offset="1"/>
+      </linearGradient>
+    </defs>
+    <symbol id="icon-play" viewBox="0 0 28 28"><path fill="url(#brand-gradient)" d="M3 3.8c0-2.1 2.3-3.4 4.1-2.3l18 10.2c1.8 1 1.8 3.6 0 4.6L7.1 26.5C5.3 27.6 3 26.3 3 24.2z"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="7.5"/><path d="m16.2 16.2 5.4 5.4"/></symbol>
+    <symbol id="icon-profile" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4.2"/><path d="M4.5 21v-1.8c0-3 2.7-5.4 5.7-5.4h3.6c3 0 5.7 2.4 5.7 5.4V21"/></symbol>
+    <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 8.3-7.4a1 1 0 0 1 1.4 0L21 10v9.1a1.9 1.9 0 0 1-1.9 1.9H4.9A1.9 1.9 0 0 1 3 19.1Z"/></symbol>
+    <symbol id="icon-film" viewBox="0 0 24 24"><rect x="2.5" y="3" width="19" height="18" rx="1.4"/><path d="M7 3v18m10-18v18M2.5 8H7m-4.5 8H7m10-8h4.5M17 16h4.5M7 12h10"/></symbol>
+    <symbol id="icon-series" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="1.5"/><path d="M12 17v4m-4 0h8"/></symbol>
+    <symbol id="icon-categories" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="icon-group" viewBox="0 0 24 24"><circle cx="9" cy="7" r="3.7"/><path d="M2.5 21v-2.2c0-2.8 2.3-5 5.1-5h2.8c2.8 0 5.1 2.2 5.1 5V21m.5-17.4a3.7 3.7 0 0 1 0 7.2m2.3 3.1c2 .7 3.2 2.6 3.2 4.9V21"/></symbol>
+    <symbol id="icon-star" viewBox="0 0 24 24"><path d="m12 2.6 2.8 5.9 6.5.8-4.8 4.6 1.2 6.5-5.7-3.2-5.7 3.2 1.2-6.5-4.8-4.6 6.5-.8Z"/></symbol>
+    <symbol id="icon-wheel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 2.5V12l-7.7 5.6M12 12l7.7 5.6M3 8.9l9 3.1 9-3.1M12 12v9.5"/></symbol>
+    <symbol id="icon-more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="4.5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="19.5" cy="12" r="1.65"/></g></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+
+  <a href="#movie-content" class="sr-only z-50 rounded-xl bg-accent px-4 py-3 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Przejdź do treści</a>
+
+  <header class="app-header">
+    <div class="app-header-brand">
+      <a href="../index.html" aria-label="MovieMatch — strona główna" class="brand-link">
+        <svg class="brand-icon" aria-hidden="true"><use href="#icon-play"/></svg>
+        MovieMatch
+      </a>
+    </div>
+
+    <form id="movie-search" action="movies.html" method="get" role="search" class="app-search">
+      <label for="movie-query" class="sr-only">Szukaj filmów po tytule</label>
+      <button type="submit" aria-label="Szukaj">
+        <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
+      </button>
+      <input id="movie-query" name="q" type="search" maxlength="120" autocomplete="off" placeholder="Szukaj filmów po tytule">
+      <input type="hidden" name="demo" disabled>
+    </form>
+
+    <button type="button" popovertarget="movie-profile" aria-label="Profil" class="app-profile-trigger">
+      <svg class="icon" aria-hidden="true"><use href="#icon-profile"/></svg>
+    </button>
+    <nav id="movie-profile" popover aria-label="Menu profilu" class="app-menu-panel app-profile-popover app-profile-pointer">
+      <a href="login.html" class="panel-action">Zaloguj się</a>
+      <a href="register.html" class="panel-action">Zarejestruj się</a>
+    </nav>
+  </header>
+
+  <aside class="app-sidebar">
+    <nav aria-label="Nawigacja główna">
+      <ul>
+        <li><a href="../index.html" class="side-link"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg>Start</a></li>
+        <li><a href="movies.html" data-catalog-link class="side-link" aria-current="location"><svg class="icon" aria-hidden="true"><use href="#icon-film"/></svg>Filmy</a></li>
+        <li><button type="button" class="side-link" aria-label="Seriale — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-series"/></svg>Seriale</button></li>
+        <li><button type="button" class="side-link" aria-label="Kategorie — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</button></li>
+        <li><a href="../index.html#groups" aria-label="Grupy — podgląd demonstracyjny" class="side-link"><svg class="icon" aria-hidden="true"><use href="#icon-group"/></svg>Grupy</a></li>
+        <li><button type="button" class="side-link" aria-label="Moje recenzje — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje</button></li>
+        <li><button type="button" class="side-link" aria-label="Koło fortuny — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-wheel"/></svg>Koło fortuny</button></li>
+      </ul>
+    </nav>
+  </aside>
+
+  <main id="movie-content" tabindex="-1" class="app-main">
+    <a id="movie-back" href="movies.html" data-catalog-link class="inline-flex min-h-11 items-center gap-1.5 rounded-lg text-[0.9375rem] font-semibold text-focus hover:underline">
+      <svg class="icon size-[1.0625rem] rotate-180" aria-hidden="true"><use href="#icon-chevron"/></svg>
+      Wróć do katalogu
+    </a>
+
+    <section id="movie-state" aria-labelledby="movie-state-title" class="mt-4 lg:mt-5">
+      <h1 id="movie-state-title" tabindex="-1" class="app-title">Szczegóły filmu</h1>
+      <p id="movie-status" role="status" class="mt-2 text-muted"></p>
+      <button id="movie-retry" type="button" class="action action-outline mt-4" hidden>Spróbuj ponownie</button>
+      <noscript><p class="mt-2 text-muted">Włącz JavaScript, aby zobaczyć szczegóły filmu.</p></noscript>
+    </section>
+
+    <article id="movie-details" aria-labelledby="movie-title" aria-busy="true" class="mt-0.5 grid min-w-0 items-center gap-3.5 lg:mt-3.5 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)] lg:gap-9" hidden>
+      <div class="card-surface relative grid h-[13.1875rem] min-w-0 place-items-center overflow-hidden rounded-[0.9375rem] sm:h-72 lg:h-[30rem] lg:rounded-[1.125rem]">
+        <div id="movie-poster-fallback" class="grid justify-items-center gap-2 text-sm text-muted">
+          <svg class="icon size-9 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
+          Brak plakatu
+        </div>
+        <img id="movie-poster" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="" width="448" height="480" class="absolute inset-0 size-full object-cover" hidden>
+      </div>
+
+      <div class="min-w-0">
+        <h1 id="movie-title" tabindex="-1" class="app-title"></h1>
+        <p id="movie-meta" class="mt-1.5 text-[0.9375rem] leading-6 text-muted lg:mt-3 lg:text-lg" hidden></p>
+        <p id="movie-overview" class="mt-3.5 max-w-[36em] text-[0.9375rem] leading-relaxed lg:mt-5 lg:text-[1.0625rem]"></p>
+
+        <p id="movie-rating" class="card-surface mt-4 flex min-h-12 items-center gap-3 rounded-xl px-4 py-2 text-[0.9375rem] lg:mt-6 lg:min-h-[3.3125rem] lg:text-base" hidden>
+          Twoja ocena <strong id="movie-rating-value" class="text-lg font-bold text-match lg:text-xl"></strong>
+        </p>
+        <button id="movie-rating-action" type="button" aria-describedby="movie-rating-hint" aria-haspopup="dialog" class="action action-primary mt-2.5 min-h-12 w-full lg:mt-3 lg:min-h-[3.25rem]" disabled>Oceń film</button>
+        <p id="movie-rating-hint" role="status" class="mt-2 text-sm text-muted"></p>
+      </div>
+    </article>
+  </main>
+
+  <nav aria-label="Nawigacja główna" class="app-mobile-bar">
+    <a href="../index.html" class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg>Start</a>
+    <button type="button" class="mobile-link" popovertarget="movie-discover" aria-current="location"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>Odkrywaj</button>
+    <a href="../index.html#groups" aria-label="Grupy — podgląd demonstracyjny" class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#icon-group"/></svg>Grupy</a>
+    <button type="button" class="mobile-link" popovertarget="movie-more"><svg class="icon" aria-hidden="true"><use href="#icon-more"/></svg>Więcej</button>
+  </nav>
+
+  <nav id="movie-discover" popover aria-label="Odkrywaj" class="app-menu-panel app-mobile-panel">
+    <a href="movies.html" data-catalog-link class="panel-action" aria-current="location"><svg class="icon size-5" aria-hidden="true"><use href="#icon-film"/></svg>Filmy</a>
+    <button type="button" class="panel-action" aria-label="Seriale — niedostępne" disabled><svg class="icon size-5" aria-hidden="true"><use href="#icon-series"/></svg>Seriale</button>
+    <button type="button" class="panel-action" aria-label="Kategorie — niedostępne" disabled><svg class="icon size-5" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</button>
+  </nav>
+
+  <nav id="movie-more" popover aria-label="Więcej" class="app-menu-panel app-mobile-panel">
+    <button type="button" class="panel-action" aria-label="Moje recenzje — niedostępne" disabled><svg class="icon size-5" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje</button>
+    <button type="button" class="panel-action" aria-label="Koło fortuny — niedostępne" disabled><svg class="icon size-5" aria-hidden="true"><use href="#icon-wheel"/></svg>Koło fortuny</button>
+  </nav>
+
+  <dialog id="rating-dialog" aria-labelledby="rating-title" aria-describedby="rating-movie-title" class="card-surface fixed inset-x-0 top-auto bottom-0 mx-auto mb-[max(0.625rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-1.25rem)] w-[calc(100%-1.25rem)] max-w-[33.125rem] overflow-y-auto overscroll-contain rounded-[1.125rem] border-control/70 p-[1.125rem] text-ink shadow-2xl lg:inset-0 lg:m-auto lg:max-h-[calc(100dvh-2rem)] lg:rounded-[1.3125rem] lg:p-7">
+    <header class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h2 id="rating-title" class="text-[1.625rem] leading-tight font-bold tracking-tight lg:text-[1.875rem]">Oceń film</h2>
+        <p id="rating-movie-title" class="mt-1.5 text-sm text-muted wrap-anywhere lg:text-[0.9375rem]"></p>
+      </div>
+      <button id="rating-close" type="button" aria-label="Zamknij" class="grid size-11 shrink-0 place-items-center rounded-xl border border-control/60 bg-raised hover:bg-ink/8">
+        <svg class="icon size-[1.4375rem]" aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </header>
+
+    <form id="rating-form" class="mt-5 lg:mt-[1.375rem]">
+      <label for="rating-number" class="block font-semibold">Twoja ocena</label>
+      <div class="mt-2 flex items-center gap-2.5">
+        <input id="rating-number" type="text" inputmode="decimal" autocomplete="off" class="auth-input h-[2.875rem] w-[7.5rem] px-3 text-[1.375rem] font-bold tabular-nums" aria-describedby="rating-error" autofocus>
+        <span class="text-muted">/ 10</span>
+      </div>
+
+      <label for="rating-range" class="sr-only">Ustaw ocenę od 1,0 do 10,0</label>
+      <input id="rating-range" type="range" min="1" max="10" step="0.1" value="5.5" class="rating-range mt-3.5 block h-11 w-full cursor-pointer rounded-lg disabled:cursor-default">
+      <div class="mt-1.5 flex justify-between px-2 text-sm text-muted" aria-hidden="true"><span>1,0</span><span>10,0</span></div>
+
+      <p id="rating-error" role="status" class="mt-3 text-sm leading-5 text-error empty:sr-only"></p>
+      <p id="rating-status" role="status" class="mt-3 text-sm leading-5 text-muted empty:sr-only"></p>
+
+      <div class="mt-5 grid grid-cols-[1fr_1.3fr] gap-2.5 lg:mt-6 lg:gap-3">
+        <button id="rating-cancel" type="button" class="action action-outline min-h-12 px-2">Anuluj</button>
+        <button id="rating-save" type="submit" class="action action-primary min-h-12 px-2 transition-none disabled:bg-[#3f3857] disabled:bg-none disabled:text-focus">Zapisz ocenę</button>
+      </div>
+    </form>
+  </dialog>
+
+
+</body>
+</html>

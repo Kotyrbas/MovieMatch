@@ -8,14 +8,14 @@
   <link rel="stylesheet" href="../css/output.css">
   <script src="../js/register.js" defer></script>
 </head>
-<body class="page-shell min-h-dvh bg-page font-sans text-ink">
-  <header class="px-5 pt-4 md:px-10 md:pt-7">
-    <a href="../index.html" aria-label="MovieMatch — strona główna" class="-ml-1 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-[1.5625rem] leading-none font-bold tracking-[-0.015em] md:text-[1.8125rem]">
-      <svg class="size-[1.625rem] shrink-0 md:size-7" aria-hidden="true" viewBox="0 0 28 28">
+<body class="page-shell">
+  <header class="auth-header">
+    <a href="../index.html" aria-label="MovieMatch — strona główna" class="brand-link">
+      <svg class="brand-icon" aria-hidden="true" viewBox="0 0 28 28">
         <defs>
           <linearGradient id="brand-gradient" x2="1" y2="1">
-            <stop stop-color="#d4c1ff"/>
-            <stop offset="1" stop-color="#9b74ef"/>
+            <stop/>
+            <stop offset="1"/>
           </linearGradient>
         </defs>
         <path fill="url(#brand-gradient)" d="M3 3.8c0-2.1 2.3-3.4 4.1-2.3l18 10.2c1.8 1 1.8 3.6 0 4.6L7.1 26.5C5.3 27.6 3 26.3 3 24.2z"/>
@@ -24,9 +24,9 @@
     </a>
   </header>
 
-  <main class="mx-auto w-full max-w-[37rem] px-5 pt-10 pb-12 md:pt-12">
-    <section aria-labelledby="register-title" class="card-surface max-md:border-0 max-md:bg-none md:rounded-[1.25rem] md:px-8 md:py-8">
-      <h1 id="register-title" class="text-4xl leading-tight font-bold tracking-[-0.025em] md:text-[2.75rem]">Załóż konto</h1>
+  <main class="auth-main">
+    <section aria-labelledby="register-title" class="card-surface auth-card">
+      <h1 id="register-title" class="auth-title">Załóż konto</h1>
 
       <!-- Nazwy pól odpowiadają danym rejestracji w planie. Trasę i wysyłkę uzgodnij z zespołem PHP. -->
       <form id="registration-form" method="post" novalidate class="mt-7 grid gap-4 md:mt-8">
@@ -60,7 +60,7 @@
       <noscript><p class="mt-4 text-sm text-muted">Włącz JavaScript, aby sprawdzić poprawność formularza.</p></noscript>
       <p id="registration-status" role="status" class="mt-4 text-sm leading-5 text-muted empty:sr-only"></p>
       <div class="mt-2 flex justify-center">
-        <a id="registration-login" href="./login.html" class="inline-flex min-h-11 items-center rounded-lg px-3 text-base text-ink underline underline-offset-4 hover:text-accent">Zaloguj się</a>
+        <a id="registration-login" href="./login.html" class="auth-alternate">Zaloguj się</a>
       </div>
     </section>
   </main>

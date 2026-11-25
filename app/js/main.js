@@ -19,7 +19,6 @@ const profileToggle = document.querySelector("#profile-toggle");
 const profileMenu = document.querySelector("#profile-menu");
 const profilePanels = Array.from(profileMenu.querySelectorAll("[data-profile-panel]"));
 const mobileNavigation = document.querySelector("#mobile-navigation");
-const searchInput = document.querySelector("#title-query");
 const dialog = document.querySelector("#home-dialog");
 const dialogTitle = document.querySelector("#dialog-title");
 const dialogDescription = document.querySelector("#dialog-description");
@@ -27,7 +26,6 @@ const dialogOptions = document.querySelector("#dialog-options");
 const dialogClose = document.querySelector("#dialog-close");
 
 let currentFilmId = null;
-let filmRevision = 0;
 let loadingRecommendation = false;
 let groups = [];
 let profileLevel = 0;
@@ -42,7 +40,6 @@ function setRecommendationStatus(message, visible) {
 
 function showFilm(film) {
   currentFilmId = film.id;
-  filmRevision++;
   filmTitle.textContent = film.title;
   filmMatch.textContent = film.match ?? "";
   filmMatch.hidden = !film.match;
@@ -59,7 +56,6 @@ function showFilm(film) {
 async function loadRecommendation() {
   if (loadingRecommendation) return;
 
-  const revision = filmRevision;
   loadingRecommendation = true;
   nextFilm.setAttribute("aria-disabled", "true");
   recommendation.setAttribute("aria-busy", "true");
@@ -67,7 +63,6 @@ async function loadRecommendation() {
 
   try {
     const film = await homeData.recommendation(currentFilmId);
-    if (revision !== filmRevision) return;
 
     if (film) {
       showFilm(film);
@@ -76,7 +71,7 @@ async function loadRecommendation() {
       setRecommendationStatus(message, true);
     }
   } catch {
-    if (revision === filmRevision) setRecommendationStatus("Nie udało się pobrać propozycji.", true);
+    setRecommendationStatus("Nie udało się pobrać propozycji.", true);
   } finally {
     loadingRecommendation = false;
     recommendation.removeAttribute("aria-busy");
@@ -140,7 +135,7 @@ function setProfileLevel(level, focusTarget) {
   if (focusTarget) {
     focusTarget.focus();
   } else if (!profileMenu.hidden) {
-    profilePanels[level].querySelector("ul button").focus();
+    profilePanels[level].querySelector("ul a[href], ul button:not(:disabled)").focus();
   }
 }
 
@@ -189,7 +184,8 @@ function toggleMobileMenu(button) {
   const menu = document.getElementById(button.getAttribute("aria-controls"));
   menu.hidden = false;
   button.setAttribute("aria-expanded", "true");
-  menu.querySelector("button").focus();
+  const firstAction = menu.querySelector("a[href], button:not(:disabled)");
+  (firstAction ?? menu).focus();
 }
 
 function showDialog(title, description, trigger, options = []) {
@@ -259,49 +255,7 @@ const unavailableDetails = {
   "Dodaj stałą grupę": "To podgląd typu grupy. Zapisywanie grupy wymaga połączenia z backendem.",
   "Dodaj tymczasową": "Grupa jest usuwana po 6 godzinach nieaktywności. Zapisywanie grupy wymaga połączenia z backendem.",
   "Zarządzaj grupą": "Zarządzanie uczestnikami będzie dostępne w działającym pokoju.",
-  "Ustawienia konta": "Ustawienia konta będą dostępne po podłączeniu logowania.",
-  "Wyloguj się": "Strona główna działa w trybie demonstracyjnym, bez aktywnej sesji.",
-  "Koło fortuny": "Funkcja niedostępna w tej wersji.",
 };
-
-// Wyniki pojawiają się tylko w oknie otwartym dla tego zapytania.
-document.querySelector("#title-search").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const query = searchInput.value.trim();
-
-  if (!normalizeTitle(query)) {
-    searchInput.focus();
-    return;
-  }
-
-  const title = "Wyniki wyszukiwania";
-  const revision = showDialog(title, "Wyszukiwanie tytułów…", searchInput);
-
-  try {
-    const results = await homeData.searchTitles(query);
-    if (!dialog.open || revision !== dialogRevision) return;
-
-    showDialog(
-      title,
-      results.length
-        ? "Wyniki z danych demonstracyjnych. Wybierz film, aby pokazać go na stronie głównej."
-        : "Brak pasujących tytułów. Spróbuj zmienić zapytanie.",
-      searchInput,
-      results.map((film) => ({
-        label: film.title,
-        summary: film.meta,
-        onSelect: () => {
-          showFilm(film);
-          dialog.close();
-        },
-      })),
-    );
-  } catch {
-    if (dialog.open && revision === dialogRevision) {
-      showDialog(title, "Nie udało się pobrać wyników. Spróbuj ponownie.", searchInput);
-    }
-  }
-});
 
 nextFilm.addEventListener("click", loadRecommendation);
 
@@ -336,7 +290,10 @@ document.addEventListener("click", (event) => {
   closeMobileMenuOutside(target);
 
   if (!button) {
-    if (mobileNavigation.contains(target) && target.closest("a")) closeMobileMenu();
+    if (target.closest("a")) {
+      if (mobileNavigation.contains(target) || target.closest("[data-mobile-menu]")) closeMobileMenu();
+      if (profileMenu.contains(target)) closeProfile();
+    }
     return;
   }
 

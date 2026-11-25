@@ -19,6 +19,10 @@ Frontend używa HTML5, Tailwind CSS v4 (Standalone CLI) i Vanilla JavaScript. St
 | `tools/tailwindcss.exe` | Lokalny CLI do kompilacji arkusza. Projektowy `.gitignore` wyklucza katalog `tools/`. |
 | [`docs/atlas_moviematch/`](atlas_moviematch/) | Zaakceptowane makiety referencyjne. |
 
+## Wspólny układ aplikacji
+
+Strona główna, katalog i szczegóły filmu korzystają z klas `app-*` w `app/css/input.css` dla nagłówka, wyszukiwarki, panelu bocznego, dolnej nawigacji i kontenera treści. Nawigacja boczna zaczyna się od 1024 px. Przeglądarka rezerwuje miejsce na klasyczny pionowy pasek przewijania, żeby nagłówek i nawigacja zachowały położenie na krótkiej stronie szczegółów. Logowanie i rejestracja korzystają z własnego układu `auth-*` i tego samego motywu.
+
 ## Uruchomienie
 
 Otwórz `app/index.html` w przeglądarce. Gotowy `app/css/output.css` wystarcza do uruchomienia. Po zmianie stylów uruchom z katalogu głównego projektu, w PowerShell, samodzielny CLI umieszczony w `tools/`. Weryfikację przeprowadzono wersją 4.3.5.
@@ -29,23 +33,25 @@ Otwórz `app/index.html` w przeglądarce. Gotowy `app/css/output.css` wystarcza 
 
 ## Działające funkcje
 
-- Przełączanie dwóch propozycji filmowych i wyszukiwanie ich po fragmencie tytułu, również po wpisaniu frazy bez polskich znaków.
+- Przełączanie dwóch propozycji filmowych. Wyszukiwanie po tytule prowadzi do [katalogu filmów](../app/pages/movies.html), który wyświetla wyniki także po wpisaniu frazy bez polskich znaków.
 - Wyświetlanie kart grup z podglądem danych, wyborem grupy do seansu i podglądem typu grupy.
-- Przejścia do sekcji Start i Grupy, mobilne panele „Odkrywaj” i „Więcej” oraz menu profilu w układzie kaskadowym na komputerze.
-- Komunikaty oczekiwania, braku danych i błędów dla rekomendacji, grup i wyszukiwania. Wbudowane źródło demo odpowiada od razu.
+- Przejścia do katalogu i sekcji Start oraz Grupy. Menu profilu prowadzi do logowania i rejestracji. Na telefonie „Filmy” znajdują się w panelu „Odkrywaj”.
+- Komunikaty oczekiwania, braku danych i błędów dla demonstracyjnych rekomendacji i grup. Katalog obsługuje odrębne stany wyników wyszukiwania.
 - Obsługa Tab, Enter i Escape, odnośnik pomijający nawigację, powrót fokusu po zamknięciu okna i przewijanie nad dolnym paskiem.
 
 ## Punkty integracji z backendem
 
 Strona `app/index.html` jest demonstracją frontendu. [Plan działania](PLAN_DZIALANIA.md) opisuje docelowe widoki PHP w katalogu `app/`. Plan przewiduje przejście do `movies.php` po logowaniu, a `index.php` opisuje jako ekran główny lub przekierowanie. Rolę obecnej strony w tym przepływie ustali zespół podczas integracji.
 
-- W `app/js/main.js` wywołanie `createHomeDataSource()` korzysta domyślnie z danych demonstracyjnych. Po ustaleniu interfejsu PHP można przekazać konfigurację operacji `recommendation(currentId)`, `groups()` i `searchTitles(query)`.
-- Operacja w `app/js/home-data.js` buduje parametry `fetch()`. Funkcja `decode(response)` mapuje odpowiedź na dane karty albo listy. Na potrzeby widoku brak rekomendacji to `null`, a brak grup lub wyników wyszukiwania to pusta tablica. Adresy, metody i format odpowiedzi ustala zespół.
-- Formularz `#title-search` przekazuje frazę z pola `q` do operacji wyszukiwania. `showCreateGroup()` jest punktem podłączenia formularza tworzenia. `showGroup()` i obsługa `#group-session` są punktami przejścia do pokoju po identyfikatorze.
+- W `app/js/main.js` wywołanie `createHomeDataSource()` korzysta domyślnie z danych demonstracyjnych. Po ustaleniu interfejsu PHP można przekazać konfigurację operacji `recommendation(currentId)` i `groups()`.
+- Operacja w `app/js/home-data.js` buduje parametry `fetch()`. Funkcja `decode(response)` mapuje odpowiedź na dane karty albo listy. Na potrzeby widoku brak rekomendacji to `null`, a brak grup to pusta tablica. Adresy, metody i format odpowiedzi ustala zespół.
+- Formularz `#title-search` przekazuje frazę `q` metodą GET do katalogu. Katalog odczytuje ją z adresu i korzysta z `loadCatalogPage(query, page)` w `app/js/movie-catalog-data.js`. `showCreateGroup()` jest punktem podłączenia formularza tworzenia. `showGroup()` i obsługa `#group-session` są punktami przejścia do pokoju po identyfikatorze.
 - Przeglądarka wysyła żądania do PHP. PHP obsługuje sesję, uprawnienia i dostęp do MariaDB oraz pośredniczy w komunikacji z mikroserwisem rekomendacji. Frontend wstawia teksty do DOM przez `textContent`. W szablonach PHP obowiązuje escapowanie danych zgodnie z planem.
 - Rejestracja, logowanie, katalog filmów i oceny w skali 1–10 z krokiem 0,1 należą do Sprintu 1. Bieżąca dokumentacja obejmuje wyłącznie stronę demonstracyjną. Po podłączeniu usług należy zaktualizować komunikaty oznaczające dane demonstracyjne.
 
-## Wyniki testów
+## Wyniki testów prototypu przed integracją nawigacji
+
+Wyniki poniżej opisują stronę główną w stanie sprzed podłączenia katalogu i odnośników do formularzy konta.
 
 Chrome 157.0.8103.80 na Windows, Playwright oraz lokalny Tailwind CLI. Szerokości dotyczą obszaru widoku w pikselach CSS. Dotyk emulowano w przeglądarce. Porównanie z atlasem wykonano wizualnie na zrzutach 402 i 1366 px.
 
@@ -81,7 +87,6 @@ Chrome 157.0.8103.80 na Windows, Playwright oraz lokalny Tailwind CLI. Szerokoś
 
 ## Znane ograniczenia
 
-- Wyszukiwarka zapowiada filmy i seriale, a dane demo zawierają dwa filmy. Przy dalszych pracach można podłączyć katalog obu typów albo dopasować etykietę do zakresu demonstracyjnego.
-- Wyniki dopasowania i dane grup są przykładowe. Tworzenie grupy, seans grupowy, konto i pozostałe podstrony mają komunikaty lub podglądy. Operacje zapisu i uprawnień będą wymagały integracji.
+- Wyniki dopasowania i dane grup są przykładowe. Tworzenie grupy i seans grupowy otwierają podglądy. Pozycje niegotowych widoków są nieaktywne. Operacje zapisu i uprawnień będą wymagały integracji.
 - Adapter i stany interfejsu są przygotowane do podłączenia danych. Test całości będzie możliwy po ustaleniu adresów, formatu odpowiedzi i zasad sesji. Weryfikacja dostępności obejmowała klawiaturę, fokus i powiązania etykiet w Chrome.
 

@@ -36,10 +36,6 @@ const demoGroups = [
   },
 ];
 
-function normalizeTitle(value) {
-  return value.toLocaleLowerCase("pl").normalize("NFD").replace(/\p{Diacritic}/gu, "").replaceAll("ł", "l");
-}
-
 function createHomeDataSource(requests = {}) {
   // Po uzgodnieniu PHP przekaż opis żądania. Funkcja decode mapuje odpowiedź na dane widoku.
   async function load(operation, demo, ...args) {
@@ -61,12 +57,6 @@ function createHomeDataSource(requests = {}) {
     },
     groups() {
       return load("groups", () => demoGroups);
-    },
-    searchTitles(query) {
-      return load("searchTitles", (phrase) => {
-        const normalizedQuery = normalizeTitle(phrase);
-        return demoFilms.filter((film) => normalizeTitle(film.title).includes(normalizedQuery));
-      }, query);
     },
   };
 }
