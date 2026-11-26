@@ -157,6 +157,7 @@ erDiagram
         varchar title
         text overview
         int release_year
+        smallint runtime
         varchar poster_path
         float vote_average
         int vote_count
@@ -343,14 +344,14 @@ MovieMatch/
 
 ## 8. Checklista ukończenia Sprintu 1 (Definition of Done)
 
-- [ ] Rejestracja waliduje format e-maila i blokuje duplikaty (`email` oraz `username`).
-- [ ] Wszystkie hasła w tabeli `users` są zahaszowane (`password_hash`).
-- [ ] Logowanie działa zarówno przez e-mail, jak i przez nazwę użytkownika.
-- [ ] Gość (niezalogowany) może przeglądać filmy, ale przy próbie oceny zostaje przekierowany na `login.php`.
-- [ ] Zalogowany użytkownik może wystawić ocenę w skali `1.0–10.0` (np. `7.4`) i później ją edytować — w tabeli `ratings` istnieje zawsze maksymalnie 1 rekord dla pary `(user_id, movie_id)`.
-- [ ] Widoki są w pełni czytelne i wygodne na ekranie telefonu (*mobile-first*).
-- [ ] Brak haseł w repozytorium Git (wszystko w `.env`).
-- [ ] Aplikacja działa na `Dell-Server`.
+- [x] Rejestracja waliduje format e-maila i blokuje duplikaty (`email` oraz `username`).
+- [x] Wszystkie hasła w tabeli `users` są zahaszowane (`password_hash`).
+- [x] Logowanie działa zarówno przez e-mail, jak i przez nazwę użytkownika.
+- [x] Gość (niezalogowany) może przeglądać filmy, ale przy próbie oceny zostaje przekierowany na `login.php`.
+- [x] Zalogowany użytkownik może wystawić ocenę w skali `1.0–10.0` (np. `7.4`) i później ją edytować — w tabeli `ratings` istnieje zawsze maksymalnie 1 rekord dla pary `(user_id, movie_id)`.
+- [x] Widoki są w pełni czytelne i wygodne na ekranie telefonu (*mobile-first*).
+- [x] Brak haseł w repozytorium Git (wszystko w `.env`).
+- [ ] Publiczne wdrożenie aplikacji WWW z HTTPS na `Dell-Server` *(baza MariaDB działa na `Dell-Server`, aplikacja przetestowana lokalnie z bazą; serwer WWW + HTTPS zgodnie z planem w Sprincie 3)*.
 
 ---
 

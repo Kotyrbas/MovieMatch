@@ -1,2 +1,128 @@
 # MovieMatch
-Aplikacja do rekomendacji i oceniania filmów
+
+Responsywna (*mobile-first*) aplikacja webowa do oceniania filmów (`1,0–10,0`, krok `0,1`) oraz indywidualnego i grupowego dobierania tytułów na podstawie preferencji użytkowników.
+
+Projekt realizowany iteracyjnie (3 sprinty) w ramach przedmiotu **Inżynieria oprogramowania** (UWM w Olsztynie).
+
+---
+
+## Zakres zrealizowany — Sprint 1 (MVP)
+
+- **FR-02 — Rejestracja konta** (`app/register.php`): walidacja formatu e-maila, długości i znaków nazwy użytkownika, minimalnej długości hasła (min. 8 znaków), sprawdzanie unikalności w MariaDB, hashowanie `password_hash()`, ochrona CSRF.
+- **FR-03 — Logowanie i wylogowanie** (`app/login.php`, `app/logout.php`): logowanie e-mailem lub nazwą użytkownika, `password_verify()`, `session_regenerate_id(true)`, ciasteczko sesyjne `HttpOnly` + `SameSite=Lax`, ogólny komunikat błędu.
+- **FR-04 — Katalog filmów i ocenianie** (`app/movies.php`, `app/movie.php`, `app/rate_movie.php`): paginowany katalog (~8 244 filmy z TMDB), wyszukiwanie po tytule, widok szczegółów (plakat, opis, gatunki, reżyser, obsada, czas trwania), wystawianie i edycja oceny `1,0–10,0` (krok `0,1`) jednym zapytaniem `INSERT ... ON DUPLICATE KEY UPDATE`, blokada oceniania dla Gościa (przekierowanie na `login.php` lub HTTP `401` dla `fetch()`).
+- **Interfejs *mobile-first***: responsywny układ `320px–1920px` (dolny pasek nawigacji `< 1024px`, sidebar `>= 1024px`), ciemny motyw w **Tailwind CSS v4 (Standalone CLI)**, obsługa klawiatury i ARIA.
+
+---
+
+## Stos technologiczny
+
+- **Frontend:** HTML5, Tailwind CSS v4 (Standalone CLI — gotowy `app/css/output.css` w repozytorium), Vanilla JS (`fetch`)
+- **Backend:** PHP 8.2+ (`PDO` + Prepared Statements, `$_SESSION`, `password_hash`)
+- **Baza danych:** MariaDB (`InnoDB`, `utf8mb4_unicode_ci`)
+- **Mikroserwis ML *(Sprint 2+)*:** Python 3.11 + FastAPI + `numpy` *(offline: `sentence-transformers`)*
+
+---
+
+## Instrukcja uruchomienia lokalnego (od zera)
+
+Aplikację można uruchomić w pełni lokalnie na dowolnym komputerze (Windows / Linux / macOS) — bez dostępu do serwera zespołowego. Repozytorium zawiera kompletny schemat bazy danych ([`database/schema.sql`](database/schema.sql)) oraz zestaw 30 przykładowych filmów ([`database/seed_sample.sql`](database/seed_sample.sql)).
+
+### Wymagania wstępne
+- **PHP 8.2+** z włączonym rozszerzeniem `pdo_mysql` *(w XAMPP/Laragon jest już wbudowane)*
+- **MariaDB 10.4+** lub **MySQL 8.0+** *(np. z pakietu XAMPP, MariaDB Server albo Docker)*
+
+### Krok 1: Pobranie repozytorium
+```bash
+git clone https://github.com/Kotyrbas/MovieMatch.git
+cd MovieMatch
+```
+
+### Krok 2: Utworzenie bazy danych i załadowanie przykładowych filmów
+
+**Wariant A — w terminalu (Linux / macOS / Windows z `mysql` lub `mariadb` w PATH):**
+```bash
+mysql -u root -p < database/schema.sql
+mysql -u root -p moviematch < database/seed_sample.sql
+```
+*(Jeśli używasz XAMPP bez hasła dla `root`, pomiń flagę `-p`.)*
+
+**Wariant B — graficznie w phpMyAdmin (np. XAMPP na Windows):**
+1. Uruchom moduł **MySQL** w panelu XAMPP i otwórz `http://localhost/phpmyadmin`.
+2. Przejdź do zakładki **Import**, wybierz plik `database/schema.sql` i kliknij **Wykonaj** (utworzy bazę `moviematch` i wszystkie tabele).
+3. Wybierz bazę `moviematch` po lewej, wejdź ponownie w **Import**, wybierz `database/seed_sample.sql` i kliknij **Wykonaj** (załaduje 19 gatunków, 30 filmów i obsadę — pozwala przetestować katalog, wyszukiwarkę, paginację 20 + 10 oraz ocenianie).
+
+*(Opcjonalnie można też utworzyć dedykowanego użytkownika bazy zamiast `root`:)*
+```sql
+CREATE USER 'moviematch_user'@'127.0.0.1' IDENTIFIED BY 'haslo_lokalne';
+GRANT ALL PRIVILEGES ON moviematch.* TO 'moviematch_user'@'127.0.0.1';
+FLUSH PRIVILEGES;
+```
+
+### Krok 3: Konfiguracja pliku `.env`
+Skopiuj szablon `.env.example` jako `.env` w **katalogu głównym repozytorium** (poziom wyżej niż `app/`):
+
+```bash
+# Linux / macOS
+cp .env.example .env
+```
+```powershell
+# Windows (PowerShell)
+Copy-Item .env.example .env
+```
+
+Uzupełnij w `.env` swoje lokalne dane dostępowe do bazy (przykład dla domyślnego XAMPP bez hasła):
+```env
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=moviematch
+DB_USER=root
+DB_PASSWORD=
+```
+*(Pole `TMDB_BEARER_TOKEN` może pozostać puste — jest potrzebne wyłącznie skryptom synchronizacji w `scripts/`.)*
+
+### Krok 4: Uruchomienie aplikacji
+Z katalogu głównego repozytorium uruchom wbudowany serwer PHP wskazując katalog `app` jako root:
+
+```bash
+php -S 127.0.0.1:8000 -t app
+```
+*(Na Windows z XAMPP, jeśli `php` nie ma w PATH: `C:\xampp\php\php.exe -S 127.0.0.1:8000 -t app`.)*
+
+Następnie otwórz w przeglądarce: **`http://127.0.0.1:8000/index.php`**
+
+Kluczowe adresy:
+- Strona główna: `http://127.0.0.1:8000/index.php`
+- Katalog filmów (30 tytułów / 2 strony w danych startowych): `http://127.0.0.1:8000/movies.php`
+- Rejestracja konta (FR-02): `http://127.0.0.1:8000/register.php`
+- Logowanie (FR-03): `http://127.0.0.1:8000/login.php`
+
+> **Notatka dla członków zespołu (baza produkcyjna ~8 244 filmów):** członkowie zespołu mający dostęp SSH do serwera projektu mogą zamiast lokalnej bazy otworzyć tunel `ssh -L 3307:127.0.0.1:3306 dell-server -N` i ustawić w `.env` `DB_PORT=3307` oraz `DB_USER=moviematch_user`.
+
+### Opcjonalnie: Przebudowa stylów Tailwind CSS v4
+Skompilowany plik `app/css/output.css` znajduje się już w repozytorium — do uruchomienia aplikacji **nie trzeba instalować Node.js ani Tailwind CLI**.  
+W przypadku edycji stylów w `app/css/input.css` lub klas w szablonach użyj binarnego Standalone CLI w katalogu `tools/`:
+```powershell
+# Windows (PowerShell)
+.\tools\tailwindcss.exe -i .\app\css\input.css -o .\app\css\output.css
+```
+```bash
+# Linux / macOS
+./tools/tailwindcss -i ./app/css/input.css -o ./app/css/output.css
+```
+
+### Weryfikacja składni PHP
+```bash
+for f in app/*.php app/config/*.php app/templates/*.php; do php -l "$f"; done
+```
+
+---
+
+## Dokumentacja projektu
+
+- **[Raport ze Sprintu 1 (Lab 8)](docs/SPRINT_1_RAPORT.md)** — Sprint Goal, Sprint Backlog, dowody weryfikacji i podsumowanie użycia AI.
+- **[Plan działania i architektura (3 sprinty)](docs/PLAN_DZIALANIA.md)** — diagramy przepływu, schemat ERD bazy danych, roadmapa.
+- **[Instrukcje dla agentów AI](AGENTS.md)** — kontrakt techniczny, design system i zasady bezpieczeństwa.
+- **[Poradnik Git i GitHub dla zespołu](docs/GIT_TUTORIAL.md)**
+- Dokumentacja i wyniki testów widoków: [Strona główna](docs/HOMEPAGE.md) · [Rejestracja](docs/REGISTRATION.md) · [Logowanie](docs/LOGIN.md) · [Katalog i ocenianie (FR-04)](docs/MOVIE_RATING.md)
+- Makiety referencyjne UI: [`docs/atlas_moviematch/`](docs/atlas_moviematch/)
