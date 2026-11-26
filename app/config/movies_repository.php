@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/auth.php';
+
 const TMDB_POSTER_BASE_URL = 'https://image.tmdb.org/t/p/w500';
 const CATALOG_PAGE_SIZE = 20;
 
@@ -110,7 +112,7 @@ function fetch_catalog_page(
     int $pageSize = CATALOG_PAGE_SIZE
 ): array {
     $pageSize = max(1, min(50, $pageSize));
-    $cleanQuery = mb_substr(trim($query), 0, 120, 'UTF-8');
+    $cleanQuery = utf8_substr(trim($query), 0, 120);
     $hasQuery = $cleanQuery !== '';
     $likePattern = '%' . escape_like($cleanQuery) . '%';
 
@@ -157,7 +159,6 @@ function fetch_catalog_page(
             m.id,
             m.title,
             m.release_year,
-            m.runtime,
             m.poster_path,
             m.vote_average,
             m.vote_count,
@@ -187,7 +188,7 @@ function fetch_catalog_page(
         $id = (int) $row['id'];
         $genres = $genresByMovie[$id] ?? [];
         $year = $row['release_year'] !== null ? (int) $row['release_year'] : null;
-        $runtime = $row['runtime'] !== null ? (int) $row['runtime'] : null;
+        $runtime = null;
         $userRating = $row['user_rating'] !== null ? round((float) $row['user_rating'], 1) : null;
 
         $movies[] = [
@@ -232,7 +233,6 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
                 m.title,
                 m.overview,
                 m.release_year,
-                m.runtime,
                 m.poster_path,
                 m.vote_average,
                 m.vote_count,
@@ -253,7 +253,6 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
                 m.title,
                 m.overview,
                 m.release_year,
-                m.runtime,
                 m.poster_path,
                 m.vote_average,
                 m.vote_count,
@@ -294,7 +293,7 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
     $cast = array_map(static fn(array $item): string => (string) $item['name'], $castStmt->fetchAll());
 
     $year = $row['release_year'] !== null ? (int) $row['release_year'] : null;
-    $runtime = $row['runtime'] !== null ? (int) $row['runtime'] : null;
+    $runtime = null;
     $userRating = $row['user_rating'] !== null ? round((float) $row['user_rating'], 1) : null;
 
     return [
