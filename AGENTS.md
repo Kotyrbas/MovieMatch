@@ -96,7 +96,7 @@ Wszystkie tabele używają silnika `InnoDB` oraz `utf8mb4_unicode_ci`.
 
 ### Istniejące tabele (stan aktualny)
 - **`users`**: `id` (PK), `username` (UNIQUE), `email` (UNIQUE), `password_hash`, `is_active`, `created_at`, `updated_at`.
-- **`movies`** (~8 244 filmy z TMDB): `id` (PK), `tmdb_id` (UNIQUE), `title` (INDEX `idx_movies_title`), `overview`, `release_year`, `poster_path`, `vote_average` (INDEX), `vote_count` (INDEX), `weighted_rating` (DECIMAL(6,4), INDEX DESC), `original_language`, `director`, `genre_ids` *(surowy JSON z TMDB — do zapytań SQL używaj relacji `movie_genres` + `genres`)*.
+- **`movies`** (~8 244 filmy z TMDB): `id` (PK), `tmdb_id` (UNIQUE), `title` (INDEX `idx_movies_title`), `overview`, `release_year`, `runtime` (`SMALLINT UNSIGNED`, INDEX `idx_runtime`), `poster_path`, `vote_average` (INDEX), `vote_count` (INDEX), `weighted_rating` (DECIMAL(6,4), INDEX DESC), `original_language`, `director`, `genre_ids` *(surowy JSON z TMDB — do zapytań SQL używaj relacji `movie_genres` + `genres`)*.
   - **UWAGA:** kolumna `cast_members` została **usunięta** — obsada jest w tabelach `actors` i `movie_actors`.
 - **`ratings`**: `id` (PK), `user_id` (FK → `users.id` ON DELETE CASCADE), `movie_id` (FK → `movies.id` ON DELETE CASCADE), `rating` (`DECIMAL(3,1)`, `CHECK (rating >= 1.0 AND rating <= 10.0)`), `created_at`, `updated_at`, `UNIQUE KEY uq_user_movie (user_id, movie_id)`.
 - **`genres`**: `id` (PK), `tmdb_genre_id` (UNIQUE), `name`.
