@@ -1,0 +1,35 @@
+<?php
+declare(strict_types=1);
+
+$pageTitle = $pageTitle ?? 'MovieMatch';
+$authScript = $authScript ?? '';
+?>
+<!doctype html>
+<html lang="pl" class="scroll-pb-4">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101116">
+  <title><?= e($pageTitle) ?></title>
+  <link rel="stylesheet" href="css/output.css">
+  <?php if ($authScript !== ''): ?>
+    <script src="<?= e($authScript) ?>" defer></script>
+  <?php endif; ?>
+</head>
+<body class="page-shell">
+  <header class="auth-header">
+    <a href="index.php" aria-label="MovieMatch — strona główna" class="brand-link">
+      <svg class="brand-icon" aria-hidden="true" viewBox="0 0 28 28">
+        <defs>
+          <linearGradient id="brand-gradient" x2="1" y2="1">
+            <stop/>
+            <stop offset="1"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#brand-gradient)" d="M3 3.8c0-2.1 2.3-3.4 4.1-2.3l18 10.2c1.8 1 1.8 3.6 0 4.6L7.1 26.5C5.3 27.6 3 26.3 3 24.2z"/>
+      </svg>
+      MovieMatch
+    </a>
+  </header>
+
+  <main class="auth-main">

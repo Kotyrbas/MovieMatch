@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @source "../index.html";
+@source "../*.php";
+@source "../templates";
 @source "../pages";
 @source "../js";
 

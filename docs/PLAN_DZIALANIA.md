@@ -244,31 +244,31 @@ erDiagram
 ### Zadanie 0: Setup repozytorium i bazy kodu (Start sprintu)
 * [x] Utworzenie pliku `.gitignore` (wykluczenie `.env`, `.venv/`, `__pycache__/`, `vendor/`, `node_modules/`, `tools/`).
 * [x] Przygotowanie makiet UI (`docs/atlas_moviematch/`) oraz pierwszego szkicu strony głównej w `app/` (HTML5 + Tailwind CSS v4 CLI + Vanilla JS; szczegóły w [HOMEPAGE.md](HOMEPAGE.md)).
-* [ ] Utworzenie szablonu `.env.example` (bez prawdziwych haseł) oraz lokalnego `.env` z danymi do MariaDB.
-* [ ] Przygotowanie wspólnego pliku połączenia z bazą `app/config/db.php` (używającego `PDO` z trybem wyjątków i `utf8mb4`).
-* [ ] Wydzielenie wspólnego układu strony (*header* + nawigacja *mobile-first* z `app/css/output.css`) do szablonów PHP w `app/templates/` oraz dopisanie `@source "../*.php";` i `@source "../templates";` w `app/css/input.css`.
+* [x] Utworzenie szablonu `.env.example` (bez prawdziwych haseł) oraz lokalnego `.env` z danymi do MariaDB.
+* [x] Przygotowanie wspólnego pliku połączenia z bazą `app/config/db.php` (używającego `PDO` z trybem wyjątków i `utf8mb4`).
+* [x] Wydzielenie wspólnego układu strony (*header* + nawigacja *mobile-first* z `app/css/output.css`) do szablonów PHP w `app/templates/` oraz dopisanie `@source "../*.php";` i `@source "../templates";` w `app/css/input.css`.
 
 ### Zadanie 1: Rejestracja konta (FR-02)
-* [ ] Widok i formularz `register.php`: pola `username`, `email`, `password` (+ powtórzenie hasła).
-* [ ] Walidacja po stronie PHP: poprawność formatu e-maila (`filter_var($email, FILTER_VALIDATE_EMAIL)`), minimalna długość hasła, brak pustych pól.
-* [ ] Sprawdzenie w `users`, czy `email` lub `username` już istnieją — jeśli tak, wyświetlenie czytelnego błędu.
-* [ ] Zahaszowanie hasła przez `password_hash($password, PASSWORD_DEFAULT)` i zapis do `users`.
-* [ ] Komunikat potwierdzający i przekierowanie do `login.php`.
+* [x] Widok i formularz `register.php`: pola `username`, `email`, `password` (+ powtórzenie hasła).
+* [x] Walidacja po stronie PHP: poprawność formatu e-maila (`filter_var($email, FILTER_VALIDATE_EMAIL)`), minimalna długość hasła, brak pustych pól.
+* [x] Sprawdzenie w `users`, czy `email` lub `username` już istnieją — jeśli tak, wyświetlenie czytelnego błędu.
+* [x] Zahaszowanie hasła przez `password_hash($password, PASSWORD_DEFAULT)` i zapis do `users`.
+* [x] Komunikat potwierdzający i przekierowanie do `login.php`.
 
 ### Zadanie 2: Logowanie i wylogowanie (FR-03)
-* [ ] Widok i formularz `login.php`: jedno pole **„E-mail lub nazwa użytkownika”** oraz pole **„Hasło”**.
-* [ ] Wyszukanie konta (`WHERE email = ? OR username = ?`) i weryfikacja hasła przez `password_verify()`.
-* [ ] Przy błędnych danych: blokada dostępu i ogólny komunikat *„Nieprawidłowy login lub hasło”*.
-* [ ] Po sukcesie: `session_regenerate_id(true)`, zapisanie `$_SESSION['user_id']` i `$_SESSION['username']`, przekierowanie na ekran główny (`movies.php`).
-* [ ] Akcja `logout.php` czyszcząca sesję i przekierowująca na stronę logowania.
+* [x] Widok i formularz `login.php`: jedno pole **„E-mail lub nazwa użytkownika”** oraz pole **„Hasło”**.
+* [x] Wyszukanie konta (`WHERE email = ? OR username = ?`) i weryfikacja hasła przez `password_verify()`.
+* [x] Przy błędnych danych: blokada dostępu i ogólny komunikat *„Nieprawidłowy login lub hasło”*.
+* [x] Po sukcesie: `session_regenerate_id(true)`, zapisanie `$_SESSION['user_id']` i `$_SESSION['username']`, przekierowanie na ekran główny (`movies.php`).
+* [x] Akcja `logout.php` czyszcząca sesję i przekierowująca na stronę logowania.
 
 ### Zadanie 3: Katalog filmów i Ocenianie (FR-04)
-* [ ] Widok `movies.php`:
+* [x] Widok `movies.php`:
   * Paginowana lista filmów (np. 20 filmów na stronę), domyślnie sortowana po `vote_count DESC` (popularne filmy na górze).
   * Pasek wyszukiwania po tytule (`WHERE title LIKE ?`).
   * Wyświetlanie plakatów z TMDB: `https://image.tmdb.org/t/p/w500` + `poster_path` (z obrazkiem zastępczym, gdy `poster_path` jest `NULL`).
   * Dla zalogowanego użytkownika: dołączenie jego aktualnej oceny (`LEFT JOIN ratings r ON r.movie_id = m.id AND r.user_id = ?`), aby widział, co już ocenił.
-* [ ] Obsługa oceniania (`rate_movie.php`):
+* [x] Obsługa oceniania (`rate_movie.php`):
   * Jeśli brak `$_SESSION['user_id']` (Gość) → blokada i przekierowanie na `login.php`.
   * Walidacja oceny w PHP: zakres `1.0–10.0`, zaokrąglenie do 1 miejsca po przecinku (`round($rating, 1)`).
   * Zapis/edycja jednym zapytaniem:
@@ -277,7 +277,7 @@ erDiagram
     VALUES (?, ?, ?)
     ON DUPLICATE KEY UPDATE rating = VALUES(rating);
     ```
-* [ ] Kontrolka oceniania w interfejsie (*mobile-first*): suwak `<input type="range" min="1" max="10" step="0.1">` zsynchronizowany z polem liczbowym / podglądem wartości (np. `7.4`).
+* [x] Kontrolka oceniania w interfejsie (*mobile-first*): suwak `<input type="range" min="1" max="10" step="0.1">` zsynchronizowany z polem liczbowym / podglądem wartości (np. `7.4`).
 
 ### Zadanie równoległe (przygotowanie pod Sprint 2 — ML)
 * [ ] Utworzenie szkieletu katalogu `ml-service/` (Python 3.11 + `venv`).
