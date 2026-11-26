@@ -1,0 +1,196 @@
+const movieRating = document.querySelector("#movie-rating");
+const movieRatingValue = document.querySelector("#movie-rating-value");
+const movieRatingAction = document.querySelector("#movie-rating-action");
+const movieRatingHint = document.querySelector("#movie-rating-hint");
+const ratingDialog = document.querySelector("#rating-dialog");
+const ratingTitle = document.querySelector("#rating-title");
+const ratingMovieTitle = document.querySelector("#rating-movie-title");
+const ratingForm = document.querySelector("#rating-form");
+const ratingNumber = document.querySelector("#rating-number");
+const ratingRange = document.querySelector("#rating-range");
+const ratingError = document.querySelector("#rating-error");
+const ratingStatus = document.querySelector("#rating-status");
+const ratingSave = document.querySelector("#rating-save");
+const ratingCancel = document.querySelector("#rating-cancel");
+const ratingClose = document.querySelector("#rating-close");
+const ratingFormat = new Intl.NumberFormat("pl-PL", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+if (movieRatingAction && ratingDialog && ratingForm) {
+  const initialRaw = movieRatingAction.dataset.userRating;
+  let savedRating = initialRaw ? Number(initialRaw) : null;
+  if (!Number.isFinite(savedRating) || savedRating < 1 || savedRating > 10) {
+    savedRating = null;
+  }
+  let saveRequest = null;
+
+  function showSavedRating(value) {
+    savedRating = value;
+    movieRatingAction.dataset.userRating = value == null ? "" : value.toFixed(1);
+    movieRating.hidden = value == null;
+    movieRatingValue.textContent = value == null ? "" : `${ratingFormat.format(value)} / 10`;
+    movieRatingAction.textContent = value == null ? "Oceń film" : "Edytuj ocenę";
+  }
+
+  function setHint(message, tone = "muted") {
+    movieRatingHint.textContent = message;
+    movieRatingHint.classList.remove("text-muted", "text-error", "text-match");
+    if (tone === "error") movieRatingHint.classList.add("text-error");
+    else if (tone === "match") movieRatingHint.classList.add("text-match");
+    else movieRatingHint.classList.add("text-muted");
+  }
+
+  function syncRatingRange(value) {
+    ratingRange.value = value;
+    const percentage = ((ratingRange.valueAsNumber - 1) / 9) * 100;
+    ratingRange.style.setProperty("--rating-fill", `${percentage}%`);
+    ratingRange.setAttribute("aria-valuetext", ratingFormat.format(value));
+  }
+
+  function showRatingError(message) {
+    ratingError.textContent = message;
+    if (message) ratingNumber.setAttribute("aria-invalid", "true");
+    else ratingNumber.removeAttribute("aria-invalid");
+    ratingSave.disabled = Boolean(message || saveRequest);
+  }
+
+  function validateRating() {
+    const entered = ratingNumber.value.trim();
+    const value = Number(entered.replace(",", "."));
+
+    if (!entered) {
+      showRatingError("Wpisz ocenę.");
+    } else if (!/^\d+(?:[.,]\d)?$/.test(entered) || value < 1 || value > 10) {
+      showRatingError("Wpisz ocenę od 1,0 do 10,0 z dokładnością do 0,1.");
+    } else {
+      syncRatingRange(value);
+      showRatingError("");
+      return value;
+    }
+    return null;
+  }
+
+  function setRatingDraft(value) {
+    syncRatingRange(value);
+    ratingNumber.value = ratingFormat.format(value);
+    ratingStatus.textContent = "";
+    showRatingError("");
+  }
+
+  function setRatingBusy(busy) {
+    ratingNumber.disabled = busy;
+    ratingRange.disabled = busy;
+    ratingSave.disabled = busy;
+  }
+
+  function closeRatingDialog() {
+    saveRequest?.abort();
+    saveRequest = null;
+    if (ratingDialog.open) ratingDialog.close();
+    movieRatingAction.focus();
+  }
+
+  movieRatingAction.addEventListener("click", () => {
+    ratingTitle.textContent = movieRatingAction.textContent;
+    ratingMovieTitle.textContent = movieRatingAction.dataset.movieTitle || "";
+    setRatingBusy(false);
+    setRatingDraft(savedRating ?? 5.5);
+    ratingDialog.showModal();
+    ratingNumber.select();
+  });
+
+  ratingNumber.addEventListener("input", () => {
+    ratingStatus.textContent = "";
+    validateRating();
+  });
+
+  ratingNumber.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const step = event.key === "ArrowUp" ? 1 : -1;
+    const ticks = Math.round(ratingRange.valueAsNumber * 10) + step;
+    setRatingDraft(Math.min(100, Math.max(10, ticks)) / 10);
+  });
+
+  ratingRange.addEventListener("input", () => setRatingDraft(ratingRange.valueAsNumber));
+
+  ratingForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (saveRequest) return;
+
+    const value = validateRating();
+    if (value == null) {
+      ratingNumber.focus();
+      return;
+    }
+
+    const formData = new FormData(ratingForm);
+    formData.set("rating", value.toFixed(1));
+
+    const request = new AbortController();
+    saveRequest = request;
+    ratingCancel.focus();
+    setRatingBusy(true);
+    ratingStatus.textContent = "Zapisywanie oceny…";
+
+    try {
+      const response = await fetch(ratingForm.getAttribute("action") || "rate_movie.php", {
+        method: "POST",
+        body: formData,
+        signal: request.signal,
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+      });
+
+      const data = await response.json().catch(() => null);
+      if (request.signal.aborted) return;
+
+      if (response.status === 401) {
+        location.assign(data?.login_url || "login.php");
+        return;
+      }
+
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.error || "Nie udało się zapisać oceny. Spróbuj ponownie.");
+      }
+
+      const confirmedRating = Number(data.rating);
+      showSavedRating(Number.isFinite(confirmedRating) ? confirmedRating : value);
+      setHint("Zapisano ocenę.", "match");
+      saveRequest = null;
+      closeRatingDialog();
+    } catch (error) {
+      if (request.signal.aborted) return;
+      saveRequest = null;
+      setRatingBusy(false);
+      ratingStatus.textContent =
+        error instanceof Error && error.message
+          ? error.message
+          : "Nie udało się zapisać oceny. Spróbuj ponownie.";
+      ratingSave.focus();
+    }
+  });
+
+  ratingCancel.addEventListener("click", closeRatingDialog);
+  ratingClose.addEventListener("click", closeRatingDialog);
+  ratingDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeRatingDialog();
+  });
+
+  ratingDialog.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const controls = [...ratingDialog.querySelectorAll("button:not(:disabled), input:not(:disabled)")];
+    if (!controls.length) return;
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+}

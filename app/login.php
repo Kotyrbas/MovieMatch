@@ -1,0 +1,190 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/config/auth.php';
+
+start_session();
+
+$rawNext = $_POST['next'] ?? $_GET['next'] ?? '';
+$nextTarget = safe_redirect_target(is_string($rawNext) ? $rawNext : '', 'movies.php');
+
+if (is_logged_in()) {
+    if (wants_json()) {
+        json_response(['ok' => true, 'redirect' => $nextTarget]);
+    }
+    header('Location: ' . $nextTarget);
+    exit;
+}
+
+$identifier = '';
+$errors = [
+    'identifier' => '',
+    'password' => '',
+];
+$statusMessage = '';
+$statusTone = 'muted';
+
+$flashSuccess = get_flash('register_success') ?? get_flash('logout_notice');
+$flashNotice = get_flash('login_notice');
+if ($flashSuccess !== null) {
+    $statusMessage = $flashSuccess;
+    $statusTone = 'match';
+} elseif ($flashNotice !== null) {
+    $statusMessage = $flashNotice;
+    $statusTone = 'muted';
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $csrf = isset($_POST['csrf_token']) ? (string) $_POST['csrf_token'] : null;
+    $identifier = trim((string) ($_POST['login_lub_email'] ?? ''));
+    $password = (string) ($_POST['password'] ?? '');
+
+    if (!verify_csrf($csrf)) {
+        $statusMessage = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+        $statusTone = 'error';
+        if (wants_json()) {
+            json_response([
+                'ok' => false,
+                'message' => $statusMessage,
+                'errors' => $errors,
+            ], 403);
+        }
+    } else {
+        if ($identifier === '') {
+            $errors['identifier'] = 'Podaj e-mail lub nazwę użytkownika.';
+        }
+        if ($password === '') {
+            $errors['password'] = 'Podaj hasło.';
+        }
+
+        $hasFieldErrors = $errors['identifier'] !== '' || $errors['password'] !== '';
+
+        if ($hasFieldErrors) {
+            $statusMessage = 'Sprawdź oznaczone pola.';
+            $statusTone = 'error';
+            if (wants_json()) {
+                json_response([
+                    'ok' => false,
+                    'message' => $statusMessage,
+                    'errors' => $errors,
+                ], 422);
+            }
+        } else {
+            try {
+                $pdo = get_db();
+                $stmt = $pdo->prepare('
+                    SELECT id, username, password_hash, is_active
+                    FROM users
+                    WHERE email = ? OR username = ?
+                    LIMIT 1
+                ');
+                $stmt->execute([$identifier, $identifier]);
+                $user = $stmt->fetch();
+
+                $isValidCredentials =
+                    $user !== false &&
+                    (int) $user['is_active'] === 1 &&
+                    password_verify($password, (string) $user['password_hash']);
+
+                if ($isValidCredentials) {
+                    login_user((int) $user['id'], (string) $user['username']);
+
+                    if (wants_json()) {
+                        json_response([
+                            'ok' => true,
+                            'redirect' => $nextTarget,
+                        ]);
+                    }
+
+                    header('Location: ' . $nextTarget);
+                    exit;
+                }
+
+                // Ogólny komunikat — nie zdradzamy, czy konto istnieje.
+                $statusMessage = 'Nieprawidłowy login lub hasło.';
+                $statusTone = 'error';
+                if (wants_json()) {
+                    json_response([
+                        'ok' => false,
+                        'message' => $statusMessage,
+                    ], 401);
+                }
+            } catch (PDOException $exception) {
+                error_log('MovieMatch login.php DB error: ' . $exception->getMessage());
+                $statusMessage = 'Nie udało się zalogować. Spróbuj ponownie za chwilę.';
+                $statusTone = 'error';
+                if (wants_json()) {
+                    json_response([
+                        'ok' => false,
+                        'message' => $statusMessage,
+                    ], 500);
+                }
+            }
+        }
+    }
+}
+
+$statusClass = match ($statusTone) {
+    'error' => 'text-error',
+    'match' => 'text-match',
+    default => 'text-muted',
+};
+
+$pageTitle = 'Zaloguj się — MovieMatch';
+$authScript = 'js/login.js';
+require __DIR__ . '/templates/auth_header.php';
+?>
+    <section aria-labelledby="login-title" class="card-surface auth-card">
+      <h1 id="login-title" class="auth-title">Zaloguj się</h1>
+
+      <form id="login-form" action="login.php" method="post" data-php-form="true" novalidate class="mt-7 grid gap-4 md:mt-8">
+        <?= csrf_field() ?>
+        <?php if (is_string($rawNext) && $rawNext !== '' && $nextTarget !== 'movies.php'): ?>
+          <input type="hidden" name="next" value="<?= e($nextTarget) ?>">
+        <?php endif; ?>
+
+        <div>
+          <label for="login-identifier" class="mb-2 block text-base leading-6 text-muted">E-mail lub nazwa użytkownika</label>
+          <input
+            id="login-identifier"
+            class="auth-input"
+            name="login_lub_email"
+            type="text"
+            maxlength="255"
+            value="<?= e($identifier) ?>"
+            autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+            aria-describedby="login-identifier-error"
+            <?= $errors['identifier'] !== '' ? 'aria-invalid="true"' : '' ?>
+          >
+          <p id="login-identifier-error" class="mt-1.5 text-sm leading-5 text-error"<?= $errors['identifier'] === '' ? ' hidden' : '' ?>><?= e($errors['identifier']) ?></p>
+        </div>
+
+        <div>
+          <label for="login-password" class="mb-2 block text-base leading-6 text-muted">Hasło</label>
+          <input
+            id="login-password"
+            class="auth-input"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+            aria-describedby="login-password-error"
+            <?= $errors['password'] !== '' ? 'aria-invalid="true"' : '' ?>
+          >
+          <p id="login-password-error" class="mt-1.5 text-sm leading-5 text-error"<?= $errors['password'] === '' ? ' hidden' : '' ?>><?= e($errors['password']) ?></p>
+        </div>
+
+        <button type="submit" class="action action-primary mt-8 w-full min-h-12 text-lg md:mt-4 md:min-h-14">Zaloguj się</button>
+      </form>
+
+      <p id="login-status" role="status" class="mt-4 text-sm leading-5 <?= e($statusClass) ?> empty:sr-only"><?= e($statusMessage) ?></p>
+      <div class="mt-2 flex justify-center">
+        <a href="register.php" class="auth-alternate">Załóż konto</a>
+      </div>
+    </section>
+<?php
+require __DIR__ . '/templates/auth_footer.php';

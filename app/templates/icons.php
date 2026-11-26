@@ -1,0 +1,24 @@
+<?php
+declare(strict_types=1);
+?>
+<svg class="absolute size-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="brand-gradient" x2="1" y2="1">
+      <stop/>
+      <stop offset="1"/>
+    </linearGradient>
+  </defs>
+  <symbol id="icon-play" viewBox="0 0 28 28"><path fill="url(#brand-gradient)" d="M3 3.8c0-2.1 2.3-3.4 4.1-2.3l18 10.2c1.8 1 1.8 3.6 0 4.6L7.1 26.5C5.3 27.6 3 26.3 3 24.2z"/></symbol>
+  <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="7.5"/><path d="m16.2 16.2 5.4 5.4"/></symbol>
+  <symbol id="icon-profile" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4.2"/><path d="M4.5 21v-1.8c0-3 2.7-5.4 5.7-5.4h3.6c3 0 5.7 2.4 5.7 5.4V21"/></symbol>
+  <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 8.3-7.4a1 1 0 0 1 1.4 0L21 10v9.1a1.9 1.9 0 0 1-1.9 1.9H4.9A1.9 1.9 0 0 1 3 19.1Z"/></symbol>
+  <symbol id="icon-film" viewBox="0 0 24 24"><rect x="2.5" y="3" width="19" height="18" rx="1.4"/><path d="M7 3v18m10-18v18M2.5 8H7m-4.5 8H7m10-8h4.5M17 16h4.5M7 12h10"/></symbol>
+  <symbol id="icon-series" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="1.5"/><path d="M12 17v4m-4 0h8"/></symbol>
+  <symbol id="icon-categories" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="icon-group" viewBox="0 0 24 24"><circle cx="9" cy="7" r="3.7"/><path d="M2.5 21v-2.2c0-2.8 2.3-5 5.1-5h2.8c2.8 0 5.1 2.2 5.1 5V21m.5-17.4a3.7 3.7 0 0 1 0 7.2m2.3 3.1c2 .7 3.2 2.6 3.2 4.9V21"/></symbol>
+  <symbol id="icon-star" viewBox="0 0 24 24"><path d="m12 2.6 2.8 5.9 6.5.8-4.8 4.6 1.2 6.5-5.7-3.2-5.7 3.2 1.2-6.5-4.8-4.6 6.5-.8Z"/></symbol>
+  <symbol id="icon-more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="4.5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="19.5" cy="12" r="1.65"/></g></symbol>
+  <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></symbol>
+  <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></symbol>
+  <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>

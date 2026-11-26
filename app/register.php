@@ -1,0 +1,244 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/config/auth.php';
+
+start_session();
+
+if (is_logged_in()) {
+    if (wants_json()) {
+        json_response(['ok' => true, 'redirect' => 'movies.php']);
+    }
+    header('Location: movies.php');
+    exit;
+}
+
+$email = '';
+$username = '';
+$errors = [
+    'email' => '',
+    'username' => '',
+    'password' => '',
+    'confirmation' => '',
+];
+$statusMessage = '';
+$statusIsError = false;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $csrf = isset($_POST['csrf_token']) ? (string) $_POST['csrf_token'] : null;
+    $email = trim((string) ($_POST['email'] ?? ''));
+    $username = trim((string) ($_POST['username'] ?? ''));
+    $password = (string) ($_POST['password'] ?? '');
+    $confirmation = (string) ($_POST['password_confirm'] ?? '');
+
+    if (!verify_csrf($csrf)) {
+        $statusMessage = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+        $statusIsError = true;
+        if (wants_json()) {
+            json_response([
+                'ok' => false,
+                'message' => $statusMessage,
+                'errors' => $errors,
+            ], 403);
+        }
+    } else {
+        if ($email === '') {
+            $errors['email'] = 'Podaj adres e-mail.';
+        } elseif (strlen($email) > 255 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            $errors['email'] = 'Podaj adres e-mail w poprawnym formacie, np. adres@example.com.';
+        }
+
+        $usernameLength = mb_strlen($username, 'UTF-8');
+        if ($username === '') {
+            $errors['username'] = 'Podaj nazwę użytkownika.';
+        } elseif ($usernameLength < 3 || $usernameLength > 50) {
+            $errors['username'] = 'Nazwa użytkownika musi mieć od 3 do 50 znaków.';
+        } elseif (!preg_match('/^[a-zA-Z0-9._-]+$/', $username)) {
+            $errors['username'] = 'Nazwa użytkownika może zawierać tylko litery, cyfry oraz znaki . _ -';
+        }
+
+        $passwordLength = mb_strlen($password, 'UTF-8');
+        if ($password === '') {
+            $errors['password'] = 'Podaj hasło.';
+        } elseif ($passwordLength < 8) {
+            $errors['password'] = 'Hasło musi mieć co najmniej 8 znaków.';
+        } elseif ($passwordLength > 128) {
+            $errors['password'] = 'Hasło jest zbyt długie.';
+        }
+
+        if ($confirmation === '') {
+            $errors['confirmation'] = 'Powtórz hasło.';
+        } elseif ($confirmation !== $password) {
+            $errors['confirmation'] = 'Hasła muszą być identyczne.';
+        }
+
+        $hasFieldErrors = array_filter($errors, static fn(string $msg): bool => $msg !== '') !== [];
+
+        if (!$hasFieldErrors) {
+            try {
+                $pdo = get_db();
+                $normalizedEmail = mb_strtolower($email, 'UTF-8');
+
+                $checkStmt = $pdo->prepare('
+                    SELECT email, username
+                    FROM users
+                    WHERE email = ? OR username = ?
+                    LIMIT 2
+                ');
+                $checkStmt->execute([$normalizedEmail, $username]);
+                $existingRows = $checkStmt->fetchAll();
+
+                foreach ($existingRows as $row) {
+                    if (mb_strtolower((string) $row['email'], 'UTF-8') === $normalizedEmail) {
+                        $errors['email'] = 'Ten adres e-mail jest już zarejestrowany.';
+                    }
+                    if (mb_strtolower((string) $row['username'], 'UTF-8') === mb_strtolower($username, 'UTF-8')) {
+                        $errors['username'] = 'Ta nazwa użytkownika jest już zajęta.';
+                    }
+                }
+
+                $hasFieldErrors = array_filter($errors, static fn(string $msg): bool => $msg !== '') !== [];
+
+                if (!$hasFieldErrors) {
+                    $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+
+                    $insertStmt = $pdo->prepare('
+                        INSERT INTO users (username, email, password_hash)
+                        VALUES (?, ?, ?)
+                    ');
+                    $insertStmt->execute([$username, $normalizedEmail, $passwordHash]);
+
+                    $successMessage = 'Konto zostało utworzone. Możesz się teraz zalogować.';
+                    set_flash('register_success', $successMessage);
+
+                    if (wants_json()) {
+                        json_response([
+                            'ok' => true,
+                            'message' => $successMessage,
+                            'redirect' => 'login.php',
+                        ], 201);
+                    }
+
+                    header('Location: login.php');
+                    exit;
+                }
+            } catch (PDOException $exception) {
+                if ((string) $exception->getCode() === '23000') {
+                    $statusMessage = 'Konto z podanym adresem e-mail lub nazwą użytkownika już istnieje.';
+                } else {
+                    error_log('MovieMatch register.php DB error: ' . $exception->getMessage());
+                    $statusMessage = 'Nie udało się utworzyć konta. Spróbuj ponownie za chwilę.';
+                }
+                $statusIsError = true;
+            }
+        }
+
+        if ($hasFieldErrors && $statusMessage === '') {
+            $statusMessage = 'Sprawdź oznaczone pola.';
+            $statusIsError = true;
+        }
+
+        if (wants_json()) {
+            json_response([
+                'ok' => false,
+                'message' => $statusMessage,
+                'errors' => $errors,
+            ], $hasFieldErrors ? 422 : 500);
+        }
+    }
+}
+
+$pageTitle = 'Załóż konto — MovieMatch';
+$authScript = 'js/register.js';
+require __DIR__ . '/templates/auth_header.php';
+?>
+    <section aria-labelledby="register-title" class="card-surface auth-card">
+      <h1 id="register-title" class="auth-title">Załóż konto</h1>
+
+      <form id="registration-form" action="register.php" method="post" data-php-form="true" novalidate class="mt-7 grid gap-4 md:mt-8">
+        <?= csrf_field() ?>
+
+        <div>
+          <label for="register-email" class="mb-2 block text-base leading-6 text-muted">Adres e-mail</label>
+          <input
+            id="register-email"
+            class="auth-input"
+            name="email"
+            type="email"
+            maxlength="255"
+            value="<?= e($email) ?>"
+            autocomplete="email"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+            aria-describedby="register-email-error"
+            <?= $errors['email'] !== '' ? 'aria-invalid="true"' : '' ?>
+          >
+          <p id="register-email-error" class="mt-1.5 text-sm leading-5 text-error"<?= $errors['email'] === '' ? ' hidden' : '' ?>><?= e($errors['email']) ?></p>
+        </div>
+
+        <div>
+          <label for="register-username" class="mb-2 block text-base leading-6 text-muted">Nazwa użytkownika</label>
+          <input
+            id="register-username"
+            class="auth-input"
+            name="username"
+            type="text"
+            minlength="3"
+            maxlength="50"
+            value="<?= e($username) ?>"
+            autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+            aria-describedby="register-username-error"
+            <?= $errors['username'] !== '' ? 'aria-invalid="true"' : '' ?>
+          >
+          <p id="register-username-error" class="mt-1.5 text-sm leading-5 text-error"<?= $errors['username'] === '' ? ' hidden' : '' ?>><?= e($errors['username']) ?></p>
+        </div>
+
+        <div>
+          <label for="register-password" class="mb-2 block text-base leading-6 text-muted">Hasło</label>
+          <input
+            id="register-password"
+            class="auth-input"
+            name="password"
+            type="password"
+            minlength="8"
+            maxlength="128"
+            autocomplete="new-password"
+            required
+            aria-describedby="register-password-error"
+            <?= $errors['password'] !== '' ? 'aria-invalid="true"' : '' ?>
+          >
+          <p id="register-password-error" class="mt-1.5 text-sm leading-5 text-error"<?= $errors['password'] === '' ? ' hidden' : '' ?>><?= e($errors['password']) ?></p>
+        </div>
+
+        <div>
+          <label for="register-confirmation" class="mb-2 block text-base leading-6 text-muted">Powtórz hasło</label>
+          <input
+            id="register-confirmation"
+            class="auth-input"
+            name="password_confirm"
+            type="password"
+            minlength="8"
+            maxlength="128"
+            autocomplete="new-password"
+            required
+            aria-describedby="register-confirmation-error"
+            <?= $errors['confirmation'] !== '' ? 'aria-invalid="true"' : '' ?>
+          >
+          <p id="register-confirmation-error" class="mt-1.5 text-sm leading-5 text-error"<?= $errors['confirmation'] === '' ? ' hidden' : '' ?>><?= e($errors['confirmation']) ?></p>
+        </div>
+
+        <button type="submit" class="action action-primary mt-2 w-full min-h-12 text-lg md:min-h-14">Załóż konto</button>
+      </form>
+
+      <p id="registration-status" role="status" class="mt-4 text-sm leading-5 <?= $statusIsError ? 'text-error' : 'text-muted' ?> empty:sr-only"><?= e($statusMessage) ?></p>
+      <div class="mt-2 flex justify-center">
+        <a id="registration-login" href="login.php" class="auth-alternate">Zaloguj się</a>
+      </div>
+    </section>
+<?php
+require __DIR__ . '/templates/auth_footer.php';
