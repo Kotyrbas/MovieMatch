@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth.php';
 
 const TMDB_POSTER_BASE_URL = 'https://image.tmdb.org/t/p/w500';
@@ -28,7 +29,7 @@ function build_poster_url(?string $posterPath): ?string
 }
 
 /**
- * Składa linię metadanych filmu (rok · gatunki · czas trwania).
+ * Składa linię metadanych filmu (rok · czas trwania · gatunki).
  *
  * @param list<string> $genres
  */
@@ -40,15 +41,157 @@ function format_movie_meta(?int $releaseYear, array $genres, ?int $runtime): str
         $parts[] = (string) $releaseYear;
     }
 
-    if ($genres !== []) {
-        $parts[] = implode(', ', array_slice($genres, 0, 2));
-    }
-
     if ($runtime !== null && $runtime > 0) {
         $parts[] = $runtime . ' min';
     }
 
+    if ($genres !== []) {
+        $parts[] = implode(', ', array_slice($genres, 0, 2));
+    }
+
     return implode(' · ', $parts);
+}
+
+/**
+ * Sprawdza raz na żądanie, czy tabela movies posiada kolumnę runtime (migracja 003),
+ * aby aplikacja działała poprawnie zarówno przed, jak i po migracji.
+ */
+function movies_has_runtime_column(PDO $pdo): bool
+{
+    static $hasRuntime = null;
+    if ($hasRuntime !== null) {
+        return $hasRuntime;
+    }
+
+    $hasRuntime = false;
+    try {
+        $stmt = $pdo->query("SHOW COLUMNS FROM movies LIKE 'runtime'");
+        $hasRuntime = $stmt->fetch() !== false;
+    } catch (PDOException $exception) {
+        error_log('MovieMatch movies_has_runtime_column error: ' . $exception->getMessage());
+    }
+
+    return $hasRuntime;
+}
+
+/**
+ * Pobiera z API TMDB czas trwania filmu (w minutach) w trybie fail-safe
+ * (krótki timeout 2s — błąd sieci nigdy nie blokuje widoku filmu).
+ */
+function fetch_tmdb_movie_runtime(int $tmdbId): ?int
+{
+    if ($tmdbId <= 0) {
+        return null;
+    }
+
+    $token = env_value('TMDB_BEARER_TOKEN', '');
+    if ($token === '') {
+        return null;
+    }
+
+    $url = 'https://api.themoviedb.org/3/movie/' . $tmdbId . '?language=en-US';
+    $rawBody = null;
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        if ($ch !== false) {
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 2,
+                CURLOPT_TIMEOUT => 2,
+                CURLOPT_HTTPHEADER => [
+                    'Authorization: Bearer ' . $token,
+                    'Accept: application/json',
+                ],
+            ]);
+            $response = curl_exec($ch);
+            $statusCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+
+            if (is_string($response) && $statusCode === 200) {
+                $rawBody = $response;
+            }
+        }
+    } elseif (ini_get('allow_url_fopen')) {
+        $context = stream_context_create([
+            'http' => [
+                'method' => 'GET',
+                'timeout' => 2,
+                'ignore_errors' => true,
+                'header' => "Authorization: Bearer {$token}\r\nAccept: application/json\r\n",
+            ],
+        ]);
+        $response = @file_get_contents($url, false, $context);
+        if (is_string($response) && $response !== '') {
+            $rawBody = $response;
+        }
+    }
+
+    if ($rawBody === null) {
+        return null;
+    }
+
+    $decoded = json_decode($rawBody, true);
+    if (!is_array($decoded) || !isset($decoded['runtime']) || !is_numeric($decoded['runtime'])) {
+        return null;
+    }
+
+    $parsedRuntime = (int) $decoded['runtime'];
+    return ($parsedRuntime > 0 && $parsedRuntime < 10000) ? $parsedRuntime : null;
+}
+
+/**
+ * Uzupełnia brakujący czas trwania filmu z pamięci sesji lub TMDB
+ * i zapisuje go w bazie danych (jeśli kolumna runtime istnieje).
+ */
+function hydrate_movie_runtime(
+    PDO $pdo,
+    int $movieId,
+    int $tmdbId,
+    ?int $runtime,
+    bool $hasRuntimeColumn
+): ?int {
+    if ($runtime !== null || $tmdbId <= 0) {
+        return $runtime;
+    }
+
+    $sessionCacheActive = session_status() === PHP_SESSION_ACTIVE;
+    if (
+        $sessionCacheActive
+        && isset($_SESSION['tmdb_movie_runtime'][$tmdbId])
+        && is_int($_SESSION['tmdb_movie_runtime'][$tmdbId])
+    ) {
+        return $_SESSION['tmdb_movie_runtime'][$tmdbId];
+    }
+
+    $fetchedRuntime = fetch_tmdb_movie_runtime($tmdbId);
+    if ($fetchedRuntime === null) {
+        return null;
+    }
+
+    if ($sessionCacheActive) {
+        if (!isset($_SESSION['tmdb_movie_runtime']) || !is_array($_SESSION['tmdb_movie_runtime'])) {
+            $_SESSION['tmdb_movie_runtime'] = [];
+        }
+        if (count($_SESSION['tmdb_movie_runtime']) >= 50) {
+            $oldestKey = array_key_first($_SESSION['tmdb_movie_runtime']);
+            if ($oldestKey !== null) {
+                unset($_SESSION['tmdb_movie_runtime'][$oldestKey]);
+            }
+        }
+        $_SESSION['tmdb_movie_runtime'][$tmdbId] = $fetchedRuntime;
+    }
+
+    if ($hasRuntimeColumn) {
+        try {
+            $stmt = $pdo->prepare('UPDATE movies SET runtime = COALESCE(runtime, ?) WHERE id = ?');
+            $stmt->execute([$fetchedRuntime, $movieId]);
+        } catch (PDOException $exception) {
+            error_log('MovieMatch hydrate_movie_runtime DB update error: ' . $exception->getMessage());
+        }
+    }
+
+    return $fetchedRuntime;
 }
 
 /**
@@ -138,6 +281,9 @@ function fetch_catalog_page(
         ];
     }
 
+    $hasRuntimeColumn = movies_has_runtime_column($pdo);
+    $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
+
     $params = [];
     if ($userId !== null) {
         $selectRating = 'r.rating AS user_rating';
@@ -159,6 +305,7 @@ function fetch_catalog_page(
             m.id,
             m.title,
             m.release_year,
+            $selectRuntime,
             m.poster_path,
             m.vote_average,
             m.vote_count,
@@ -188,7 +335,7 @@ function fetch_catalog_page(
         $id = (int) $row['id'];
         $genres = $genresByMovie[$id] ?? [];
         $year = $row['release_year'] !== null ? (int) $row['release_year'] : null;
-        $runtime = null;
+        $runtime = $row['runtime'] !== null && (int) $row['runtime'] > 0 ? (int) $row['runtime'] : null;
         $userRating = $row['user_rating'] !== null ? round((float) $row['user_rating'], 1) : null;
 
         $movies[] = [
@@ -225,14 +372,18 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
         return null;
     }
 
+    $hasRuntimeColumn = movies_has_runtime_column($pdo);
+    $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
+
     if ($userId !== null) {
-        $sql = '
+        $sql = "
             SELECT
                 m.id,
                 m.tmdb_id,
                 m.title,
                 m.overview,
                 m.release_year,
+                $selectRuntime,
                 m.poster_path,
                 m.vote_average,
                 m.vote_count,
@@ -242,17 +393,18 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
             LEFT JOIN ratings r ON r.movie_id = m.id AND r.user_id = ?
             WHERE m.id = ?
             LIMIT 1
-        ';
+        ";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$userId, $movieId]);
     } else {
-        $sql = '
+        $sql = "
             SELECT
                 m.id,
                 m.tmdb_id,
                 m.title,
                 m.overview,
                 m.release_year,
+                $selectRuntime,
                 m.poster_path,
                 m.vote_average,
                 m.vote_count,
@@ -261,7 +413,7 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
             FROM movies m
             WHERE m.id = ?
             LIMIT 1
-        ';
+        ";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$movieId]);
     }
@@ -293,12 +445,14 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
     $cast = array_map(static fn(array $item): string => (string) $item['name'], $castStmt->fetchAll());
 
     $year = $row['release_year'] !== null ? (int) $row['release_year'] : null;
-    $runtime = null;
+    $tmdbId = (int) $row['tmdb_id'];
+    $runtime = $row['runtime'] !== null && (int) $row['runtime'] > 0 ? (int) $row['runtime'] : null;
+    $runtime = hydrate_movie_runtime($pdo, (int) $row['id'], $tmdbId, $runtime, $hasRuntimeColumn);
     $userRating = $row['user_rating'] !== null ? round((float) $row['user_rating'], 1) : null;
 
     return [
         'id' => (int) $row['id'],
-        'tmdb_id' => (int) $row['tmdb_id'],
+        'tmdb_id' => $tmdbId,
         'title' => (string) $row['title'],
         'overview' => trim((string) ($row['overview'] ?? '')),
         'release_year' => $year,

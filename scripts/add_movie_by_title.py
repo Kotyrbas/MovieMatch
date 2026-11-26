@@ -146,6 +146,17 @@ def fetch_cast_and_director(tmdb_id: int, cast_limit: int = 5) -> tuple[list[tup
     return top_cast, director_str
 
 
+def fetch_movie_runtime(tmdb_id: int) -> int | None:
+    data = tmdb_get(f"https://api.themoviedb.org/3/movie/{tmdb_id}", params={"language": LANGUAGE})
+    raw_runtime = data.get("runtime")
+    return int(raw_runtime) if isinstance(raw_runtime, int) and raw_runtime > 0 else None
+
+
+def has_runtime_column(cursor) -> bool:
+    cursor.execute("SHOW COLUMNS FROM movies LIKE 'runtime';")
+    return cursor.fetchone() is not None
+
+
 def get_genre_map(cursor) -> dict[int, int]:
     cursor.execute("SELECT id, tmdb_genre_id FROM genres;")
     return {tmdb_id: local_id for local_id, tmdb_id in cursor.fetchall()}
@@ -227,6 +238,14 @@ def add_movie_by_title(title: str, year: int | None = None, interactive: bool = 
 
         cursor.execute("SELECT id FROM movies WHERE tmdb_id = %s;", (tmdb_id,))
         local_movie_id = cursor.fetchone()[0]
+
+        if has_runtime_column(cursor):
+            runtime = fetch_movie_runtime(tmdb_id)
+            if runtime is not None:
+                cursor.execute(
+                    "UPDATE movies SET runtime = %s WHERE id = %s;",
+                    (runtime, local_movie_id),
+                )
 
         genre_map = get_genre_map(cursor)
         genre_links = [
