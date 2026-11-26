@@ -9,7 +9,7 @@ start_session();
 $user = current_user();
 
 $rawQuery = isset($_GET['q']) && is_string($_GET['q']) ? $_GET['q'] : '';
-$catalogQuery = mb_substr(trim($rawQuery), 0, 120, 'UTF-8');
+$catalogQuery = utf8_substr(trim($rawQuery), 0, 120);
 
 $rawPage = isset($_GET['page']) && is_string($_GET['page']) ? trim($_GET['page']) : '1';
 $requestedPage = ctype_digit($rawPage) && (int) $rawPage > 0 ? (int) $rawPage : 1;

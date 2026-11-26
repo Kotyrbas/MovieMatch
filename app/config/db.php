@@ -23,7 +23,10 @@ function load_env_file(?string $path = null): void
         return;
     }
 
-    foreach ($lines as $line) {
+    foreach ($lines as $index => $line) {
+        if ($index === 0) {
+            $line = ltrim($line, "\xEF\xBB\xBF");
+        }
         $trimmed = trim($line);
         if ($trimmed === '' || str_starts_with($trimmed, '#')) {
             continue;

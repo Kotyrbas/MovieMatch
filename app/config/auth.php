@@ -272,3 +272,55 @@ function format_rating_pl(float $rating): string
 {
     return number_format($rating, 1, ',', '');
 }
+
+/**
+ * Zwraca fragment tekstu UTF-8 z bezpiecznym fallbackiem, gdy brak rozszerzenia mbstring.
+ */
+function utf8_substr(string $value, int $start, ?int $length = null): string
+{
+    if (function_exists('mb_substr')) {
+        return mb_substr($value, $start, $length, 'UTF-8');
+    }
+
+    $chars = preg_split('//u', $value, -1, PREG_SPLIT_NO_EMPTY);
+    if ($chars === false) {
+        return $length === null ? substr($value, $start) : substr($value, $start, $length);
+    }
+
+    return implode('', array_slice($chars, $start, $length));
+}
+
+/**
+ * Zwraca liczbę znaków UTF-8 z bezpiecznym fallbackiem, gdy brak rozszerzenia mbstring.
+ */
+function utf8_strlen(string $value): int
+{
+    if (function_exists('mb_strlen')) {
+        return mb_strlen($value, 'UTF-8');
+    }
+
+    $count = preg_match_all('/./us', $value);
+    return $count !== false ? $count : strlen($value);
+}
+
+/**
+ * Zamienia znaki na małe litery (UTF-8) z fallbackiem, gdy brak rozszerzenia mbstring.
+ */
+function utf8_strtolower(string $value): string
+{
+    if (function_exists('mb_strtolower')) {
+        return mb_strtolower($value, 'UTF-8');
+    }
+
+    return strtr(strtolower($value), [
+        'Ą' => 'ą',
+        'Ć' => 'ć',
+        'Ę' => 'ę',
+        'Ł' => 'ł',
+        'Ń' => 'ń',
+        'Ó' => 'ó',
+        'Ś' => 'ś',
+        'Ź' => 'ź',
+        'Ż' => 'ż',
+    ]);
+}

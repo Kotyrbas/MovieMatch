@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors['email'] = 'Podaj adres e-mail w poprawnym formacie, np. adres@example.com.';
         }
 
-        $usernameLength = mb_strlen($username, 'UTF-8');
+        $usernameLength = utf8_strlen($username);
         if ($username === '') {
             $errors['username'] = 'Podaj nazwę użytkownika.';
         } elseif ($usernameLength < 3 || $usernameLength > 50) {
@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors['username'] = 'Nazwa użytkownika może zawierać tylko litery, cyfry oraz znaki . _ -';
         }
 
-        $passwordLength = mb_strlen($password, 'UTF-8');
+        $passwordLength = utf8_strlen($password);
         if ($password === '') {
             $errors['password'] = 'Podaj hasło.';
         } elseif ($passwordLength < 8) {
@@ -78,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$hasFieldErrors) {
             try {
                 $pdo = get_db();
-                $normalizedEmail = mb_strtolower($email, 'UTF-8');
+                $normalizedEmail = utf8_strtolower($email);
 
                 $checkStmt = $pdo->prepare('
                     SELECT email, username
@@ -90,10 +90,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $existingRows = $checkStmt->fetchAll();
 
                 foreach ($existingRows as $row) {
-                    if (mb_strtolower((string) $row['email'], 'UTF-8') === $normalizedEmail) {
+                    if (utf8_strtolower((string) $row['email']) === $normalizedEmail) {
                         $errors['email'] = 'Ten adres e-mail jest już zarejestrowany.';
                     }
-                    if (mb_strtolower((string) $row['username'], 'UTF-8') === mb_strtolower($username, 'UTF-8')) {
+                    if (utf8_strtolower((string) $row['username']) === utf8_strtolower($username)) {
                         $errors['username'] = 'Ta nazwa użytkownika jest już zajęta.';
                     }
                 }
