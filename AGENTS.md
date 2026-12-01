@@ -10,7 +10,8 @@ Ten plik stanowi główne źródło prawdy technicznej dla każdego agenta AI (o
 
 Kluczowe dokumenty w repozytorium:
 - `docs/SPRINT_2_SPEC.md` — **bieżąca specyfikacja Sprintu 2** (SCRUM-19 FR-01, SCRUM-21 FR-09, SCRUM-14 FR-08, SCRUM-15 FR-11, migracja `004`, kontrakt HTTP PHP ↔ ML).
-- `docs/PLAN_DZIALANIA.md` — architektura, diagramy przepływu, schemat ERD, roadmapa 3 sprintów.
+- `docs/ML_API.md` — **poradnik użycia mikroserwisu ML dla zespołu PHP/Frontend** (endpointy, JSON, podwójny tunel SSH, gotowy wzorzec `ml_client.php`).
+- `docs/PLAN_DZIALANIA.md` — architektura, diagramy przepływu, aktualny schemat ERD (14 tabel), roadmapa 3 sprintów.
 - `docs/SPRINT_1_RAPORT.md` — podsumowanie zrealizowanego Sprintu 1 (FR-02, FR-03, FR-04).
 - `docs/HOMEPAGE.md`, `docs/REGISTRATION.md`, `docs/LOGIN.md`, `docs/MOVIE_RATING.md` — dokumentacja widoków i testów.
 - `docs/atlas_moviematch/` — zaakceptowane makiety referencyjne UI (12 plansz PNG). Wszystkie nowe widoki mają być spójne wizualnie z tymi makietami.
@@ -27,7 +28,7 @@ Kluczowe dokumenty w repozytorium:
 | **Frontend** | **HTML5 + Tailwind CSS v4 (Standalone CLI) + Vanilla JS (`fetch`)** | **Zakaz** dodawania Reacta, Vue, Angulara, Vite, Webpacka, jQuery ani frameworków CSS poza Tailwindem. |
 | **Backend główny** | **PHP 8.2** (`PDO`, `$_SESSION`, `password_hash`) | Czysty, prosty PHP bez ciężkich frameworków (bez Laravela/Symfony). |
 | **Baza danych** | **MariaDB** (`InnoDB`, `utf8mb4_unicode_ci`) | PHP łączy się bezpośrednio z MariaDB przez `PDO`. |
-| **Mikroserwis ML** *(Sprint 2+)* | **Python 3.11 + FastAPI + `numpy`** *(offline: `sentence-transformers`)* | Działa lokalnie na serwerze (`http://127.0.0.1:8001`). Przeglądarka **nigdy** nie łączy się bezpośrednio z Pythonem — zawsze przez PHP. |
+| **Mikroserwis ML** *(Sprint 2+ — gotowy)* | **Python 3.11 + FastAPI + `numpy`** *(offline: `sentence-transformers`)* | Działa lokalnie na serwerze (`http://127.0.0.1:8001`). Przeglądarka **nigdy** nie łączy się bezpośrednio z Pythonem — zawsze przez PHP. |
 | **Serwer** | **Debian 12 (`dell-server`) + Caddy/Nginx + Cron** | Środowisko produkcyjne ma PHP 8.2, Python 3.11 i MariaDB (bez Node.js). |
 
 ---
@@ -41,20 +42,20 @@ MovieMatch/
 │   ├── css/
 │   │   ├── input.css        # Źródło Tailwind CSS v4 (tokeny motywu, komponenty)
 │   │   └── output.css       # Skompilowany CSS — TRZYMAMY W GICIE
-│   ├── js/
-│   │   ├── home-data.js     # Adapter fetch() + dane demonstracyjne strony głównej
-│   │   └── main.js          # Logika UI strony głównej
-│   ├── pages/               # Statyczne podstrony prototypu, w tym katalog i szczegóły filmu
-│   ├── config/              # (Sprint 1) db.php (PDO + .env), auth.php (sesje)
-│   ├── templates/           # (Sprint 1) header.php, footer.php (wspólny layout)
-│   └── *.php / index.html   # Widoki i endpointy aplikacji
+│   ├── js/                  # Logika UI (home-data.js, main.js, ocenianie, katalog)
+│   ├── pages/               # Statyczne podstrony prototypu z etapu 1
+│   ├── config/              # db.php (PDO + .env), auth.php (sesje/CSRF), movies_repository.php, (Sprint 2) ml_client.php
+│   ├── templates/           # header.php, footer.php, auth_header.php, auth_footer.php, icons.php
+│   └── *.php                # Widoki i endpointy aplikacji (index.php, movies.php, movie.php, rate_movie.php, ...)
 ├── database/
-│   └── migrations/          # Numerowane migracje SQL (np. 002_normalize_actors.sql)
+│   ├── schema.sql           # Kompletny schemat bazy (14 tabel + triggery)
+│   ├── seed_sample.sql      # 30 przykładowych filmów do uruchomienia lokalnego
+│   └── migrations/          # Numerowane migracje SQL (002, 003, 004...)
 ├── scripts/                 # Skrypty Pythona do synchronizacji danych z TMDB
-├── ml-service/              # Mikroserwis ML (Python/FastAPI — od Sprintu 2)
+├── ml-service/              # Mikroserwis ML (Python/FastAPI — gotowy na main)
 ├── docs/                    # Dokumentacja + makiety docs/atlas_moviematch/
 ├── .env.example             # Szablon konfiguracji (BEZ prawdziwych haseł)
-└── .gitignore               # Ignoruje m.in. .env, tools/, node_modules/, .venv/, ml-prototype/
+└── .gitignore               # Ignoruje m.in. .env, tools/, node_modules/, .venv/, ml-service/data/, ml-prototype/
 ```
 
 **Uwaga:** katalog `app/` będzie wystawiany publicznie przez serwer WWW. Nie umieszczaj w nim dokumentacji, makiet ani pliku `.env` (`.env` trzymamy w katalogu głównym repo, poziom wyżej niż `app/`).
@@ -139,19 +140,19 @@ Wszystkie tabele używają silnika `InnoDB` oraz `utf8mb4_unicode_ci`.
    - Niezalogowany użytkownik (Gość) próbujący ocenić film lub wejść na chronioną stronę musi zostać zablokowany i przekierowany do `login.php` (lub otrzymać HTTP `401` dla wywołań `fetch()`).
    - Każdy formularz i endpoint `POST` musi weryfikować token CSRF (`csrf_field()` / `verify_csrf()`).
 5. **Walidacja ocen (FR-04):** sprawdzaj po stronie PHP zakres `1.0 <= $rating <= 10.0` i normalizuj do 1 miejsca po przecinku (`round($rating, 1)`).
-6. **Komunikacja PHP → ML (Sprint 2+):** wywołania cURL do `ML_SERVICE_URL` (`http://127.0.0.1:8001`) muszą mieć krótki timeout (ok. 2s) i tryb *fail-safe* — niedostępność serwisu ML nie może blokować zapisu ankiety, oceny ani usunięcia oceny, a rekomendacje mają fallback SQL (szczegółowy kontrakt w `docs/SPRINT_2_SPEC.md`).
+6. **Komunikacja PHP → ML (Sprint 2+):** wywołania cURL do `ML_SERVICE_URL` (`http://127.0.0.1:8001`) muszą mieć krótki timeout (ok. 2s) i tryb *fail-safe* — niedostępność serwisu ML nie może blokować zapisu ankiety, oceny ani usunięcia oceny, a rekomendacje mają fallback SQL (poradnik i gotowy wzorzec klienta w `docs/ML_API.md`, kontrakt w `docs/SPRINT_2_SPEC.md`).
 7. **Integracja z `app/js/home-data.js`:** strona główna korzysta z adaptera `createHomeDataSource(requests)`. Nowe endpointy JSON dla strony głównej projektuj pod jego kontrakt (`recommendation(currentId)` → obiekt lub `null`, `groups()` → tablica). Wyszukiwanie filmów prowadzi do katalogu, który ładuje wyniki przez `loadCatalogPage(query, page)`.
 
 ---
 
 ## 7. Granice zakresu (Plan 3-sprintowy)
 
-Nie implementuj funkcji z przyszłych sprintów ani odrzuconych wymagań, chyba że użytkownik wyraźnie o to poprosi. Szczegółowe wymagania i kontrakty dla bieżącego sprintu znajdują się w `docs/SPRINT_2_SPEC.md`.
+Nie implementuj funkcji z przyszłych sprintów ani odrzuconych wymagań, chyba że użytkownik wyraźnie o to poprosi. Szczegółowe wymagania i kontrakty dla bieżącego sprintu znajdują się w `docs/SPRINT_2_SPEC.md` oraz `docs/ML_API.md`.
 
 | Sprint | Wymagania w zakresie |
 | :--- | :--- |
 | **Sprint 1 (ukończony)** | **FR-02** Rejestracja, **FR-03** Logowanie + wylogowanie, **FR-04** Katalog/wyszukiwarka filmów + ocenianie (`1.0–10.0`, krok `0.1`), `app/config/`, `app/templates/`, `database/schema.sql` i `seed_sample.sql`. |
-| **Sprint 2 (aktualny: 29.11–04.12)** | **SCRUM-19 (FR-01)** Początkowa ankieta gatunków (`app/survey.php`, min. 3 gatunki, tylko pierwsze logowanie), **SCRUM-21 (FR-09)** Filtrowanie katalogu po gatunkach (`app/movies.php`), **SCRUM-14 (FR-08)** Ranking własnych ocen (`app/ranking.php`, `app/delete_rating.php` — sortowanie, edycja, usuwanie), **SCRUM-15 (FR-11)** Rekomendacje indywidualne (`app/index.php`, `app/api/recommendation.php`, `app/api/reject_movie.php`) + **Mikroserwis ML (`ml-service/`)** i migracja `004`. |
+| **Sprint 2 (aktualny: 29.11–04.12)** | **Gotowe na `main`:** Mikroserwis ML (`ml-service/`) + migracja `004` (`user_onboarding_*`, `user_rejected_movies`, `user_vectors`).<br>**Do realizacji w PHP/Frontend:** **SCRUM-19 (FR-01)** Początkowa ankieta gatunków (`app/survey.php`, min. 3 gatunki, tylko pierwsze logowanie), **SCRUM-21 (FR-09)** Filtrowanie katalogu po gatunkach (`app/movies.php`), **SCRUM-14 (FR-08)** Ranking własnych ocen (`app/ranking.php`, `app/delete_rating.php` — sortowanie, edycja, usuwanie), **SCRUM-15 (FR-11)** Rekomendacje indywidualne (`app/index.php`, `app/api/recommendation.php`, `app/api/reject_movie.php`, `app/config/ml_client.php`). |
 | **Sprint 3** | **FR-07** Grupy stałe i tymczasowe (6h nieaktywności), **FR-06** Dołączanie linkiem 1-kliknięciem, **FR-13** Zarządzanie grupą przez admina, **FR-10** Rekomendacje grupowe (wspólny widok przez JS polling), **NFR** (HTTPS, codzienny backup `mysqldump`, 24h na cofnięcie usunięcia konta, wydajność `< 3s` dla 10 użytkowników). |
 | **v1.2 (Could Have — opcjonalnie)** | **FR-05** Znajomi (nazwa użytkownika / kod znajomego). |
 | **Won't Have (ZAKAZ)** | **FR-12** Koło fortuny — odrzucone z zakresu projektu. |

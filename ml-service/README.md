@@ -9,6 +9,9 @@ Przeglądarka **nigdy** nie łączy się z nim bezpośrednio — wszystkie wywo�
 - `db.py` — zapytania MariaDB przez `PyMySQL` (`ratings`, `user_onboarding_*`, `user_rejected_movies`, `user_vectors`)
 - `config.py` — konfiguracja z głównego pliku `.env` repozytorium (można nadpisać zmienną `ENV_FILE`)
 - `build_embeddings.py` — skrypt offline generujący macierz hybrydową **403D** (`data/embeddings.npz`, ~13 MB)
+- `show_recommendations.py` — narzędzie CLI do podglądu ładnej tabeli rekomendacji dla wybranego `user_id`
+
+> Szukasz instrukcji **jak wywoływać API z PHP / tunelu SSH**? Zobacz **[`docs/ML_API.md`](../docs/ML_API.md)**.
 
 ## Uruchomienie na serwerze (Debian 12 / `dell-server`)
 
@@ -46,7 +49,7 @@ Type=simple
 User=toroch
 Group=projekt
 WorkingDirectory=/srv/projekt/MovieMatch/ml-service
-Environment="ENV_FILE=/srv/projekt/.env"
+Environment="ENV_FILE=/srv/projekt/MovieMatch/.env"
 ExecStart=/srv/projekt/MovieMatch/ml-service/.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8001 --workers 1
 Restart=on-failure
 RestartSec=3
@@ -62,7 +65,7 @@ sudo systemctl enable --now moviematch-ml
 curl -s http://127.0.0.1:8001/ml/health
 ```
 
-## Endpointy (kontrakt z `docs/SPRINT_2_SPEC.md`)
+## Endpointy (szczegóły w [`docs/ML_API.md`](../docs/ML_API.md))
 - `GET /ml/health` — status serwisu i liczba załadowanych filmów
 - `POST /ml/users/{user_id}/recompute` — przelicza wektor użytkownika (z `ratings`, `user_onboarding_genres`, `user_onboarding_movie_responses`) i zapisuje do `user_vectors`
 - `GET /ml/users/{user_id}/recommend?limit=10` — zwraca top rekomendacje z wykluczeniem ocenionych, obejrzanych w ankiecie (`seen = 1`) oraz odrzuconych (`user_rejected_movies`)

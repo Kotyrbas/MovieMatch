@@ -160,12 +160,14 @@ W bazie `genres.name` przechowuje angielskie nazwy z TMDB. W całym UI (ankieta 
 
 ## 4. Kontrakt HTTP: PHP ↔ Mikroserwis ML (`ml-service/`)
 
+> **Status:** mikroserwis `ml-service/` jest już **zaimplementowany i zmergowany na `main`** (PR #13, #14). Pełny poradnik użycia z gotowym kodem PHP cURL, tunelem SSH i przykładami `curl` znajduje się w **[`docs/ML_API.md`](ML_API.md)**.
+
 Mikroserwis działa wyłącznie lokalnie na serwerze pod adresem **`http://127.0.0.1:8001`** (konfigurowalnym w `.env` jako `ML_SERVICE_URL=http://127.0.0.1:8001`). Przeglądarka **nigdy** nie łączy się z Pythonem bezpośrednio.
 
 | Metoda i ścieżka | Wywoływane przez | Odpowiedź JSON (HTTP 200) |
 | :--- | :--- | :--- |
 | `GET /ml/health` | diagnostyka / monitoring | `{"status": "ok", "movies_loaded": 8243, "vector_dim": 403}` |
-| `POST /ml/users/{user_id}/recompute` | PHP po: zapisie ankiety (`survey.php`), dodaniu/edycji oceny (`rate_movie.php`), usunięciu oceny (`delete_rating.php`) | `{"ok": true, "user_id": 1, "ratings_count": 5, "survey_genres_count": 3, "onboarding_movies_count": 4}` |
+| `POST /ml/users/{user_id}/recompute` | PHP po: zapisie ankiety (`survey.php`), dodaniu/edycji oceny (`rate_movie.php`), usunięciu oceny (`delete_rating.php`) | `{"ok": true, "user_id": 1, "source": "ratings" \| "survey" \| "popular", "ratings_count": 5, "survey_genres_count": 3, "onboarding_movies_count": 4}` |
 | `GET /ml/users/{user_id}/recommend?limit=10` | PHP w `index.php` i `app/api/recommendation.php` | `{"ok": true, "source": "ratings" \| "survey" \| "popular", "items": [{"movie_id": 2, "match_percent": 94, "reason": "Na podstawie Twoich ocen"}]}` |
 
 ### Zasada *Fail-Safe* w `app/config/ml_client.php` (kluczowa dla niezależnej pracy zespołu!)
@@ -173,7 +175,7 @@ Mikroserwis działa wyłącznie lokalnie na serwerze pod adresem **`http://127.0
 2. Jeśli mikroserwis ML jest wyłączony lub nie odpowiada:
    * zapis ankiety (`survey.php`), oceny (`rate_movie.php`) i usunięcia oceny (`delete_rating.php`) **zawsze się udaje** (błąd ML jest tylko logowany przez `error_log()`),
    * rekomendacja (`index.php` / `app/api/recommendation.php`) automatycznie używa **zapasowego fallbacku SQL w PHP**: wybiera najwyżej oceniane filmy (`weighted_rating DESC`) z ulubionych gatunków użytkownika (`user_onboarding_genres`), wykluczając `ratings`, `user_onboarding_movie_responses (seen = 1)` oraz `user_rejected_movies`.
-3. Dzięki temu frontend i PHP mogą w 100% implementować i testować wszystkie 4 zadania Sprintu 2 niezależnie od postępu prac nad `ml-service/`.
+3. Dzięki temu frontend i PHP mogą w 100% implementować i testować wszystkie 4 zadania Sprintu 2 nawet bez lokalnej instalacji Pythona.
 
 ---
 
