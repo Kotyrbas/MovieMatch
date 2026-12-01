@@ -13,7 +13,7 @@ Przeglądarka **nigdy** nie łączy się z nim bezpośrednio — wszystkie wywo�
 
 > Szukasz instrukcji **jak wywoływać API z PHP / tunelu SSH**? Zobacz **[`docs/ML_API.md`](../docs/ML_API.md)**.
 
-## Uruchomienie na serwerze (Debian 12 / `dell-server`)
+## Uruchomienie na serwerze produkcyjnym (Debian 12)
 
 ### 1. Utworzenie środowiska (tylko lekkie zależności online — bez PyTorcha!)
 ```bash
@@ -46,7 +46,7 @@ After=network.target mariadb.service
 
 [Service]
 Type=simple
-User=toroch
+User=<UZYTKOWNIK_SYSTEMOWY>
 Group=projekt
 WorkingDirectory=/srv/projekt/MovieMatch/ml-service
 Environment="ENV_FILE=/srv/projekt/MovieMatch/.env"

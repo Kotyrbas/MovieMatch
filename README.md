@@ -100,9 +100,9 @@ Kluczowe adresy:
 
 > **Notatka dla członków zespołu (baza produkcyjna ~8 243 filmy + ML z serwera):** członkowie zespołu mający dostęp SSH do serwera projektu mogą jednym poleceniem podpiąć bazę i działający mikroserwis ML bez instalowania Pythona lokalnie:
 > ```bash
-> ssh -L 3307:127.0.0.1:3306 -L 8001:127.0.0.1:8001 dell-server -N
+> ssh -L 3307:127.0.0.1:3306 -L 8001:127.0.0.1:8001 <TWOJ_LOGIN>@<ADRES_SERWERA> -N
 > ```
-> i ustawić w `.env` `DB_PORT=3307`, `DB_USER=moviematch_user` oraz `ML_SERVICE_URL=http://127.0.0.1:8001`.
+> *(zamiast `<TWOJ_LOGIN>@<ADRES_SERWERA>` można użyć własnego aliasu z `~/.ssh/config`, a przy niestandardowym porcie dodać `-p <PORT>`)* i ustawić w `.env` `DB_PORT=3307`, `DB_USER=moviematch_user` oraz `ML_SERVICE_URL=http://127.0.0.1:8001`.
 
 ### Opcjonalnie: Przebudowa stylów Tailwind CSS v4
 Skompilowany plik `app/css/output.css` znajduje się już w repozytorium — do uruchomienia aplikacji **nie trzeba instalować Node.js ani Tailwind CLI**.  

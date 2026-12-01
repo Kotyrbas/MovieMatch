@@ -27,7 +27,7 @@
 | **Backend główny** | **PHP 8.2** (`PDO`, `$_SESSION`, `password_hash`) | Obsługa formularzy, sesji, logowania, rejestracji, katalogu filmów, zapisywania ocen i zarządzania grupami. |
 | **Baza danych** | **MariaDB** (`InnoDB`, `utf8mb4_unicode_ci`) | Przechowywanie filmów z TMDB, gatunków, aktorów, słów kluczowych, kont użytkowników, ocen, grup i wektorów. |
 | **Mikroserwis ML** *(od Sprintu 2)* | **Python 3.11 + FastAPI + `numpy`** *(offline: `sentence-transformers`)* | Generowanie wektorów filmów (raz offline), przeliczanie wektora preferencji użytkownika oraz szybkie dobieranie filmów indywidualnie i grupowo. |
-| **Serwer i Infrastruktura** | **Debian 12 (`Dell-Server`) + Caddy/Nginx + Cron** | Hostowanie aplikacji, szyfrowanie **HTTPS**, codzienne automatyczne backupy bazy (`mysqldump`) oraz czyszczenie nieaktywnych grup (6h) i usuniętych kont (24h). |
+| **Serwer i Infrastruktura** | **Debian 12 (serwer projektowy) + Caddy/Nginx + Cron** | Hostowanie aplikacji, szyfrowanie **HTTPS**, codzienne automatyczne backupy bazy (`mysqldump`) oraz czyszczenie nieaktywnych grup (6h) i usuniętych kont (24h). |
 
 ### Dlaczego taki podział?
 * **PHP łączy się bezpośrednio z MariaDB** — zespół może od razu budować cały Sprint 1 bez blokowania się na mikroserwis ML.
@@ -402,7 +402,7 @@ MovieMatch/
 - [x] Zalogowany użytkownik może wystawić ocenę w skali `1.0–10.0` (np. `7.4`) i później ją edytować — w tabeli `ratings` istnieje zawsze maksymalnie 1 rekord dla pary `(user_id, movie_id)`.
 - [x] Widoki są w pełni czytelne i wygodne na ekranie telefonu (*mobile-first*).
 - [x] Brak haseł w repozytorium Git (wszystko w `.env`).
-- [ ] Publiczne wdrożenie aplikacji WWW z HTTPS na `Dell-Server` *(baza MariaDB i mikroserwis ML działają na `Dell-Server`, aplikacja WWW działa testowo; szyfrowanie HTTPS i cron backupy zgodnie z planem w Sprincie 3)*.
+- [ ] Publiczne wdrożenie aplikacji WWW z HTTPS na serwerze projektowym *(baza MariaDB i mikroserwis ML już tam działają, aplikacja WWW działa testowo; szyfrowanie HTTPS i cron backupy zgodnie z planem w Sprincie 3)*.
 
 ---
 
@@ -415,6 +415,6 @@ MovieMatch/
 5. **Praca na gałęziach (Git) i z AI agentami** — nie wrzucamy niedokończonego kodu prosto na `main` (poradnik w [GIT_TUTORIAL.md](GIT_TUTORIAL.md)). Jeśli pracujesz z agentem AI, wskaż mu plik [`AGENTS.md`](../AGENTS.md) w katalogu głównym repo.
 6. **Lokalne połączenie z bazą i mikroserwisem ML na serwerze (jedną komendą):**
    ```bash
-   ssh -L 3307:127.0.0.1:3306 -L 8001:127.0.0.1:8001 dell-server -N
+   ssh -L 3307:127.0.0.1:3306 -L 8001:127.0.0.1:8001 <TWOJ_LOGIN>@<ADRES_SERWERA> -N
    ```
-   Po odpaleniu tunelu baza MariaDB jest dostępna lokalnie pod `127.0.0.1:3307`, a mikroserwis ML pod `http://127.0.0.1:8001` (instrukcja użycia w [ML_API.md](ML_API.md)).
+   *(Zamiast `<TWOJ_LOGIN>@<ADRES_SERWERA>` można użyć własnego aliasu z `~/.ssh/config`, a przy niestandardowym porcie dopisać `-p <PORT>`.)* Po odpaleniu tunelu baza MariaDB jest dostępna lokalnie pod `127.0.0.1:3307`, a mikroserwis ML pod `http://127.0.0.1:8001` (instrukcja użycia w [ML_API.md](ML_API.md)).

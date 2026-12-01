@@ -22,9 +22,9 @@
 
 ---
 
-## 2. Kontrakt bazy danych — Migracja `004` (stan aktywny na `dell-server`)
+## 2. Kontrakt bazy danych — Migracja `004` (stan aktywny na serwerze projektowym)
 
-Migracja **`database/migrations/004_sprint2_ml_and_onboarding.sql`** (zsynchronizowana z `database/schema.sql` i aktywna na `dell-server`) definiuje dokładne nazwy tabel i kolumn dla Sprintu 2:
+Migracja **`database/migrations/004_sprint2_ml_and_onboarding.sql`** (zsynchronizowana z `database/schema.sql` i aktywna na serwerze projektowym) definiuje dokładne nazwy tabel i kolumn dla Sprintu 2:
 
 1. **`users.rated_movies_count`** (`INT UNSIGNED NOT NULL DEFAULT 0`) — automatycznie utrzymywane przez 3 triggery na `ratings` (`trg_ratings_after_insert`, `trg_ratings_after_update`, `trg_ratings_after_delete`).
 2. **`user_onboarding_surveys`** — status ankiety startowej (1 rekord na użytkownika, `UNIQUE(user_id)`):
@@ -189,4 +189,4 @@ Mikroserwis działa wyłącznie lokalnie na serwerze pod adresem **`http://127.0
    * `feature/scrum-14-ranking`
    * `feature/scrum-15-recommendations`
    * `feature/ml-service`
-4. **Migracja bazy i `schema.sql`:** migracja `database/migrations/004_sprint2_ml_and_onboarding.sql` jest już zsynchronizowana z `database/schema.sql` oraz z bazą na `dell-server`.
+4. **Migracja bazy i `schema.sql`:** migracja `database/migrations/004_sprint2_ml_and_onboarding.sql` jest już zsynchronizowana z `database/schema.sql` oraz z bazą na serwerze projektowym.

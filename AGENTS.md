@@ -29,7 +29,7 @@ Kluczowe dokumenty w repozytorium:
 | **Backend główny** | **PHP 8.2** (`PDO`, `$_SESSION`, `password_hash`) | Czysty, prosty PHP bez ciężkich frameworków (bez Laravela/Symfony). |
 | **Baza danych** | **MariaDB** (`InnoDB`, `utf8mb4_unicode_ci`) | PHP łączy się bezpośrednio z MariaDB przez `PDO`. |
 | **Mikroserwis ML** *(Sprint 2+ — gotowy)* | **Python 3.11 + FastAPI + `numpy`** *(offline: `sentence-transformers`)* | Działa lokalnie na serwerze (`http://127.0.0.1:8001`). Przeglądarka **nigdy** nie łączy się bezpośrednio z Pythonem — zawsze przez PHP. |
-| **Serwer** | **Debian 12 (`dell-server`) + Caddy/Nginx + Cron** | Środowisko produkcyjne ma PHP 8.2, Python 3.11 i MariaDB (bez Node.js). |
+| **Serwer** | **Debian 12 (serwer projektowy) + Caddy/Nginx + Cron** | Środowisko produkcyjne ma PHP 8.2, Python 3.11 i MariaDB (bez Node.js). |
 
 ---
 
