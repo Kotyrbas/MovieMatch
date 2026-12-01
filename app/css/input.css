@@ -193,6 +193,13 @@
 
   .auth-input[aria-invalid="true"] { @apply border-error; }
 
+  .rating-dialog {
+    @apply fixed inset-x-0 top-auto bottom-0 mx-auto mb-[max(0.625rem,env(safe-area-inset-bottom))]
+      max-h-[calc(100dvh-1.25rem)] w-[calc(100%-1.25rem)] max-w-[33.125rem] overflow-y-auto
+      overscroll-contain rounded-[1.125rem] border-control/70 p-[1.125rem] text-ink shadow-2xl
+      lg:inset-0 lg:m-auto lg:max-h-[calc(100dvh-2rem)] lg:rounded-[1.3125rem] lg:p-7;
+  }
+
 
   .rating-range {
     --rating-fill: 50%;

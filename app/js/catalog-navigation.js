@@ -14,6 +14,14 @@ window.addEventListener("pageshow", (event) => {
   if (event.persisted) getOpenNavigationMenu()?.hidePopover();
 });
 
+if (new URLSearchParams(location.search).get("demo") === "guest") {
+  document.querySelectorAll("[data-ranking-link]").forEach((link) => {
+    const url = new URL(link.href);
+    url.searchParams.set("demo", "guest");
+    link.href = url.href;
+  });
+}
+
 // Obsługa uszkodzonych plakatów TMDB w widokach renderowanych przez PHP.
 document.querySelectorAll("img[data-poster]").forEach((image) => {
   const fallback = image.parentElement?.querySelector("[data-poster-fallback]");

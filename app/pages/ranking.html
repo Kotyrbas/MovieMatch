@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="pl" class="app-viewport">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101116">
+  <title>Moje recenzje — MovieMatch</title>
+  <link rel="stylesheet" href="../css/output.css">
+  <script src="../js/catalog-navigation.js" defer></script>
+  <script src="../js/home-data.js" defer></script>
+  <script src="../js/movie-rating-data.js" defer></script>
+  <script src="../js/movie-catalog-data.js" defer></script>
+  <script src="../js/movie-rating-dialog.js" defer></script>
+  <script src="../js/ranking.js" defer></script>
+</head>
+<body class="page-shell app-layout">
+  <svg class="absolute size-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="brand-gradient" x2="1" y2="1">
+        <stop/>
+        <stop offset="1"/>
+      </linearGradient>
+    </defs>
+    <symbol id="icon-play" viewBox="0 0 28 28"><path fill="url(#brand-gradient)" d="M3 3.8c0-2.1 2.3-3.4 4.1-2.3l18 10.2c1.8 1 1.8 3.6 0 4.6L7.1 26.5C5.3 27.6 3 26.3 3 24.2z"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="7.5"/><path d="m16.2 16.2 5.4 5.4"/></symbol>
+    <symbol id="icon-profile" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4.2"/><path d="M4.5 21v-1.8c0-3 2.7-5.4 5.7-5.4h3.6c3 0 5.7 2.4 5.7 5.4V21"/></symbol>
+    <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 8.3-7.4a1 1 0 0 1 1.4 0L21 10v9.1a1.9 1.9 0 0 1-1.9 1.9H4.9A1.9 1.9 0 0 1 3 19.1Z"/></symbol>
+    <symbol id="icon-film" viewBox="0 0 24 24"><rect x="2.5" y="3" width="19" height="18" rx="1.4"/><path d="M7 3v18m10-18v18M2.5 8H7m-4.5 8H7m10-8h4.5M17 16h4.5M7 12h10"/></symbol>
+    <symbol id="icon-series" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="1.5"/><path d="M12 17v4m-4 0h8"/></symbol>
+    <symbol id="icon-categories" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="icon-group" viewBox="0 0 24 24"><circle cx="9" cy="7" r="3.7"/><path d="M2.5 21v-2.2c0-2.8 2.3-5 5.1-5h2.8c2.8 0 5.1 2.2 5.1 5V21m.5-17.4a3.7 3.7 0 0 1 0 7.2m2.3 3.1c2 .7 3.2 2.6 3.2 4.9V21"/></symbol>
+    <symbol id="icon-star" viewBox="0 0 24 24"><path d="m12 2.6 2.8 5.9 6.5.8-4.8 4.6 1.2 6.5-5.7-3.2-5.7 3.2 1.2-6.5-4.8-4.6 6.5-.8Z"/></symbol>
+    <symbol id="icon-wheel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 2.5V12l-7.7 5.6M12 12l7.7 5.6M3 8.9l9 3.1 9-3.1M12 12v9.5"/></symbol>
+    <symbol id="icon-more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="4.5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="19.5" cy="12" r="1.65"/></g></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></symbol>
+  </svg>
+
+  <a href="#ranking-content" class="sr-only z-50 rounded-xl bg-accent px-4 py-3 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Przejdź do treści</a>
+
+  <header class="app-header">
+    <div class="app-header-brand">
+      <a href="../index.html" aria-label="MovieMatch — strona główna" class="brand-link">
+        <svg class="brand-icon" aria-hidden="true"><use href="#icon-play"/></svg>
+        MovieMatch
+      </a>
+    </div>
+
+    <form id="ranking-search" action="movies.html" method="get" role="search" class="app-search">
+      <label for="ranking-query" class="sr-only">Szukaj filmów po tytule</label>
+      <button type="submit" aria-label="Szukaj">
+        <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
+      </button>
+      <input id="ranking-query" name="q" type="search" maxlength="120" autocomplete="off" placeholder="Szukaj filmów po tytule">
+      <input type="hidden" name="demo" disabled>
+    </form>
+
+    <button type="button" popovertarget="ranking-profile" aria-label="Profil" class="app-profile-trigger">
+      <svg class="icon" aria-hidden="true"><use href="#icon-profile"/></svg>
+    </button>
+    <nav id="ranking-profile" popover aria-label="Menu profilu" class="app-menu-panel app-profile-popover app-profile-pointer">
+      <a href="ranking.html" class="panel-action" aria-current="page">Moje recenzje</a>
+      <a href="login.html" class="panel-action">Zaloguj się</a>
+      <a href="register.html" class="panel-action">Zarejestruj się</a>
+    </nav>
+  </header>
+
+  <aside class="app-sidebar">
+    <nav aria-label="Nawigacja główna">
+      <ul>
+        <li><a href="../index.html" class="side-link"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg>Start</a></li>
+        <li><a href="movies.html" class="side-link"><svg class="icon" aria-hidden="true"><use href="#icon-film"/></svg>Filmy</a></li>
+        <li><button type="button" class="side-link" aria-label="Seriale — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-series"/></svg>Seriale</button></li>
+        <li><button type="button" class="side-link" aria-label="Kategorie — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</button></li>
+        <li><a href="../index.html#groups" aria-label="Grupy — podgląd demonstracyjny" class="side-link"><svg class="icon" aria-hidden="true"><use href="#icon-group"/></svg>Grupy</a></li>
+        <li><a href="ranking.html" class="side-link" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje</a></li>
+        <li><button type="button" class="side-link" aria-label="Koło fortuny — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-wheel"/></svg>Koło fortuny</button></li>
+      </ul>
+    </nav>
+  </aside>
+
+  <main id="ranking-content" tabindex="-1" class="app-main" data-ranking-demo>
+    <div class="grid min-w-0 items-center gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
+      <h1 id="ranking-title" tabindex="-1" class="app-title">Moje recenzje</h1>
+      <label class="flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-control bg-surface px-3 text-sm font-semibold lg:min-w-60">
+        <span>Sortuj</span>
+        <select id="ranking-sort" name="sort" class="min-h-11 min-w-0 flex-1 rounded-lg bg-surface pr-1 text-ink" disabled>
+          <option value="rating_desc">Najwyższa ocena</option>
+          <option value="rating_asc">Najniższa ocena</option>
+          <option value="date_desc">Najnowsze</option>
+          <option value="date_asc">Najstarsze</option>
+        </select>
+      </label>
+    </div>
+
+    <p id="ranking-state" role="status" class="mt-4 text-sm text-muted empty:sr-only"></p>
+    <button id="ranking-retry" type="button" class="action action-outline mt-3" hidden>Spróbuj ponownie</button>
+    <p id="ranking-notice" role="status" class="mt-4 text-sm text-match empty:sr-only"></p>
+    <noscript><p class="mt-4 text-sm text-muted">Włącz JavaScript, aby przeglądać oceny demonstracyjne.</p></noscript>
+    <ul id="ranking-list" aria-label="Ocenione filmy" class="mt-4 grid gap-2.5 lg:mt-6 lg:gap-3.5" hidden></ul>
+    <section id="ranking-empty" aria-labelledby="ranking-empty-title" class="card-surface mt-4 rounded-2xl p-5 lg:mt-6" hidden>
+      <h2 id="ranking-empty-title" class="text-xl font-bold">Nie masz jeszcze żadnych ocen.</h2>
+      <p class="mt-1 text-muted">Wybierz film z katalogu i wystaw pierwszą ocenę.</p>
+      <a href="movies.html" class="action action-primary mt-4">Przejdź do katalogu</a>
+    </section>
+    <p class="mt-5 text-xs text-muted">Dane demonstracyjne</p>
+
+    <template id="ranking-row">
+      <li class="card-surface grid min-w-0 grid-cols-[3.875rem_minmax(0,1fr)_2.75rem] items-center gap-x-2.5 gap-y-1 rounded-xl p-2.5 lg:grid-cols-[minmax(6rem,0.22fr)_minmax(0,1fr)_auto_2.75rem] lg:gap-x-5 lg:rounded-2xl lg:p-3">
+        <div class="relative row-span-2 grid h-[4.875rem] place-items-center overflow-hidden rounded-lg bg-raised lg:row-span-1 lg:h-[6.25rem] lg:rounded-xl">
+          <span class="grid justify-items-center text-center text-xs text-muted" data-poster-fallback>
+            <svg class="icon mb-0.5 size-6 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
+            Brak plakatu
+          </span>
+          <img alt="" width="160" height="100" loading="lazy" decoding="async" class="absolute inset-0 size-full object-cover object-[center_30%]" data-poster hidden>
+        </div>
+        <div class="col-start-2 row-start-1 min-w-0 self-end lg:self-center">
+          <h2 class="leading-tight font-bold wrap-anywhere lg:text-2xl">
+            <a class="rounded-sm hover:underline" data-movie-title></a>
+          </h2>
+          <p class="mt-0.5 text-xs text-muted empty:hidden lg:mt-1 lg:text-sm" data-movie-meta></p>
+        </div>
+        <div class="col-start-2 row-start-2 min-w-0 self-start lg:col-start-3 lg:row-start-1 lg:self-center lg:text-right">
+          <strong class="block text-base font-bold whitespace-nowrap text-match tabular-nums lg:text-2xl" data-movie-rating></strong>
+          <time class="block text-xs text-muted lg:mt-0.5 lg:text-sm" hidden></time>
+        </div>
+        <button type="button" class="col-start-3 row-span-2 row-start-1 grid size-11 place-items-center rounded-lg hover:bg-raised aria-expanded:bg-raised lg:col-start-4 lg:row-span-1" aria-controls="ranking-actions" aria-expanded="false" data-rating-actions>
+          <svg class="icon size-6" aria-hidden="true"><use href="#icon-more"/></svg>
+        </button>
+      </li>
+    </template>
+
+    <div id="ranking-actions" class="app-menu-panel fixed inset-auto m-0 w-48 shadow-xl" popover>
+      <button type="button" class="panel-action min-h-11" aria-haspopup="dialog" data-edit-rating>Edytuj ocenę</button>
+      <button type="button" class="panel-action min-h-11 text-error" aria-haspopup="dialog" data-remove-rating>Usuń ocenę</button>
+    </div>
+
+    <dialog id="remove-rating-dialog" class="rating-dialog card-surface" aria-labelledby="remove-rating-title" aria-describedby="remove-rating-movie remove-rating-description">
+      <h2 id="remove-rating-title" class="text-[1.625rem] leading-tight font-bold tracking-tight lg:text-[1.875rem]">Usunąć ocenę?</h2>
+      <p id="remove-rating-movie" class="mt-1.5 font-semibold wrap-anywhere"></p>
+      <p id="remove-rating-description" class="mt-1.5 text-sm text-muted">Ocena zniknie z Twojego rankingu.</p>
+      <p id="remove-rating-status" role="status" tabindex="-1" class="mt-3 text-sm text-muted empty:sr-only"></p>
+      <form class="mt-5 grid grid-cols-2 gap-2.5 lg:mt-6 lg:gap-3">
+        <button type="button" class="action action-outline min-h-12" autofocus>Anuluj</button>
+        <button type="submit" class="action min-h-12 border border-error bg-error text-page hover:bg-error/90 disabled:opacity-60">Usuń ocenę</button>
+      </form>
+    </dialog>
+  </main>
+
+  <nav aria-label="Nawigacja główna" class="app-mobile-bar">
+    <a href="../index.html" class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg>Start</a>
+    <button type="button" class="mobile-link" popovertarget="ranking-discover"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>Odkrywaj</button>
+    <a href="../index.html#groups" aria-label="Grupy — podgląd demonstracyjny" class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#icon-group"/></svg>Grupy</a>
+    <button type="button" class="mobile-link" popovertarget="ranking-more" aria-current="location"><svg class="icon" aria-hidden="true"><use href="#icon-more"/></svg>Więcej</button>
+  </nav>
+
+  <nav id="ranking-discover" popover aria-label="Odkrywaj" class="app-menu-panel app-mobile-panel">
+    <a href="movies.html" class="panel-action"><svg class="icon size-5" aria-hidden="true"><use href="#icon-film"/></svg>Filmy</a>
+    <button type="button" class="panel-action" aria-label="Seriale — niedostępne" disabled><svg class="icon size-5" aria-hidden="true"><use href="#icon-series"/></svg>Seriale</button>
+    <button type="button" class="panel-action" aria-label="Kategorie — niedostępne" disabled><svg class="icon size-5" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</button>
+  </nav>
+
+  <nav id="ranking-more" popover aria-label="Więcej" class="app-menu-panel app-mobile-panel">
+    <a href="ranking.html" class="panel-action" aria-current="page"><svg class="icon size-5" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje</a>
+    <button type="button" class="panel-action" aria-label="Koło fortuny — niedostępne" disabled><svg class="icon size-5" aria-hidden="true"><use href="#icon-wheel"/></svg>Koło fortuny</button>
+  </nav>
+
+</body>
+</html>
