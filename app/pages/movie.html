@@ -10,6 +10,7 @@
   <script src="../js/home-data.js" defer></script>
   <script src="../js/movie-rating-data.js" defer></script>
   <script src="../js/movie-catalog-data.js" defer></script>
+  <script src="../js/catalog-filters.js" defer></script>
   <script src="../js/movie-rating-dialog.js" defer></script>
   <script src="../js/movie-rating.js" defer></script>
   <script src="../js/movie.js" defer></script>
@@ -72,7 +73,7 @@
         <li><a href="../index.html" class="side-link"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg>Start</a></li>
         <li><a href="movies.html" data-catalog-link class="side-link" aria-current="location"><svg class="icon" aria-hidden="true"><use href="#icon-film"/></svg>Filmy</a></li>
         <li><button type="button" class="side-link" aria-label="Seriale — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-series"/></svg>Seriale</button></li>
-        <li><button type="button" class="side-link" aria-label="Kategorie — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</button></li>
+        <li><a href="movies.html#filters" class="side-link" data-catalog-filter-link><svg class="icon" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</a></li>
         <li><a href="../index.html#groups" aria-label="Grupy — podgląd demonstracyjny" class="side-link"><svg class="icon" aria-hidden="true"><use href="#icon-group"/></svg>Grupy</a></li>
         <li><a href="ranking.html" class="side-link" data-ranking-link><svg class="icon" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje</a></li>
         <li><button type="button" class="side-link" aria-label="Koło fortuny — niedostępne" disabled><svg class="icon" aria-hidden="true"><use href="#icon-wheel"/></svg>Koło fortuny</button></li>
@@ -126,7 +127,7 @@
   <nav id="movie-discover" popover aria-label="Odkrywaj" class="app-menu-panel app-mobile-panel">
     <a href="movies.html" data-catalog-link class="panel-action" aria-current="location"><svg class="icon size-5" aria-hidden="true"><use href="#icon-film"/></svg>Filmy</a>
     <button type="button" class="panel-action" aria-label="Seriale — niedostępne" disabled><svg class="icon size-5" aria-hidden="true"><use href="#icon-series"/></svg>Seriale</button>
-    <button type="button" class="panel-action" aria-label="Kategorie — niedostępne" disabled><svg class="icon size-5" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</button>
+    <a href="movies.html#filters" class="panel-action" data-catalog-filter-link><svg class="icon size-5" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie</a>
   </nav>
 
   <nav id="movie-more" popover aria-label="Więcej" class="app-menu-panel app-mobile-panel">

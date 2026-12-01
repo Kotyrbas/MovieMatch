@@ -4,8 +4,8 @@ FR-04 w Sprincie 1 obejmuje wyszukanie filmu, otwarcie jego szczegółów oraz w
 
 ## Działanie
 
-- Katalog domyślnie sortuje malejąco według liczby głosów i pokazuje maksymalnie 20 filmów na stronę. Wyszukiwanie po fragmencie tytułu ignoruje wielkość liter i polskie znaki. Nowe wyszukiwanie wraca na pierwszą stronę. Pusta fraza otwiera pełny katalog. Adres zawiera frazę `q` i, od drugiej strony, numer `page`.
-- Karta wyświetla plakat lub zastępnik, tytuł, dostępne metadane i bieżącą ocenę użytkownika, jeśli jest dostępna. Szczegóły otwierają się według parametru `id`. Wyświetlają opis lub komunikat o jego braku. Powrót do katalogu odtwarza frazę i numer strony.
+- Katalog domyślnie sortuje malejąco według liczby głosów i pokazuje maksymalnie 20 filmów na stronę. Wyszukiwanie po fragmencie tytułu ignoruje wielkość liter i polskie znaki. Nowe wyszukiwanie wraca na pierwszą stronę. Adres zawiera frazę `q`, ewentualne gatunki `genres[]` i, od drugiej strony, numer `page`. [Filtry gatunków](GENRE_FILTER.md)
+- Karta wyświetla plakat lub zastępnik, tytuł, dostępne metadane i bieżącą ocenę użytkownika, jeśli jest dostępna. Szczegóły otwierają się według parametru `id`. Wyświetlają opis lub komunikat o jego braku. Powrót do katalogu odtwarza frazę, gatunki i numer strony.
 - „Oceń film” otwiera formularz z wartością 5,5. „Edytuj ocenę” pokazuje dotychczasową wartość. Suwak i pole liczbowe są zsynchronizowane. Pole przyjmuje przecinek i kropkę. Błędna wartość blokuje zapis i pozostawia suwak na ostatniej poprawnej pozycji. Anulowanie przed zakończeniem demonstracyjnego zapisu zachowuje poprzednią ocenę.
 - Po potwierdzeniu zapisu ocena pojawia się w szczegółach i katalogu. Podczas demonstracji aplikacja używa `sessionStorage`. Gdy przeglądarka blokuje ten zapis, ocena jest dostępna w pamięci bieżącego widoku.
 - [Ranking ocen](MOVIE_RANKING.md) korzysta z tych samych ocen demonstracyjnych i tego samego dialogu co szczegóły filmu.

@@ -36,7 +36,7 @@ Otwórz `app/index.html` w przeglądarce. Gotowy `app/css/output.css` wystarcza 
 
 - Odrzucanie i ponowne uwzględnianie filmów w demonstracyjnej puli rekomendacji. Wyszukiwanie po tytule prowadzi do [katalogu filmów](../app/pages/movies.html), który wyświetla wyniki także po wpisaniu frazy bez polskich znaków.
 - Wyświetlanie kart grup z podglądem danych, wyborem grupy do seansu i podglądem typu grupy.
-- Przejścia do katalogu i sekcji Start oraz Grupy. Menu profilu prowadzi do logowania i rejestracji. Na telefonie „Filmy” znajdują się w panelu „Odkrywaj”.
+- Przejścia do katalogu i sekcji Start oraz Grupy. Menu profilu prowadzi do logowania i rejestracji. Na telefonie „Filmy” i „Kategorie” znajdują się w panelu „Odkrywaj”. „Kategorie” otwierają [filtry gatunków](GENRE_FILTER.md) w katalogu.
 - Komunikaty oczekiwania, braku danych i błędów dla demonstracyjnych rekomendacji i grup. Katalog obsługuje odrębne stany wyników wyszukiwania.
 - Obsługa Tab, Enter i Escape, odnośnik pomijający nawigację, powrót fokusu po zamknięciu okna i przewijanie nad dolnym paskiem.
 
