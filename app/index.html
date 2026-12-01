@@ -8,6 +8,9 @@
   <title>MovieMatch — Co dziś oglądamy?</title>
   <link rel="stylesheet" href="./css/output.css">
   <script src="./js/home-data.js" defer></script>
+  <script src="./js/movie-rating-data.js" defer></script>
+  <script src="./js/movie-catalog-data.js" defer></script>
+  <script src="./js/personal-recommendations.js" defer></script>
   <script src="./js/main.js" defer></script>
 </head>
 <body class="page-shell app-layout">
@@ -50,6 +53,7 @@
         <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
       </button>
       <input id="title-query" name="q" type="search" maxlength="120" autocomplete="off" placeholder="Szukaj filmów po tytule">
+      <input type="hidden" name="demo" value="guest" disabled>
     </form>
 
     <button id="profile-toggle" type="button" aria-label="Profil" aria-expanded="false" aria-controls="profile-menu" class="app-profile-trigger">
@@ -101,30 +105,70 @@
   </aside>
 
   <main id="main-content" tabindex="-1" class="app-main">
-    <section aria-labelledby="home-title">
+    <section id="home-recommendations" aria-labelledby="home-title">
       <div class="px-2 lg:px-3">
         <h1 id="home-title" class="app-title">Co dziś oglądamy?</h1>
-        <p class="mt-1.5 text-[clamp(0.9375rem,4.45vw,1.125rem)] leading-6 text-muted lg:mt-2 lg:text-[1.5625rem] lg:leading-8">Znajdź film dla siebie lub z grupą.</p>
+        <p id="recommendation-intro" class="mt-1.5 text-[clamp(0.9375rem,4.45vw,1.125rem)] leading-6 text-muted lg:mt-2 lg:text-[1.5625rem] lg:leading-8">Znajdź film dopasowany do Twojego gustu.</p>
       </div>
 
-      <!-- Kartę wypełnia main.js na podstawie danych o rekomendacji. -->
       <article id="recommendation" aria-labelledby="film-title" aria-describedby="demo-note" hidden class="card-surface mt-[1.125rem] grid overflow-hidden rounded-[1.125rem] md:min-h-[21rem] md:grid-cols-[minmax(0,0.97fr)_minmax(0,1.03fr)] lg:mt-8 lg:min-h-[23.25rem] lg:rounded-[1.25rem]">
-        <picture class="block aspect-[9/4] overflow-hidden bg-raised md:relative md:col-start-2 md:row-start-1 md:aspect-auto">
-          <source id="film-mobile" media="(width < 48rem)" srcset="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=">
-          <img id="film-cover" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" width="405" height="369" alt="" fetchpriority="high" class="block size-full object-cover object-center md:absolute md:inset-0">
-        </picture>
+        <div class="relative grid aspect-[9/4] place-items-center overflow-hidden bg-raised md:col-start-2 md:row-start-1 md:aspect-auto">
+          <div id="film-poster-fallback" class="grid justify-items-center gap-2 text-sm text-muted" hidden>
+            <svg class="icon size-9 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
+            Brak plakatu
+          </div>
+          <picture class="pointer-events-none absolute inset-0">
+            <source id="film-mobile" media="(width < 48rem)">
+            <img id="film-cover" width="405" height="369" alt="" fetchpriority="high" class="block size-full object-cover object-center" hidden>
+          </picture>
+        </div>
         <div class="min-w-0 px-[1.0625rem] pt-[0.875rem] pb-[1.125rem] md:col-start-1 md:row-start-1 md:flex md:flex-col md:justify-center md:p-6 lg:px-[1.625rem]">
           <p id="film-match" class="text-base leading-6 font-semibold tracking-[-0.02em] text-match lg:text-[1.3125rem] lg:leading-7"></p>
           <h2 id="film-title" class="mt-0.5 text-[clamp(1.5rem,7.7vw,1.9375rem)] leading-[2.125rem] font-bold tracking-[-0.012em] lg:mt-2.5 lg:text-[clamp(2.25rem,3.95vw,2.6875rem)] lg:leading-[1.1]"></h2>
           <p id="film-meta" class="mt-0.5 text-base leading-6 text-muted lg:mt-2 lg:text-[1.3125rem] lg:leading-7"></p>
           <p id="film-reason" class="mt-0.5 text-base leading-6 text-muted lg:mt-1.5 lg:text-[1.3125rem] lg:leading-7"></p>
           <div class="mt-4 grid gap-2.5 lg:mt-6 lg:gap-3.5">
-            <button id="next-film" type="button" class="action action-primary min-h-[2.875rem] text-[1.0625rem] lg:min-h-14 lg:text-[1.3125rem]">Pokaż inną propozycję</button>
-            <button id="group-session" type="button" class="action action-outline text-[1.0625rem] lg:min-h-[3.25rem] lg:text-[1.3125rem]">Seans grupowy</button>
+            <button id="next-film" type="button" aria-describedby="next-film-description" class="action action-primary min-h-[2.875rem] text-[1.0625rem] aria-disabled:opacity-70 lg:min-h-14 lg:text-[1.3125rem]">Pokaż inną propozycję</button>
+            <p id="next-film-description" class="sr-only">Odrzuca bieżący film i pobiera kolejną propozycję.</p>
+            <a id="recommended-film-details" class="action action-outline text-[1.0625rem] lg:min-h-[3.25rem] lg:text-[1.3125rem]" hidden>Pokaż film</a>
+            <a id="recommendation-register" href="./pages/register.html" class="action action-outline text-[1.0625rem] lg:min-h-[3.25rem] lg:text-[1.3125rem]" hidden>Załóż konto</a>
           </div>
         </div>
       </article>
-      <p id="recommendation-status" class="sr-only mt-3 text-sm leading-5 text-muted" role="status"></p>
+      <div id="recommendation-state" class="card-surface mt-[1.125rem] grid min-h-[17rem] content-center justify-items-start gap-2.5 rounded-[1.125rem] p-5 md:min-h-[21rem] lg:mt-8 lg:min-h-[23.25rem] lg:p-7" hidden>
+        <h2 id="recommendation-state-title" tabindex="-1" class="text-2xl leading-tight font-bold lg:text-3xl"></h2>
+        <p id="recommendation-state-description" class="max-w-lg text-muted" hidden></p>
+        <button id="recommendation-reset" type="button" class="action action-primary mt-1 min-h-11" hidden>Zresetuj odrzucenia</button>
+        <button id="recommendation-retry" type="button" class="action action-outline mt-1 min-h-11" hidden>Spróbuj ponownie</button>
+      </div>
+      <p id="recommendation-status" class="sr-only" role="status"></p>
+      <p id="recommendation-action-error" class="mt-3 text-sm text-error empty:sr-only" role="alert"></p>
+    </section>
+
+    <section id="popular-movies" class="mt-[1.125rem] lg:mt-11" aria-labelledby="popular-title" hidden>
+      <div class="grid items-center gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:px-1">
+        <h2 id="popular-title" class="px-0.5 text-[1.625rem] leading-8 font-bold tracking-[-0.015em] lg:px-0 lg:text-[2.125rem] lg:leading-10">Najpopularniejsze filmy</h2>
+        <a href="./pages/movies.html" class="action action-outline hidden lg:inline-flex lg:px-5 lg:text-lg">Wszystkie filmy</a>
+      </div>
+      <ul id="popular-list" class="mt-4 grid gap-3.5 sm:grid-cols-2 lg:mt-5 lg:grid-cols-3 lg:gap-4 xl:grid-cols-4"></ul>
+      <template id="popular-card">
+        <li class="card-surface flex min-w-0 flex-col overflow-hidden rounded-[0.875rem] lg:rounded-2xl">
+          <div class="relative grid h-[7.125rem] shrink-0 place-items-center bg-linear-to-br from-raised to-page sm:h-44 xl:h-[15.5rem]">
+            <div class="grid justify-items-center gap-2 text-sm text-muted" data-popular-fallback>
+              <svg class="icon size-8 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
+              Brak plakatu
+            </div>
+            <img alt="" width="320" height="260" loading="lazy" decoding="async" class="absolute inset-0 size-full object-cover object-[center_22%] xl:object-center" data-popular-poster hidden>
+          </div>
+          <div class="flex flex-1 flex-col px-3 pt-2.5 pb-2.5 lg:p-3.5">
+            <h3 class="text-[1.1875rem] leading-tight font-bold tracking-[-0.018em] wrap-anywhere" data-popular-title></h3>
+            <p class="mt-1 text-sm leading-5 text-muted empty:hidden" data-popular-meta></p>
+            <div class="mt-auto pt-2.5 lg:pt-3.5">
+              <a class="action action-primary w-full text-sm" data-popular-link>Pokaż film</a>
+            </div>
+          </div>
+        </li>
+      </template>
     </section>
 
     <section id="groups" aria-labelledby="groups-title" class="mt-[1.125rem] scroll-mt-4 lg:mt-11">
@@ -148,6 +192,7 @@
           </button>
         </li>
       </template>
+      <button id="group-session" type="button" class="action action-outline mt-5 w-full lg:w-auto">Seans grupowy</button>
       <button type="button" data-create-group class="action action-outline mt-5 w-full lg:hidden">
         <svg class="icon size-5" aria-hidden="true"><use href="#icon-plus"/></svg>Utwórz grupę
       </button>

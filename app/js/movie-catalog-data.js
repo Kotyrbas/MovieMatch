@@ -1,4 +1,5 @@
 const CATALOG_PAGE_SIZE = 20;
+const catalogAssetsBase = new URL("../", document.currentScript.src);
 
 // Filmy ze strony głównej korzystają z tych samych identyfikatorów, metadanych i grafik.
 const homeMovieVotes = {
@@ -9,32 +10,32 @@ const homeMovieVotes = {
 const catalogDemoMovies = [
   ...demoFilms.map(({ id, title, meta, cover }) => ({
     id, title, meta, voteCount: homeMovieVotes[id],
-    poster: new URL(cover, new URL("../index.html", location.href)).href,
+    poster: cover,
   })),
   {
     id: "film-na-horyzoncie", title: "Na horyzoncie", meta: "2020 · Dramat · 104 min",
-    voteCount: 4300, poster: "../assets/catalog/na-horyzoncie.jpg",
+    voteCount: 4300, poster: "./assets/catalog/na-horyzoncie.jpg",
   },
   {
     id: "film-zimne-morze", title: "Zimne morze", meta: "2021 · Thriller · 118 min",
-    voteCount: 5140, poster: "../assets/catalog/zimne-morze.jpg", userRating: 9.2,
+    voteCount: 5140, poster: "./assets/catalog/zimne-morze.jpg", userRating: 9.2,
   },
   {
     id: "film-cisza-nad-miastem", title: "Cisza nad miastem", meta: "2024 · Dramat · 102 min",
-    voteCount: 4720, poster: "../assets/catalog/cisza-nad-miastem.jpg", userRating: 7.4,
+    voteCount: 4720, poster: "./assets/catalog/cisza-nad-miastem.jpg", userRating: 7.4,
     overview: "Po latach spędzonych z dala od domu mężczyzna wraca do rodzinnego miasta, by zmierzyć się z przeszłością i odbudować więź z bliskimi.",
   },
   {
     id: "film-polnocny-peron", title: "Północny peron", meta: "2019 · Dramat",
-    voteCount: 3550, poster: "../assets/catalog/polnocny-peron.jpg", userRating: 8.6,
+    voteCount: 3550, poster: "./assets/catalog/polnocny-peron.jpg", userRating: 8.6,
   },
   {
     id: "film-latarnia", title: "Latarnia", meta: "2018 · Thriller · 106 min",
-    voteCount: 3190, poster: "../assets/catalog/latarnia.jpg",
+    voteCount: 3190, poster: "./assets/catalog/latarnia.jpg",
   },
   {
     id: "film-powrot-do-portu", title: "Powrót do portu", meta: "2019 · Kryminał · 112 min",
-    voteCount: 3120, poster: "../assets/catalog/powrot-do-portu.jpg",
+    voteCount: 3120, poster: "./assets/catalog/powrot-do-portu.jpg",
   },
   { id: "film-przed-switaniem", title: "Przed świtaniem", meta: "2023 · Dramat", voteCount: 2980, userRating: 8.1 },
   { id: "film-echo-w-gorach", title: "Echo w górach", meta: "2022 · Przygodowy", voteCount: 2510 },
@@ -53,7 +54,8 @@ const catalogDemoMovies = [
   { id: "film-maly-ksiezyc", title: "Mały księżyc", meta: "2024 · Animacja", voteCount: 430 },
   { id: "film-ogien-na-wodzie", title: "Ogień na wodzie", meta: "2018 · Dramat", voteCount: 350 },
   { id: "film-godzina-ciszy", title: "Godzina ciszy", meta: "2021 · Dramat", voteCount: 290 },
-].sort((first, second) => second.voteCount - first.voteCount);
+].map((movie) => movie.poster ? { ...movie, poster: new URL(movie.poster, catalogAssetsBase).href } : movie)
+  .sort((first, second) => second.voteCount - first.voteCount);
 
 function normalizeTitle(value) {
   return value.toLocaleLowerCase("pl").normalize("NFD").replace(/\p{Diacritic}/gu, "").replaceAll("ł", "l");

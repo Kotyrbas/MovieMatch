@@ -14,7 +14,8 @@ Frontend używa HTML5, Tailwind CSS v4 (Standalone CLI) i Vanilla JavaScript. St
 | [`app/css/input.css`](../app/css/input.css) | Źródło Tailwinda, zmienne motywu, style współdzielonych komponentów i odstęp przewijania nad dolną nawigacją. |
 | [`app/css/output.css`](../app/css/output.css) | Arkusz generowany z kodu źródłowego i ładowany przez przeglądarkę. Edycje stylów wprowadza się w `input.css` lub klasach komponentów. |
 | [`app/js/home-data.js`](../app/js/home-data.js) | Dane demo, stałe identyfikatory filmów i grup oraz adapter `fetch()`. Oddziela źródło danych od widoku. |
-| [`app/js/main.js`](../app/js/main.js) | Renderowanie, interakcje, komunikaty stanu i obsługa fokusu. |
+| [`app/js/main.js`](../app/js/main.js) | Inicjalizacja widoku demonstracyjnego, nawigacja, karty katalogu i podglądy grup. |
+| [`app/js/personal-recommendations.js`](../app/js/personal-recommendations.js) | Karta FR-11, odrzucenie i reset propozycji oraz komunikaty i fokus. |
 | [`app/assets/`](../app/assets/) | Lokalne kadry, font Inter i jego licencja. |
 | `tools/tailwindcss.exe` | Lokalny CLI do kompilacji arkusza. Projektowy `.gitignore` wyklucza katalog `tools/`. |
 | [`docs/atlas_moviematch/`](atlas_moviematch/) | Zaakceptowane makiety referencyjne. |
@@ -33,7 +34,7 @@ Otwórz `app/index.html` w przeglądarce. Gotowy `app/css/output.css` wystarcza 
 
 ## Działające funkcje
 
-- Przełączanie dwóch propozycji filmowych. Wyszukiwanie po tytule prowadzi do [katalogu filmów](../app/pages/movies.html), który wyświetla wyniki także po wpisaniu frazy bez polskich znaków.
+- Odrzucanie i ponowne uwzględnianie filmów w demonstracyjnej puli rekomendacji. Wyszukiwanie po tytule prowadzi do [katalogu filmów](../app/pages/movies.html), który wyświetla wyniki także po wpisaniu frazy bez polskich znaków.
 - Wyświetlanie kart grup z podglądem danych, wyborem grupy do seansu i podglądem typu grupy.
 - Przejścia do katalogu i sekcji Start oraz Grupy. Menu profilu prowadzi do logowania i rejestracji. Na telefonie „Filmy” znajdują się w panelu „Odkrywaj”.
 - Komunikaty oczekiwania, braku danych i błędów dla demonstracyjnych rekomendacji i grup. Katalog obsługuje odrębne stany wyników wyszukiwania.
@@ -43,11 +44,11 @@ Otwórz `app/index.html` w przeglądarce. Gotowy `app/css/output.css` wystarcza 
 
 Strona `app/index.html` jest demonstracją frontendu. [Plan działania](PLAN_DZIALANIA.md) opisuje docelowe widoki PHP w katalogu `app/`. Plan przewiduje przejście do `movies.php` po logowaniu, a `index.php` opisuje jako ekran główny lub przekierowanie. Rolę obecnej strony w tym przepływie ustali zespół podczas integracji.
 
-- W `app/js/main.js` wywołanie `createHomeDataSource()` korzysta domyślnie z danych demonstracyjnych. Po ustaleniu interfejsu PHP można przekazać konfigurację operacji `recommendation(currentId)` i `groups()`.
-- Operacja w `app/js/home-data.js` buduje parametry `fetch()`. Funkcja `decode(response)` mapuje odpowiedź na dane karty albo listy. Na potrzeby widoku brak rekomendacji to `null`, a brak grup to pusta tablica. Adresy, metody i format odpowiedzi ustala zespół.
+- `createHomeDataSource(requests)` przyjmuje konfigurację odczytu rekomendacji, odrzucenia i resetu. W demonstracji te operacje korzystają z lokalnych danych. Szczegóły integracji i scenariusze są w [dokumentacji FR-11](PERSONAL_RECOMMENDATIONS.md).
+- Funkcja `decode(response)` mapuje odpowiedź na dane karty albo listy. Brak rekomendacji to `null`, a brak grup to pusta tablica. Integracja rzeczywistych grup należy do Sprintu 3.
 - Formularz `#title-search` przekazuje frazę `q` metodą GET do katalogu. Katalog odczytuje ją z adresu i korzysta z `loadCatalogPage(query, page)` w `app/js/movie-catalog-data.js`. `showCreateGroup()` jest punktem podłączenia formularza tworzenia. `showGroup()` i obsługa `#group-session` są punktami przejścia do pokoju po identyfikatorze.
 - Przeglądarka wysyła żądania do PHP. PHP obsługuje sesję, uprawnienia i dostęp do MariaDB oraz pośredniczy w komunikacji z mikroserwisem rekomendacji. Frontend wstawia teksty do DOM przez `textContent`. W szablonach PHP obowiązuje escapowanie danych zgodnie z planem.
-- Rejestracja, logowanie, katalog filmów i oceny w skali 1–10 z krokiem 0,1 należą do Sprintu 1. Bieżąca dokumentacja obejmuje wyłącznie stronę demonstracyjną. Po podłączeniu usług należy zaktualizować komunikaty oznaczające dane demonstracyjne.
+- Bieżąca dokumentacja obejmuje stronę demonstracyjną. Opis rejestracji, logowania i oceniania jest w dokumentacji poszczególnych widoków.
 
 ## Wyniki testów prototypu przed integracją nawigacji
 

@@ -1,15 +1,9 @@
 
-// Konfigurację źródła danych dodaj tutaj po uzgodnieniu żądań z zespołem PHP.
-const homeData = createHomeDataSource();
-const recommendation = document.querySelector("#recommendation");
-const filmTitle = document.querySelector("#film-title");
-const filmMatch = document.querySelector("#film-match");
-const filmMeta = document.querySelector("#film-meta");
-const filmReason = document.querySelector("#film-reason");
-const filmCover = document.querySelector("#film-cover");
-const mobileCover = document.querySelector("#film-mobile");
-const recommendationStatus = document.querySelector("#recommendation-status");
-const nextFilm = document.querySelector("#next-film");
+const homeData = createHomeDataSource({}, {
+  mode: requestedDemoMode,
+  isRated: (movie) => readMovieRating(movie) != null,
+});
+const homeGuest = !canRateMovies();
 const groupList = document.querySelector("#group-list");
 const groupStatus = document.querySelector("#group-status");
 const groupCard = document.querySelector("#group-card");
@@ -25,59 +19,11 @@ const dialogDescription = document.querySelector("#dialog-description");
 const dialogOptions = document.querySelector("#dialog-options");
 const dialogClose = document.querySelector("#dialog-close");
 
-let currentFilmId = null;
-let loadingRecommendation = false;
 let groups = [];
 let profileLevel = 0;
 let activeMobileToggle = null;
 let dialogReturnFocus = null;
 let dialogRevision = 0;
-
-function setRecommendationStatus(message, visible) {
-  recommendationStatus.classList.toggle("sr-only", !visible);
-  recommendationStatus.textContent = message;
-}
-
-function showFilm(film) {
-  currentFilmId = film.id;
-  filmTitle.textContent = film.title;
-  filmMatch.textContent = film.match ?? "";
-  filmMatch.hidden = !film.match;
-  filmMeta.textContent = film.meta;
-  filmReason.textContent = film.reason ?? "";
-  filmReason.hidden = !film.reason;
-  mobileCover.srcset = film.mobileCover ?? film.cover;
-  filmCover.src = film.cover;
-  filmCover.alt = film.alt;
-  recommendation.hidden = false;
-  setRecommendationStatus([film.title, film.match].filter(Boolean).join(". "), false);
-}
-
-async function loadRecommendation() {
-  if (loadingRecommendation) return;
-
-  loadingRecommendation = true;
-  nextFilm.setAttribute("aria-disabled", "true");
-  recommendation.setAttribute("aria-busy", "true");
-  setRecommendationStatus("Ładowanie propozycji…", true);
-
-  try {
-    const film = await homeData.recommendation(currentFilmId);
-
-    if (film) {
-      showFilm(film);
-    } else {
-      const message = currentFilmId ? "Brak kolejnych propozycji." : "Brak propozycji filmowych.";
-      setRecommendationStatus(message, true);
-    }
-  } catch {
-    setRecommendationStatus("Nie udało się pobrać propozycji.", true);
-  } finally {
-    loadingRecommendation = false;
-    recommendation.removeAttribute("aria-busy");
-    nextFilm.removeAttribute("aria-disabled");
-  }
-}
 
 function renderGroup(group) {
   const card = groupCard.content.cloneNode(true);
@@ -257,8 +203,6 @@ const unavailableDetails = {
   "Zarządzaj grupą": "Zarządzanie uczestnikami będzie dostępne w działającym pokoju.",
 };
 
-nextFilm.addEventListener("click", loadRecommendation);
-
 document.querySelector("#group-session").addEventListener("click", async (event) => {
   const trigger = event.currentTarget;
   const revision = showDialog("Wybierz grupę", "Ładowanie grup…", trigger);
@@ -367,5 +311,51 @@ dialog.addEventListener("close", () => {
   dialogReturnFocus = null;
 });
 
+function demoFilmDetailsHref(film) {
+  const url = new URL("./pages/movie.html", location.href);
+  url.searchParams.set("id", film.id);
+  if (homeGuest) url.searchParams.set("demo", "guest");
+  return url.href;
+}
+
+function showPopularMovies(movies) {
+  const list = document.querySelector("#popular-list");
+  const template = document.querySelector("#popular-card");
+  for (const movie of movies) {
+    const card = template.content.cloneNode(true);
+    card.querySelector("[data-popular-title]").textContent = movie.title;
+    card.querySelector("[data-popular-meta]").textContent = movie.meta ?? "";
+    card.querySelector("[data-popular-link]").href = demoFilmDetailsHref(movie);
+    if (movie.poster) {
+      const poster = card.querySelector("[data-popular-poster]");
+      const fallback = card.querySelector("[data-popular-fallback]");
+      poster.addEventListener("error", () => {
+        poster.hidden = true;
+        fallback.hidden = false;
+      }, { once: true });
+      poster.src = movie.poster;
+      poster.hidden = false;
+      fallback.hidden = true;
+    }
+    list.append(card);
+  }
+  document.querySelector("#popular-movies").hidden = movies.length === 0;
+}
+
+if (homeGuest) {
+  document.querySelector('#title-search [name="demo"]').disabled = false;
+  for (const link of document.querySelectorAll('a[href$="movies.html"], a[href$="ranking.html"]')) {
+    const url = new URL(link.href);
+    url.searchParams.set("demo", "guest");
+    link.href = url.href;
+  }
+}
+
+const featured = catalogDemoMovies[0];
+showPopularMovies(homeGuest ? catalogDemoMovies.slice(1, 5) : catalogDemoMovies.slice(0, 4));
+initializePersonalRecommendations(document.querySelector("#home-recommendations"), homeData, {
+  guest: homeGuest,
+  guestFilm: { ...featured, cover: featured.poster },
+  detailsHref: demoFilmDetailsHref,
+});
 const groupsReady = loadGroups();
-loadRecommendation();
