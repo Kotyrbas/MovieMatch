@@ -9,8 +9,8 @@
 
 1. **Przeglądarka (JavaScript) NIGDY nie łączy się z mikroserwisem ML bezpośrednio.**  
    Zawsze idzie ścieżką: **`Przeglądarka → PHP (app/) → ML (http://127.0.0.1:8001)`**.
-2. **Mikroserwis działa w tle na `dell-server`** (usługa `moviematch-ml`) pod adresem **`http://127.0.0.1:8001`**. Adres czytamy w PHP z `.env` jako `ML_SERVICE_URL` (domyślnie `http://127.0.0.1:8001`).
-3. **Nie musisz instalować Pythona lokalnie**, żeby rozwijać PHP/Frontend z prawdziwym ML — wystarczy otworzyć tunel SSH do `dell-server` (Sekcja 2).
+2. **Mikroserwis działa w tle na serwerze projektowym** (usługa `moviematch-ml`) pod adresem **`http://127.0.0.1:8001`**. Adres czytamy w PHP z `.env` jako `ML_SERVICE_URL` (domyślnie `http://127.0.0.1:8001`).
+3. **Nie musisz instalować Pythona lokalnie**, żeby rozwijać PHP/Frontend z prawdziwym ML — wystarczy otworzyć tunel SSH do serwera projektu (Sekcja 2).
 4. **Mikroserwis zwraca tylko `movie_id`, `match_percent` i `reason`** — nie zwraca tytułów ani plakatów. Metadane filmu (tytuł, rok, gatunki, czas trwania, plakat TMDB) PHP dociąga z MariaDB.
 5. **Zawsze stosuj krótki timeout (2 s) i tryb *fail-safe*:** jeśli serwis ML akurat nie odpowiada, zapis oceny/ankiety **musi się udać**, a rekomendacje przechodzą na zapasowy fallback SQL.
 
@@ -21,8 +21,12 @@
 Podczas pracy nad PHP na swoim laptopie odpal w osobnym terminalu **podwójny tunel SSH** — jednym poleceniem dostajesz zarówno bazę MariaDB (`127.0.0.1:3307`), jak i działający mikroserwis ML (`127.0.0.1:8001`):
 
 ```bash
-ssh -L 3307:127.0.0.1:3306 -L 8001:127.0.0.1:8001 dell-server -N
+ssh -L 3307:127.0.0.1:3306 -L 8001:127.0.0.1:8001 <TWOJ_LOGIN>@<ADRES_SERWERA> -N
 ```
+
+> **Wskazówka:**
+> - Podstaw swój login i adres IP/domenę serwera projektowego (jeśli SSH działa na niestandardowym porcie, dopisz `-p <PORT>`).
+> - Jeśli masz zdefiniowany własny alias w `~/.ssh/config` (np. `Host moviematch-srv`), możesz wpisać po prostu: `ssh -L 3307:127.0.0.1:3306 -L 8001:127.0.0.1:8001 <TWOJ_ALIAS> -N`.
 
 W swoim lokalnym `.env` ustaw:
 ```env
@@ -215,7 +219,7 @@ function ml_get_user_recommendations(int $userId, int $limit = 10): ?array
 
 ## 5. Szybkie testowanie z terminala
 
-### Przez `curl` (działa lokalnie przy otwartym tunelu SSH lub bezpośrednio na `dell-server`)
+### Przez `curl` (działa lokalnie przy otwartym tunelu SSH lub bezpośrednio na serwerze projektowym)
 ```bash
 # 1. Status serwisu
 curl -s http://127.0.0.1:8001/ml/health
@@ -227,7 +231,7 @@ curl -s -X POST http://127.0.0.1:8001/ml/users/3/recompute
 curl -s "http://127.0.0.1:8001/ml/users/3/recommend?limit=5"
 ```
 
-### Czytelna tabela z tytułami filmów na `dell-server`
+### Czytelna tabela z tytułami filmów na serwerze projektowym
 ```bash
 cd /srv/projekt/MovieMatch/ml-service
 .venv/bin/python show_recommendations.py 3 --limit 5
