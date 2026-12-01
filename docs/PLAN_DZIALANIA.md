@@ -1,7 +1,7 @@
 # MovieMatch — Plan działania i architektura projektu
 
 > Dokument roboczy dla zespołu projektowego (proces iteracyjny — aktualizowany wraz z kolejnymi sprintami).
-> Wersja: **1.0 (Start Sprintu 1)**
+> Wersja: **2.0 (Start Sprintu 2 — 29.11–04.12)** · Szczegółowy kontrakt zadań Sprintu 2: [SPRINT_2_SPEC.md](SPRINT_2_SPEC.md)
 
 ---
 
@@ -9,11 +9,13 @@
 
 **MovieMatch** to responsywna aplikacja webowa (*mobile-first*) służąca do oceniania filmów oraz rekomendowania tytułów **indywidualnie** i **w grupie znajomych** na podstawie algorytmu uczenia maszynowego (wektorów filmów i wektorów preferencji użytkowników).
 
-**Cel Sprintu 1:**
-Dostarczenie działającej wersji aplikacji, w której użytkownik może:
-1. Założyć konto (**FR-02**),
-2. Zalogować się i wylogować (**FR-03**),
-3. Wyszukać film z bazy ~8240 tytułów TMDB oraz wystawić lub zmienić swoją ocenę w skali `1.0–10.0` z dokładnością do `0.1` (**FR-04**).
+**Status sprintów:**
+- **Sprint 1 (ukończony — zob. [SPRINT_1_RAPORT.md](SPRINT_1_RAPORT.md)):** rejestracja (**FR-02**), logowanie/wylogowanie (**FR-03**), katalog ~8 244 filmów TMDB + ocenianie `1,0–10,0` krok `0,1` (**FR-04**).
+- **Cel Sprintu 2 (aktualny — szczegóły w [SPRINT_2_SPEC.md](SPRINT_2_SPEC.md)):**
+  1. Początkowa ankieta ulubionych gatunków przy pierwszym logowaniu (**FR-01 / SCRUM-19**),
+  2. Filtrowanie katalogu filmów po gatunkach (**FR-09 / SCRUM-21**),
+  3. Ranking własnych ocen z sortowaniem, edycją i usuwaniem (**FR-08 / SCRUM-14**),
+  4. Dobieranie indywidualne filmu oparte o mikroserwis ML (**FR-11 / SCRUM-15**).
 
 ---
 
@@ -231,10 +233,10 @@ erDiagram
   * natomiast `movie_keywords` łączy się z `movies` przez **`movies.tmdb_id`** (`movie_keywords.movie_tmdb_id = movies.tmdb_id`).
 * **Indeksy wyszukiwania:** kolumna `movies.title` posiada indeks (`idx_movies_title`) przyspieszający wyszukiwanie po tytule.
 
-### 4.3. Planowane rozszerzenia bazy w kolejnych sprintach (Plan 3-sprintowy)
+### 4.3. Rozszerzenia bazy w kolejnych sprintach (Plan 3-sprintowy)
 | Sprint | Zmiany w MariaDB | Powiązane wymaganie |
 | :--- | :--- | :--- |
-| **Sprint 2** | `users.survey_completed`, tabela `user_favorite_genres`, `movie_vectors`, `user_vectors`, `user_rejected_movies` | FR-01, FR-08, FR-11, NFR (Algorytm ML) |
+| **Sprint 2** *(migracja `004` — aktywna)* | `users.rated_movies_count` (+ triggery na `ratings`), `user_onboarding_surveys`, `user_onboarding_genres`, `user_onboarding_movie_responses`, `user_rejected_movies`, `user_vectors` | FR-01, FR-08, FR-09, FR-11, NFR (Algorytm ML) |
 | **Sprint 3** | Tabele `watch_groups` (`invite_code`, `is_temporary`, `last_activity_at`, `current_movie_id`), `group_members`, `users.deleted_at` + zadanie `cron` (backupy, grupy 6h, konta 24h) | FR-06, FR-07, FR-10, FR-13, NFR (Prywatność, Niezawodność) |
 | **Wersja 1.2** *(opcjonalnie)* | `users.friend_code`, tabela `friendships` | FR-05 |
 
@@ -292,33 +294,37 @@ erDiagram
 MovieMatch/
 ├── docs/
 │   ├── PLAN_DZIALANIA.md        # Ten dokument (architektura i plan 3 sprintów)
+│   ├── SPRINT_2_SPEC.md         # Szczegółowy kontrakt zadań Sprintu 2 (Jira + API + ML)
+│   ├── SPRINT_1_RAPORT.md       # Raport z realizacji Sprintu 1 (Lab 8)
 │   ├── GIT_TUTORIAL.md          # Poradnik Git i GitHub dla zespołu (Desktop + Terminal)
-│   ├── HOMEPAGE.md              # Dokumentacja i wyniki testów strony głównej (frontend)
+│   ├── HOMEPAGE.md / LOGIN.md / REGISTRATION.md / MOVIE_RATING.md
 │   └── atlas_moviematch/        # Zaakceptowane makiety referencyjne UI (PNG)
 ├── database/
-│   └── migrations/              # Pliki .sql ze zmianami schematu (historia zmian bazy)
+│   ├── schema.sql               # Kompletny schemat bazy (uruchomienie od zera)
+│   ├── seed_sample.sql          # 30 przykładowych filmów + gatunki + obsada
+│   └── migrations/              # Numerowane migracje SQL (002, 003, 004...)
 ├── scripts/                     # Skrypty synchronizacji danych z TMDB (Python)
-├── app/                         # Aplikacja główna (Frontend + PHP, Sprint 1+)
+├── app/                         # Aplikacja główna (Frontend + PHP)
 │   ├── assets/                  # Font Inter, lokalne grafiki
 │   ├── css/
 │   │   ├── input.css            # Źródło Tailwind CSS v4 (tokeny motywu, komponenty)
 │   │   └── output.css           # Skompilowany arkusz CSS (trzymany w Gicie)
-│   ├── js/
-│   │   ├── home-data.js         # Adapter fetch() / dane demo dla strony głównej
-│   │   └── main.js              # Interakcje frontendu
-│   ├── config/                  # (Sprint 1)
+│   ├── js/                      # Skrypty interakcji (ocenianie, ankieta, ranking, rekomendacje)
+│   ├── config/
 │   │   ├── db.php               # Połączenie PDO z MariaDB (czyta z .env)
-│   │   └── auth.php             # Funkcje pomocnicze: start sesji, require_login()
-│   ├── templates/               # (Sprint 1)
-│   │   ├── header.php           # Wspólny nagłówek + Tailwind CSS + menu mobile-first
-│   │   └── footer.php
-│   ├── index.html               # Demonstracja strony głównej (docelowo index.php)
+│   │   ├── auth.php             # Sesje, CSRF, require_login(), e()
+│   │   ├── movies_repository.php# Zapytania katalogu, filtrów i ocen
+│   │   └── ml_client.php        # (Sprint 2) Klient cURL -> ML z timeoutem 2s i fail-safe
+│   ├── templates/               # Wspólne szablony header/footer/auth/icons
+│   ├── api/                     # (Sprint 2) recommendation.php, reject_movie.php (JSON)
+│   ├── index.php                # Ekran główny + rekomendacja indywidualna (FR-11)
 │   ├── register.php             # FR-02: Rejestracja
-│   ├── login.php                # FR-03: Logowanie
-│   ├── logout.php               # Wylogowanie
-│   ├── movies.php               # Katalog i wyszukiwarka filmów
-│   └── rate_movie.php           # FR-04: Dodanie i edycja oceny
-├── ml-service/                  # Mikroserwis ML w Pythonie / FastAPI (od Sprintu 2)
+│   ├── login.php / logout.php   # FR-03: Logowanie (z przekierowaniem do survey.php) i wylogowanie
+│   ├── survey.php               # (Sprint 2) FR-01: Początkowa ankieta gatunków
+│   ├── movies.php / movie.php   # FR-04 + FR-09: Katalog, wyszukiwarka, filtry gatunków i szczegóły
+│   ├── rate_movie.php           # FR-04: Dodanie i edycja oceny
+│   └── ranking.php / delete_rating.php # (Sprint 2) FR-08: Ranking własnych ocen + usuwanie
+├── ml-service/                  # Mikroserwis ML w Pythonie / FastAPI (Sprint 2+)
 ├── AGENTS.md                    # Twardy kontrakt i instrukcje dla agentów AI zespołu
 ├── .env.example                 # Szablon zmiennych środowiskowych (bez haseł!)
 └── .gitignore
@@ -330,13 +336,12 @@ MovieMatch/
 
 | Sprint | Główny cel | Zakres funkcjonalny i techniczny |
 | :--- | :--- | :--- |
-| **Sprint 1** *(aktualny)* | **Fundamenty, Autoryzacja i Ocenianie** | • **FR-02** Rejestracja konta (walidacja, unikalność, hashowanie haseł)<br>• **FR-03** Logowanie (e-mail lub nazwa użytkownika) i wylogowanie<br>• **FR-04** Katalog/wyszukiwarka filmów + wystawianie i edycja ocen (`1.0–10.0` z krokiem `0.1`)<br>• Responsywny layout *mobile-first* + wdrożenie na `Dell-Server`<br>• *(Równolegle)* Prototyp wektorów ML dla ~8 244 filmów |
-| **Sprint 2** | **Silnik ML, Ankieta, Ranking i Rekomendacje Indywidualne** | • Uruchomienie mikroserwisu **ML (FastAPI)** i zapis wektorów filmów/użytkowników w bazie<br>• **FR-01** Początkowa ankieta ulubionych gatunków (tylko przy pierwszym logowaniu)<br>• **FR-08** Widok rankingu ocenionych filmów użytkownika (sortowanie po ocenie/dacie, edycja i usuwanie ocen)<br>• **FR-11** Dobieranie indywidualne filmu (wykluczanie już ocenionych, możliwość odrzucenia i losowania kolejnego)<br>• Podpięcie sygnału z PHP do mikroserwisu ML po zapisie oceny/ankiety |
+| **Sprint 1** *(ukończony)* | **Fundamenty, Autoryzacja i Ocenianie** | • **FR-02** Rejestracja konta (walidacja, unikalność, hashowanie haseł)<br>• **FR-03** Logowanie (e-mail lub nazwa użytkownika) i wylogowanie<br>• **FR-04** Katalog/wyszukiwarka filmów + wystawianie i edycja ocen (`1.0–10.0` z krokiem `0.1`)<br>• Responsywny layout *mobile-first*, `database/schema.sql`, `seed_sample.sql`, raport Lab 8 |
+| **Sprint 2** *(aktualny: 29.11–04.12)* | **Silnik ML, Ankieta, Filtry, Ranking i Rekomendacje Indywidualne** | • **SCRUM-19 (FR-01)** Początkowa ankieta ulubionych gatunków (`survey.php`, min. 3 gatunki + opcjonalne filmy, tylko pierwsze logowanie)<br>• **SCRUM-21 (FR-09)** Filtrowanie katalogu filmów po gatunkach (`movies.php` + panel „Kategorie / Filtry”)<br>• **SCRUM-14 (FR-08)** Widok rankingu ocenionych filmów użytkownika (`ranking.php` — sortowanie po ocenie/dacie, edycja i usuwanie ocen)<br>• **SCRUM-15 (FR-11)** Dobieranie indywidualne filmu (`index.php` + API — wykluczanie ocenionych i odrzuconych, losowanie kolejnego)<br>• Uruchomienie mikroserwisu **ML (`ml-service/` — FastAPI + `numpy`)**, migracja `004` (`user_onboarding_*`, `user_rejected_movies`, `user_vectors`) oraz klient fail-safe `ml_client.php`<br>• *Szczegółowa specyfikacja w [SPRINT_2_SPEC.md](SPRINT_2_SPEC.md)* |
 | **Sprint 3** | **Sesje Grupowe, Wymagania NFR i Finalizacja v1.0** | • **FR-07** Tworzenie grupy (stała lub tymczasowa z automatycznym usuwaniem po 6h nieaktywności)<br>• **FR-06** Dołączanie do grupy linkiem jednym kliknięciem<br>• **FR-13** Zarządzanie grupą przez administratora (usuwanie członków, zmiana nazwy, usuwanie grupy)<br>• **FR-10** Dobieranie grupowe filmu + synchronizacja widoku w pokoju (polling JS co 1–2s)<br>• **NFR:** szyfrowanie **HTTPS** (Caddy/Nginx + Let's Encrypt), automatyczny codzienny backup bazy (`cron` + `mysqldump`), usuwanie konta z **24h czasem na cofnięcie**, testy mobile-first i wydajności (< 3s przy 10 użytkownikach) |
 
 * **Opcjonalnie (Wersja 1.2 — *Could Have*, jeśli zostanie czas w Sprincie 3):**
   * **FR-05:** Dodawanie znajomych (wyszukiwanie po nazwie użytkownika lub kodzie znajomego).
-  * **FR-09:** Filtrowanie katalogu filmów po gatunkach.
 * **Poza zakresem (*Won't Have*):**
   * **FR-12:** Koło fortuny — odrzucone z zakresu projektu.
 

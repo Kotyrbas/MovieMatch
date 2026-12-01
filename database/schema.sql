@@ -1,4 +1,4 @@
--- MovieMatch — Kompletny schemat bazy danych (Sprint 1)
+-- MovieMatch — Kompletny schemat bazy danych (Sprint 2)
 -- Kompatybilny z MariaDB 10.4+ oraz MySQL 8.0+ (UTF-8 / utf8mb4, InnoDB).
 --
 -- Uruchomienie w terminalu:
@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS users (
     email VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
+    rated_movies_count INT UNSIGNED NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_users_username (username),
@@ -110,3 +111,110 @@ CREATE TABLE IF NOT EXISTS movie_keywords (
     CONSTRAINT fk_mk_movie FOREIGN KEY (movie_tmdb_id) REFERENCES movies(tmdb_id) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT fk_mk_keyword FOREIGN KEY (keyword_id) REFERENCES keywords(id) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_onboarding_surveys (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    is_completed TINYINT(1) NOT NULL DEFAULT 0,
+    completed_at DATETIME DEFAULT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY user_id (user_id),
+    CONSTRAINT fk_onboarding_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_onboarding_genres (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    survey_id INT NOT NULL,
+    user_id INT NOT NULL,
+    genre_id INT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_onboarding_user_genre (user_id, genre_id),
+    KEY fk_uog_survey (survey_id),
+    KEY fk_uog_genre (genre_id),
+    CONSTRAINT fk_uog_survey FOREIGN KEY (survey_id) REFERENCES user_onboarding_surveys(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_uog_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_uog_genre FOREIGN KEY (genre_id) REFERENCES genres(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_onboarding_movie_responses (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    survey_id INT NOT NULL,
+    user_id INT NOT NULL,
+    movie_id INT NOT NULL,
+    seen TINYINT(1) NOT NULL,
+    liked TINYINT(1) DEFAULT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_onboarding_user_movie (user_id, movie_id),
+    KEY fk_uomr_survey (survey_id),
+    KEY fk_uomr_movie (movie_id),
+    CONSTRAINT fk_uomr_survey FOREIGN KEY (survey_id) REFERENCES user_onboarding_surveys(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_uomr_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_uomr_movie FOREIGN KEY (movie_id) REFERENCES movies(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_rejected_movies (
+    user_id INT NOT NULL,
+    movie_id INT NOT NULL,
+    rejected_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, movie_id),
+    INDEX idx_urm_movie (movie_id),
+    CONSTRAINT fk_urm_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_urm_movie FOREIGN KEY (movie_id) REFERENCES movies(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_vectors (
+    user_id INT NOT NULL PRIMARY KEY,
+    vector MEDIUMBLOB NOT NULL,
+    vector_dim SMALLINT UNSIGNED NOT NULL DEFAULT 403,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_uv_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DELIMITER $$
+
+DROP TRIGGER IF EXISTS trg_ratings_after_insert$$
+CREATE TRIGGER trg_ratings_after_insert
+AFTER INSERT ON ratings
+FOR EACH ROW
+BEGIN
+    UPDATE users
+    SET rated_movies_count = (
+        SELECT COUNT(*) FROM ratings WHERE user_id = NEW.user_id
+    )
+    WHERE id = NEW.user_id;
+END$$
+
+DROP TRIGGER IF EXISTS trg_ratings_after_update$$
+CREATE TRIGGER trg_ratings_after_update
+AFTER UPDATE ON ratings
+FOR EACH ROW
+BEGIN
+    UPDATE users
+    SET rated_movies_count = (
+        SELECT COUNT(*) FROM ratings WHERE user_id = NEW.user_id
+    )
+    WHERE id = NEW.user_id;
+
+    IF OLD.user_id <> NEW.user_id THEN
+        UPDATE users
+        SET rated_movies_count = (
+            SELECT COUNT(*) FROM ratings WHERE user_id = OLD.user_id
+        )
+        WHERE id = OLD.user_id;
+    END IF;
+END$$
+
+DROP TRIGGER IF EXISTS trg_ratings_after_delete$$
+CREATE TRIGGER trg_ratings_after_delete
+AFTER DELETE ON ratings
+FOR EACH ROW
+BEGIN
+    UPDATE users
+    SET rated_movies_count = (
+        SELECT COUNT(*) FROM ratings WHERE user_id = OLD.user_id
+    )
+    WHERE id = OLD.user_id;
+END$$
+
+DELIMITER ;
