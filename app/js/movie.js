@@ -16,10 +16,13 @@ function restoreCatalogLinks() {
   const returnParams = new URLSearchParams();
   const query = (movieParams.get("q") ?? "").slice(0, movieSearchInput.maxLength).trim();
   const page = Number(movieParams.get("page"));
+  const genreIds = normalizeCatalogGenreIds(movieParams.getAll("genres[]"), catalogDemoGenres);
 
   if (query) returnParams.set("q", query);
+  appendCatalogGenreParams(returnParams, genreIds);
   if (Number.isSafeInteger(page) && page > 1) returnParams.set("page", page);
   movieSearchInput.value = query;
+  setCatalogSearchGenres(movieSearchInput.form, genreIds);
 
   if (demoRatingMode) {
     returnParams.set("demo", demoRatingMode);
@@ -31,6 +34,10 @@ function restoreCatalogLinks() {
   const catalogUrl = new URL("movies.html", location.href);
   catalogUrl.search = returnParams.toString();
   document.querySelectorAll("[data-catalog-link]").forEach((link) => {
+    link.href = catalogUrl.href;
+  });
+  catalogUrl.hash = "filters";
+  document.querySelectorAll("[data-catalog-filter-link]").forEach((link) => {
     link.href = catalogUrl.href;
   });
 }

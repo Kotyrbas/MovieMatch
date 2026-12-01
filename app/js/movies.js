@@ -1,8 +1,10 @@
+const searchForm = document.querySelector("#catalog-search");
 const searchInput = document.querySelector("#catalog-query");
-const searchDemo = document.querySelector("#catalog-search [name=demo]");
+const searchDemo = searchForm.querySelector("[name=demo]");
 const heading = document.querySelector("#catalog-title");
 const catalogStatus = document.querySelector("#catalog-status");
 const retry = document.querySelector("#catalog-retry");
+const emptyFiltered = document.querySelector("#catalog-filter-empty");
 const results = document.querySelector("#catalog-results");
 const grid = document.querySelector("#catalog-grid");
 const pagination = document.querySelector("#catalog-pagination");
@@ -15,21 +17,71 @@ const cardTemplate = document.querySelector("#catalog-card");
 const pageTemplate = document.querySelector("#catalog-page-link");
 const ratingFormat = new Intl.NumberFormat("pl-PL", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const countFormat = new Intl.NumberFormat("pl-PL");
-const catalogParams = new URLSearchParams(location.search);
-const catalogQuery = (catalogParams.get("q") ?? "").slice(0, searchInput.maxLength).trim();
-const addressPage = Number(catalogParams.get("page"));
-const requestedPage = Number.isSafeInteger(addressPage) && addressPage > 0 ? addressPage : 1;
-
+let catalog = readCatalogAddress();
 let displayedMovies = [];
+let catalogRequest = 0;
+const filters = initializeCatalogFilters({
+  genreOptions: catalogDemoGenres,
+  quickGenreIds: popularCatalogDemoGenreIds,
+  onChange: applyGenreFilters,
+});
 
-function catalogAddress(page, movieId) {
+function readCatalogAddress() {
+  const params = new URLSearchParams(location.search);
+  const page = Number(params.get("page"));
+  return {
+    query: (params.get("q") ?? "").slice(0, searchInput.maxLength).trim(),
+    page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+    genreIds: normalizeCatalogGenreIds(params.getAll("genres[]"), catalogDemoGenres),
+  };
+}
+
+function catalogAddress(page, movieId, genreIds = catalog.genreIds) {
   const params = new URLSearchParams();
   if (movieId) params.set("id", movieId);
-  if (catalogQuery) params.set("q", catalogQuery);
+  if (catalog.query) params.set("q", catalog.query);
+  appendCatalogGenreParams(params, genreIds);
   if (page > 1) params.set("page", page);
   if (demoRatingMode) params.set("demo", demoRatingMode);
   const path = movieId ? "movie.html" : "movies.html";
   return params.size ? `${path}?${params}` : path;
+}
+
+function sameGenreIds(first, second) {
+  return first.length === second.length && first.every((id, index) => id === second[index]);
+}
+
+function syncCatalogFilters() {
+  filters.setSelection(catalog.genreIds);
+  setCatalogSearchGenres(searchForm, catalog.genreIds);
+}
+
+function syncCatalogQuery() {
+  searchInput.value = catalog.query;
+  heading.textContent = catalog.query ? `Wyniki dla „${catalog.query}”` : "Filmy";
+}
+
+function applyGenreFilters(values) {
+  const genreIds = normalizeCatalogGenreIds(values, catalogDemoGenres);
+  if (sameGenreIds(genreIds, catalog.genreIds)) return;
+  const address = catalogAddress(1, null, genreIds);
+
+  if (location.protocol === "file:") {
+    location.assign(address);
+    return;
+  }
+  history.pushState(null, "", address);
+  catalog = { ...catalog, genreIds, page: 1 };
+  syncCatalogFilters();
+  showCatalog();
+}
+
+function openFiltersFromAddress() {
+  if (location.hash !== "#filters") return;
+  const url = new URL(location.href);
+  url.hash = "";
+  history.replaceState(history.state, "", url);
+  filters.open();
 }
 
 function renderCardRating(card, value) {
@@ -116,27 +168,35 @@ function setCatalogStatus(message, visuallyHidden = false) {
 }
 
 async function showCatalog() {
+  const revision = ++catalogRequest;
+  const { query, page: requestedPage, genreIds } = catalog;
   results.hidden = true;
   results.setAttribute("aria-busy", "true");
+  emptyFiltered.hidden = true;
   retry.hidden = true;
   setCatalogStatus("Ładowanie filmów…");
 
   try {
-    const { movies, total, page } = await loadCatalogPage(catalogQuery, requestedPage);
+    const { movies, total, page } = await loadCatalogPage(query, requestedPage, genreIds);
+    if (revision !== catalogRequest) return;
     displayedMovies = movies;
     grid.replaceChildren(...movies.map((movie, index) => renderMovie(movie, index, page)));
     renderPagination(page, total);
     results.hidden = !movies.length;
     if (movies.length) {
       setCatalogStatus(`Liczba filmów: ${countFormat.format(total)}. Strona ${page}.`, true);
+    } else if (genreIds.length) {
+      emptyFiltered.hidden = false;
+      setCatalogStatus("Brak filmów spełniających wybrane kryteria.", true);
     } else {
-      setCatalogStatus(catalogQuery ? "Brak filmów pasujących do tytułu. Spróbuj innej frazy." : "Brak filmów w katalogu.");
+      setCatalogStatus(query ? "Brak filmów pasujących do tytułu. Spróbuj innej frazy." : "Brak filmów w katalogu.");
     }
   } catch {
+    if (revision !== catalogRequest) return;
     setCatalogStatus("Nie udało się wczytać filmów.");
     retry.hidden = false;
   } finally {
-    results.setAttribute("aria-busy", "false");
+    if (revision === catalogRequest) results.setAttribute("aria-busy", "false");
   }
 }
 
@@ -150,10 +210,22 @@ window.addEventListener("pageshow", (event) => {
   displayedMovies.forEach((movie, index) => renderCardRating(grid.children[index], readMovieRating(movie)));
 });
 
-searchInput.value = catalogQuery;
-heading.textContent = catalogQuery ? `Wyniki dla „${catalogQuery}”` : "Filmy";
+window.addEventListener("popstate", () => {
+  const previous = readCatalogAddress();
+  if (previous.query === catalog.query && previous.page === catalog.page &&
+      sameGenreIds(previous.genreIds, catalog.genreIds)) return;
+  catalog = previous;
+  syncCatalogQuery();
+  syncCatalogFilters();
+  showCatalog();
+});
+window.addEventListener("hashchange", openFiltersFromAddress);
+
+syncCatalogQuery();
+syncCatalogFilters();
 if (demoRatingMode) {
   searchDemo.value = demoRatingMode;
   searchDemo.disabled = false;
 }
+openFiltersFromAddress();
 showCatalog();

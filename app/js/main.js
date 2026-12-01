@@ -344,7 +344,7 @@ function showPopularMovies(movies) {
 
 if (homeGuest) {
   document.querySelector('#title-search [name="demo"]').disabled = false;
-  for (const link of document.querySelectorAll('a[href$="movies.html"], a[href$="ranking.html"]')) {
+  for (const link of document.querySelectorAll('a[href$="movies.html"], a[href$="ranking.html"], [data-catalog-filter-link]')) {
     const url = new URL(link.href);
     url.searchParams.set("demo", "guest");
     link.href = url.href;
