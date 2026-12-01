@@ -9,9 +9,10 @@ Ten plik stanowi główne źródło prawdy technicznej dla każdego agenta AI (o
 **MovieMatch** to responsywna (*mobile-first*) aplikacja webowa do oceniania filmów (`1.0–10.0`, krok `0.1`) oraz dobierania filmów **indywidualnie** i **grupowo** z użyciem wektorów ML.
 
 Kluczowe dokumenty w repozytorium:
-- `docs/PLAN_DZIALANIA.md` — architektura, diagramy przepływu, schemat ERD, zadania Sprintu 1 i roadmapa 3 sprintów.
-- `docs/HOMEPAGE.md` — opis gotowego prototypu strony głównej (`app/index.html`), punktów integracji z PHP i wyników testów.
-- `docs/MOVIE_RATING.md` — katalog, szczegóły filmu, demonstracyjne ocenianie FR-04, testy i punkty integracji z PHP.
+- `docs/SPRINT_2_SPEC.md` — **bieżąca specyfikacja Sprintu 2** (SCRUM-19 FR-01, SCRUM-21 FR-09, SCRUM-14 FR-08, SCRUM-15 FR-11, migracja `004`, kontrakt HTTP PHP ↔ ML).
+- `docs/PLAN_DZIALANIA.md` — architektura, diagramy przepływu, schemat ERD, roadmapa 3 sprintów.
+- `docs/SPRINT_1_RAPORT.md` — podsumowanie zrealizowanego Sprintu 1 (FR-02, FR-03, FR-04).
+- `docs/HOMEPAGE.md`, `docs/REGISTRATION.md`, `docs/LOGIN.md`, `docs/MOVIE_RATING.md` — dokumentacja widoków i testów.
 - `docs/atlas_moviematch/` — zaakceptowane makiety referencyjne UI (12 plansz PNG). Wszystkie nowe widoki mają być spójne wizualnie z tymi makietami.
 - `docs/GIT_TUTORIAL.md` — zasady pracy z Gitem i GitHubem dla zespołu.
 
@@ -94,9 +95,9 @@ Wszystkie widoki muszą być **mobile-first** (poprawne od `320px` w górę: dol
 
 Wszystkie tabele używają silnika `InnoDB` oraz `utf8mb4_unicode_ci`.
 
-### Istniejące tabele (stan aktualny)
-- **`users`**: `id` (PK), `username` (UNIQUE), `email` (UNIQUE), `password_hash`, `is_active`, `created_at`, `updated_at`.
-- **`movies`** (~8 244 filmy z TMDB): `id` (PK), `tmdb_id` (UNIQUE), `title` (INDEX `idx_movies_title`), `overview`, `release_year`, `runtime` (`SMALLINT UNSIGNED`, INDEX `idx_runtime`), `poster_path`, `vote_average` (INDEX), `vote_count` (INDEX), `weighted_rating` (DECIMAL(6,4), INDEX DESC), `original_language`, `director`, `genre_ids` *(surowy JSON z TMDB — do zapytań SQL używaj relacji `movie_genres` + `genres`)*.
+### Istniejące tabele (stan aktualny — 14 tabel)
+- **`users`**: `id` (PK), `username` (UNIQUE), `email` (UNIQUE), `password_hash`, `is_active`, `rated_movies_count` (utrzymywane automatycznie przez triggery na `ratings`), `created_at`, `updated_at`.
+- **`movies`** (~8 243 filmy z TMDB): `id` (PK), `tmdb_id` (UNIQUE), `title` (INDEX `idx_movies_title`), `overview`, `release_year`, `runtime` (`SMALLINT UNSIGNED`, INDEX `idx_runtime`), `poster_path`, `vote_average` (INDEX), `vote_count` (INDEX), `weighted_rating` (DECIMAL(6,4), INDEX DESC), `original_language`, `director`, `genre_ids` *(surowy JSON z TMDB — do zapytań SQL używaj relacji `movie_genres` + `genres`)*.
   - **UWAGA:** kolumna `cast_members` została **usunięta** — obsada jest w tabelach `actors` i `movie_actors`.
 - **`ratings`**: `id` (PK), `user_id` (FK → `users.id` ON DELETE CASCADE), `movie_id` (FK → `movies.id` ON DELETE CASCADE), `rating` (`DECIMAL(3,1)`, `CHECK (rating >= 1.0 AND rating <= 10.0)`), `created_at`, `updated_at`, `UNIQUE KEY uq_user_movie (user_id, movie_id)`.
 - **`genres`**: `id` (PK), `tmdb_genre_id` (UNIQUE), `name`.
@@ -105,10 +106,15 @@ Wszystkie tabele używają silnika `InnoDB` oraz `utf8mb4_unicode_ci`.
 - **`movie_actors`**: `movie_id` (FK → `movies.id`), `actor_id` (FK → `actors.id`), `cast_order` (`TINYINT UNSIGNED`, `0` = główna rola).
 - **`keywords`**: `id` (PK), `tmdb_keyword_id` (UNIQUE), `name` (INDEX).
 - **`movie_keywords`**: `movie_tmdb_id`, `keyword_id` (PK `(movie_tmdb_id, keyword_id)`).
+- **`user_onboarding_surveys`**: `id` (PK), `user_id` (UNIQUE, FK → `users.id`), `is_completed`, `completed_at`, `created_at`, `updated_at`.
+- **`user_onboarding_genres`**: `id` (PK), `survey_id` (FK), `user_id` (FK), `genre_id` (FK), `UNIQUE (user_id, genre_id)`.
+- **`user_onboarding_movie_responses`**: `id` (PK), `survey_id` (FK), `user_id` (FK), `movie_id` (FK), `seen` (`TINYINT(1)`), `liked` (`TINYINT(1) NULL`), `UNIQUE (user_id, movie_id)`.
+- **`user_rejected_movies`**: `user_id` (FK), `movie_id` (FK), `rejected_at`, `PK (user_id, movie_id)`.
+- **`user_vectors`**: `user_id` (PK, FK → `users.id`), `vector` (`MEDIUMBLOB`), `vector_dim` (`SMALLINT UNSIGNED`, domyślnie `403`), `updated_at`.
 
 ### Krytyczne zasady SQL
 1. **Pułapka `JOIN`-ów:**
-   - `ratings`, `movie_genres`, `movie_actors` łączą się z `movies` przez **`movies.id`**.
+   - `ratings`, `movie_genres`, `movie_actors`, `user_onboarding_movie_responses`, `user_rejected_movies` łączą się z `movies` przez **`movies.id`**.
    - `movie_keywords` łączy się z `movies` przez **`movies.tmdb_id`** (`movie_keywords.movie_tmdb_id = movies.tmdb_id`).
 2. **Dodawanie i edycja oceny (FR-04)** zawsze jednym zapytaniem upsert:
    ```sql
@@ -117,7 +123,7 @@ Wszystkie tabele używają silnika `InnoDB` oraz `utf8mb4_unicode_ci`.
    ON DUPLICATE KEY UPDATE rating = VALUES(rating);
    ```
 3. **Plakaty TMDB:** URL to `https://image.tmdb.org/t/p/w500` + `poster_path`. Zawsze obsługuj przypadek `poster_path IS NULL` (placeholder).
-4. **Migracje:** każdą zmianę schematu zapisuj jako numerowany plik SQL w `database/migrations/` (np. `003_add_survey_tables.sql`), nigdy nie polegaj wyłącznie na ręcznych zmianach w bazie.
+4. **Migracje:** każdą zmianę schematu zapisuj jako numerowany plik SQL w `database/migrations/` (np. `004_sprint2_ml_and_onboarding.sql`) i synchronizuj z `database/schema.sql`, nigdy nie polegaj wyłącznie na ręcznych zmianach w bazie.
 
 ---
 
@@ -125,28 +131,29 @@ Wszystkie tabele używają silnika `InnoDB` oraz `utf8mb4_unicode_ci`.
 
 1. **Zero sekretów w repozytorium:** dane logowania do MariaDB i klucze API czytamy wyłącznie z pliku `.env` (poza Gitem). Zmiany wymaganych zmiennych zawsze dopisuj do `.env.example` (z pustymi/przykładowymi wartościami).
 2. **Ochrona przed SQL Injection:** używaj wyłącznie **`PDO` z Prepared Statements** (`?` lub `:param`) oraz `PDO::ATTR_EMULATE_PREPARES => false`. Nigdy nie sklejaj zmiennych z `$_GET` / `$_POST` bezpośrednio w SQL.
-3. **Ochrona przed XSS:** każdą dynamiczną wartość w szablonach PHP wypisuj przez `htmlspecialchars((string)$val, ENT_QUOTES, 'UTF-8')`.
+3. **Ochrona przed XSS:** każdą dynamiczną wartość w szablonach PHP wypisuj przez `htmlspecialchars((string)$val, ENT_QUOTES, 'UTF-8')` (helper `e()`).
 4. **Autoryzacja i hasła:**
    - Hashowanie: `password_hash($password, PASSWORD_DEFAULT)` oraz weryfikacja `password_verify()`.
    - Po udanym logowaniu zawsze wywołaj `session_regenerate_id(true)`.
    - Błąd logowania zwraca ogólny komunikat (*„Nieprawidłowy login lub hasło”*) — nie zdradzaj, czy konto istnieje.
    - Niezalogowany użytkownik (Gość) próbujący ocenić film lub wejść na chronioną stronę musi zostać zablokowany i przekierowany do `login.php` (lub otrzymać HTTP `401` dla wywołań `fetch()`).
+   - Każdy formularz i endpoint `POST` musi weryfikować token CSRF (`csrf_field()` / `verify_csrf()`).
 5. **Walidacja ocen (FR-04):** sprawdzaj po stronie PHP zakres `1.0 <= $rating <= 10.0` i normalizuj do 1 miejsca po przecinku (`round($rating, 1)`).
-6. **Komunikacja PHP → ML (Sprint 2+):** wywołania cURL do `http://127.0.0.1:8001` muszą mieć krótki timeout (ok. 2s) i tryb *fail-safe* — niedostępność serwisu ML nie może blokować zapisu oceny ani logowania.
+6. **Komunikacja PHP → ML (Sprint 2+):** wywołania cURL do `ML_SERVICE_URL` (`http://127.0.0.1:8001`) muszą mieć krótki timeout (ok. 2s) i tryb *fail-safe* — niedostępność serwisu ML nie może blokować zapisu ankiety, oceny ani usunięcia oceny, a rekomendacje mają fallback SQL (szczegółowy kontrakt w `docs/SPRINT_2_SPEC.md`).
 7. **Integracja z `app/js/home-data.js`:** strona główna korzysta z adaptera `createHomeDataSource(requests)`. Nowe endpointy JSON dla strony głównej projektuj pod jego kontrakt (`recommendation(currentId)` → obiekt lub `null`, `groups()` → tablica). Wyszukiwanie filmów prowadzi do katalogu, który ładuje wyniki przez `loadCatalogPage(query, page)`.
 
 ---
 
 ## 7. Granice zakresu (Plan 3-sprintowy)
 
-Nie implementuj funkcji z przyszłych sprintów ani odrzuconych wymagań, chyba że użytkownik wyraźnie o to poprosi.
+Nie implementuj funkcji z przyszłych sprintów ani odrzuconych wymagań, chyba że użytkownik wyraźnie o to poprosi. Szczegółowe wymagania i kontrakty dla bieżącego sprintu znajdują się w `docs/SPRINT_2_SPEC.md`.
 
 | Sprint | Wymagania w zakresie |
 | :--- | :--- |
-| **Sprint 1 (aktualny)** | **FR-02** Rejestracja (e-mail, username, hasło), **FR-03** Logowanie (e-mail lub username) + wylogowanie, **FR-04** Katalog/wyszukiwarka filmów + ocenianie i edycja ocen (`1.0–10.0`, krok `0.1`), setup `app/config/` i `app/templates/`, wdrożenie na `dell-server`. |
-| **Sprint 2** | Mikroserwis ML (FastAPI + embeddingi filmów/użytkowników), **FR-01** Początkowa ankieta gatunków (tylko pierwsze logowanie), **FR-08** Ranking ocenionych filmów (sortowanie, edycja, usuwanie), **FR-11** Rekomendacje indywidualne (wykluczanie ocenionych i odrzuconych). |
+| **Sprint 1 (ukończony)** | **FR-02** Rejestracja, **FR-03** Logowanie + wylogowanie, **FR-04** Katalog/wyszukiwarka filmów + ocenianie (`1.0–10.0`, krok `0.1`), `app/config/`, `app/templates/`, `database/schema.sql` i `seed_sample.sql`. |
+| **Sprint 2 (aktualny: 29.11–04.12)** | **SCRUM-19 (FR-01)** Początkowa ankieta gatunków (`app/survey.php`, min. 3 gatunki, tylko pierwsze logowanie), **SCRUM-21 (FR-09)** Filtrowanie katalogu po gatunkach (`app/movies.php`), **SCRUM-14 (FR-08)** Ranking własnych ocen (`app/ranking.php`, `app/delete_rating.php` — sortowanie, edycja, usuwanie), **SCRUM-15 (FR-11)** Rekomendacje indywidualne (`app/index.php`, `app/api/recommendation.php`, `app/api/reject_movie.php`) + **Mikroserwis ML (`ml-service/`)** i migracja `004`. |
 | **Sprint 3** | **FR-07** Grupy stałe i tymczasowe (6h nieaktywności), **FR-06** Dołączanie linkiem 1-kliknięciem, **FR-13** Zarządzanie grupą przez admina, **FR-10** Rekomendacje grupowe (wspólny widok przez JS polling), **NFR** (HTTPS, codzienny backup `mysqldump`, 24h na cofnięcie usunięcia konta, wydajność `< 3s` dla 10 użytkowników). |
-| **v1.2 (Could Have — opcjonalnie)** | **FR-05** Znajomi (nazwa użytkownika / kod znajomego), **FR-09** Filtrowanie po gatunkach. |
+| **v1.2 (Could Have — opcjonalnie)** | **FR-05** Znajomi (nazwa użytkownika / kod znajomego). |
 | **Won't Have (ZAKAZ)** | **FR-12** Koło fortuny — odrzucone z zakresu projektu. |
 
 ---
