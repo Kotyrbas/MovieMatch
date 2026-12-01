@@ -10,7 +10,7 @@ Projekt realizowany iteracyjnie (3 sprinty) w ramach przedmiotu **Inżynieria op
 
 - **FR-02 — Rejestracja konta** (`app/register.php`): walidacja formatu e-maila, długości i znaków nazwy użytkownika, minimalnej długości hasła (min. 8 znaków), sprawdzanie unikalności w MariaDB, hashowanie `password_hash()`, ochrona CSRF.
 - **FR-03 — Logowanie i wylogowanie** (`app/login.php`, `app/logout.php`): logowanie e-mailem lub nazwą użytkownika, `password_verify()`, `session_regenerate_id(true)`, ciasteczko sesyjne `HttpOnly` + `SameSite=Lax`, ogólny komunikat błędu.
-- **FR-04 — Katalog filmów i ocenianie** (`app/movies.php`, `app/movie.php`, `app/rate_movie.php`): paginowany katalog (~8 244 filmy z TMDB), wyszukiwanie po tytule, widok szczegółów (plakat, opis, gatunki, reżyser, obsada, czas trwania), wystawianie i edycja oceny `1,0–10,0` (krok `0,1`) jednym zapytaniem `INSERT ... ON DUPLICATE KEY UPDATE`, blokada oceniania dla Gościa (przekierowanie na `login.php` lub HTTP `401` dla `fetch()`).
+- **FR-04 — Katalog filmów i ocenianie** (`app/movies.php`, `app/movie.php`, `app/rate_movie.php`): paginowany katalog (~8 243 filmy z TMDB), wyszukiwanie po tytule, widok szczegółów (plakat, opis, gatunki, reżyser, obsada, czas trwania), wystawianie i edycja oceny `1,0–10,0` (krok `0,1`) jednym zapytaniem `INSERT ... ON DUPLICATE KEY UPDATE`, blokada oceniania dla Gościa (przekierowanie na `login.php` lub HTTP `401` dla `fetch()`).
 - **Interfejs *mobile-first***: responsywny układ `320px–1920px` (dolny pasek nawigacji `< 1024px`, sidebar `>= 1024px`), ciemny motyw w **Tailwind CSS v4 (Standalone CLI)**, obsługa klawiatury i ARIA.
 
 ---
@@ -78,8 +78,9 @@ DB_PORT=3306
 DB_NAME=moviematch
 DB_USER=root
 DB_PASSWORD=
+ML_SERVICE_URL=http://127.0.0.1:8001
 ```
-*(Pole `TMDB_BEARER_TOKEN` może pozostać puste — jest potrzebne wyłącznie skryptom synchronizacji w `scripts/`.)*
+*(Pole `TMDB_BEARER_TOKEN` może pozostać puste — jest potrzebne wyłącznie skryptom synchronizacji w `scripts/`. Jeśli nie uruchamiasz lokalnie mikroserwisu ML, PHP automatycznie korzysta z trybu fail-safe i fallbacku SQL.)*
 
 ### Krok 4: Uruchomienie aplikacji
 Z katalogu głównego repozytorium uruchom wbudowany serwer PHP wskazując katalog `app` jako root:
@@ -97,7 +98,11 @@ Kluczowe adresy:
 - Rejestracja konta (FR-02): `http://127.0.0.1:8000/register.php`
 - Logowanie (FR-03): `http://127.0.0.1:8000/login.php`
 
-> **Notatka dla członków zespołu (baza produkcyjna ~8 244 filmów):** członkowie zespołu mający dostęp SSH do serwera projektu mogą zamiast lokalnej bazy otworzyć tunel `ssh -L 3307:127.0.0.1:3306 dell-server -N` i ustawić w `.env` `DB_PORT=3307` oraz `DB_USER=moviematch_user`.
+> **Notatka dla członków zespołu (baza produkcyjna ~8 243 filmy + ML z serwera):** członkowie zespołu mający dostęp SSH do serwera projektu mogą jednym poleceniem podpiąć bazę i działający mikroserwis ML bez instalowania Pythona lokalnie:
+> ```bash
+> ssh -L 3307:127.0.0.1:3306 -L 8001:127.0.0.1:8001 dell-server -N
+> ```
+> i ustawić w `.env` `DB_PORT=3307`, `DB_USER=moviematch_user` oraz `ML_SERVICE_URL=http://127.0.0.1:8001`.
 
 ### Opcjonalnie: Przebudowa stylów Tailwind CSS v4
 Skompilowany plik `app/css/output.css` znajduje się już w repozytorium — do uruchomienia aplikacji **nie trzeba instalować Node.js ani Tailwind CLI**.  
@@ -120,9 +125,12 @@ for f in app/*.php app/config/*.php app/templates/*.php; do php -l "$f"; done
 
 ## Dokumentacja projektu
 
+- **[Specyfikacja Sprintu 2 (aktualny)](docs/SPRINT_2_SPEC.md)** — zadania z Jiry (`SCRUM-19`, `SCRUM-21`, `SCRUM-14`, `SCRUM-15`), migracja `004` i kryteria akceptacji.
+- **[Jak korzystać z mikroserwisu ML (API)](docs/ML_API.md)** — poradnik integracji dla PHP/Frontendu, tunel SSH, przykłady `curl` i gotowy klient PHP.
+- **[Plan działania i architektura (3 sprinty)](docs/PLAN_DZIALANIA.md)** — diagramy przepływu, aktualny schemat ERD bazy danych (14 tabel), roadmapa.
 - **[Raport ze Sprintu 1 (Lab 8)](docs/SPRINT_1_RAPORT.md)** — Sprint Goal, Sprint Backlog, dowody weryfikacji i podsumowanie użycia AI.
-- **[Plan działania i architektura (3 sprinty)](docs/PLAN_DZIALANIA.md)** — diagramy przepływu, schemat ERD bazy danych, roadmapa.
 - **[Instrukcje dla agentów AI](AGENTS.md)** — kontrakt techniczny, design system i zasady bezpieczeństwa.
+- **[Mikroserwis ML — administracja i wdrożenie](ml-service/README.md)** — instalacja, generowanie wektorów i usługa `systemd`.
 - **[Poradnik Git i GitHub dla zespołu](docs/GIT_TUTORIAL.md)**
 - Dokumentacja i wyniki testów widoków: [Strona główna](docs/HOMEPAGE.md) · [Rejestracja](docs/REGISTRATION.md) · [Logowanie](docs/LOGIN.md) · [Katalog i ocenianie (FR-04)](docs/MOVIE_RATING.md)
 - Makiety referencyjne UI: [`docs/atlas_moviematch/`](docs/atlas_moviematch/)

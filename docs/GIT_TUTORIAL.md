@@ -119,7 +119,7 @@ Możesz (a nawet powinieneś!) robić kilka mniejszych commitów w trakcie pracy
   git add .
   git commit -m "FR-02: Dodanie formularza rejestracji"
   ```
-  *(Jeśli chcesz dodać tylko jeden konkretny plik, zamiast `git add .` wpisz `git add web/register.php`).*
+  *(Jeśli chcesz dodać tylko jeden konkretny plik, zamiast `git add .` wpisz `git add app/register.php`).*
 
 ### Krok 5: Wyślij swoją gałąź na GitHuba (Push)
 Sam Commit zapisuje kod **tylko na Twoim komputerze**. Żeby zespół go zobaczył, musisz go wysłać na GitHuba:

@@ -10,7 +10,7 @@
 **MovieMatch** to responsywna aplikacja webowa (*mobile-first*) służąca do oceniania filmów oraz rekomendowania tytułów **indywidualnie** i **w grupie znajomych** na podstawie algorytmu uczenia maszynowego (wektorów filmów i wektorów preferencji użytkowników).
 
 **Status sprintów:**
-- **Sprint 1 (ukończony — zob. [SPRINT_1_RAPORT.md](SPRINT_1_RAPORT.md)):** rejestracja (**FR-02**), logowanie/wylogowanie (**FR-03**), katalog ~8 244 filmów TMDB + ocenianie `1,0–10,0` krok `0,1` (**FR-04**).
+- **Sprint 1 (ukończony — zob. [SPRINT_1_RAPORT.md](SPRINT_1_RAPORT.md)):** rejestracja (**FR-02**), logowanie/wylogowanie (**FR-03**), katalog ~8 243 filmów TMDB + ocenianie `1,0–10,0` krok `0,1` (**FR-04**).
 - **Cel Sprintu 2 (aktualny — szczegóły w [SPRINT_2_SPEC.md](SPRINT_2_SPEC.md)):**
   1. Początkowa ankieta ulubionych gatunków przy pierwszym logowaniu (**FR-01 / SCRUM-19**),
   2. Filtrowanie katalogu filmów po gatunkach (**FR-09 / SCRUM-21**),
@@ -139,7 +139,7 @@ sequenceDiagram
 
 Wszystkie tabele działają na silniku **`InnoDB`** z kodowaniem **`utf8mb4_unicode_ci`**.
 
-### 4.1. Diagram relacji (stan na Sprint 1)
+### 4.1. Diagram relacji (stan aktualny — Sprint 2, 14 tabel)
 
 ```mermaid
 erDiagram
@@ -149,6 +149,7 @@ erDiagram
         varchar email UK
         varchar password_hash
         tinyint is_active
+        int rated_movies_count
         timestamp created_at
         timestamp updated_at
     }
@@ -211,6 +212,42 @@ erDiagram
         int keyword_id PK
     }
 
+    USER_ONBOARDING_SURVEYS {
+        int id PK
+        int user_id UK
+        tinyint is_completed
+        datetime completed_at
+    }
+
+    USER_ONBOARDING_GENRES {
+        int id PK
+        int survey_id FK
+        int user_id FK
+        int genre_id FK
+    }
+
+    USER_ONBOARDING_MOVIE_RESPONSES {
+        int id PK
+        int survey_id FK
+        int user_id FK
+        int movie_id FK
+        tinyint seen
+        tinyint liked
+    }
+
+    USER_REJECTED_MOVIES {
+        int user_id PK
+        int movie_id PK
+        timestamp rejected_at
+    }
+
+    USER_VECTORS {
+        int user_id PK
+        mediumblob vector
+        smallint vector_dim
+        timestamp updated_at
+    }
+
     USERS ||--o{ RATINGS : "wystawia"
     MOVIES ||--o{ RATINGS : "otrzymuje"
     MOVIES ||--o{ MOVIE_GENRES : "ma"
@@ -219,6 +256,14 @@ erDiagram
     ACTORS ||--o{ MOVIE_ACTORS : "gra"
     MOVIES ||--o{ MOVIE_KEYWORDS : "opisany przez tmdb_id"
     KEYWORDS ||--o{ MOVIE_KEYWORDS : "nalezy"
+    USERS ||--o| USER_ONBOARDING_SURVEYS : "wypelnia"
+    USER_ONBOARDING_SURVEYS ||--o{ USER_ONBOARDING_GENRES : "zawiera"
+    GENRES ||--o{ USER_ONBOARDING_GENRES : "wybrany"
+    USER_ONBOARDING_SURVEYS ||--o{ USER_ONBOARDING_MOVIE_RESPONSES : "zawiera"
+    MOVIES ||--o{ USER_ONBOARDING_MOVIE_RESPONSES : "oceniony w ankiecie"
+    USERS ||--o{ USER_REJECTED_MOVIES : "odrzuca"
+    MOVIES ||--o{ USER_REJECTED_MOVIES : "odrzucony"
+    USERS ||--o| USER_VECTORS : "ma wektor ML"
 ```
 
 ### 4.2. Ważne detale techniczne bazy
@@ -283,8 +328,8 @@ erDiagram
 * [x] Kontrolka oceniania w interfejsie (*mobile-first*): suwak `<input type="range" min="1" max="10" step="0.1">` zsynchronizowany z polem liczbowym / podglądem wartości (np. `7.4`).
 
 ### Zadanie równoległe (przygotowanie pod Sprint 2 — ML)
-* [ ] Utworzenie szkieletu katalogu `ml-service/` (Python 3.11 + `venv`).
-* [ ] Prototyp skryptu budującego wektory filmów na podstawie `movies` (`overview`, `director`, `release_year`), `actors` (`movie_actors`), `genres` oraz `keywords`.
+* [x] Utworzenie i wdrożenie mikroserwisu `ml-service/` (Python 3.11 + FastAPI + `numpy`, instrukcja użycia w [ML_API.md](ML_API.md)).
+* [x] Skrypt offline `ml-service/build_embeddings.py` generujący hybrydowe wektory **403D** dla wszystkich ~8 243 filmów (`overview`, `director`, `release_year`, `actors`, `genres`, `keywords`).
 
 ---
 
@@ -295,12 +340,13 @@ MovieMatch/
 ├── docs/
 │   ├── PLAN_DZIALANIA.md        # Ten dokument (architektura i plan 3 sprintów)
 │   ├── SPRINT_2_SPEC.md         # Szczegółowy kontrakt zadań Sprintu 2 (Jira + API + ML)
+│   ├── ML_API.md                # Jak korzystać z mikroserwisu ML (poradnik dla zespołu PHP/Frontend)
 │   ├── SPRINT_1_RAPORT.md       # Raport z realizacji Sprintu 1 (Lab 8)
 │   ├── GIT_TUTORIAL.md          # Poradnik Git i GitHub dla zespołu (Desktop + Terminal)
 │   ├── HOMEPAGE.md / LOGIN.md / REGISTRATION.md / MOVIE_RATING.md
 │   └── atlas_moviematch/        # Zaakceptowane makiety referencyjne UI (PNG)
 ├── database/
-│   ├── schema.sql               # Kompletny schemat bazy (uruchomienie od zera)
+│   ├── schema.sql               # Kompletny schemat bazy (14 tabel + triggery)
 │   ├── seed_sample.sql          # 30 przykładowych filmów + gatunki + obsada
 │   └── migrations/              # Numerowane migracje SQL (002, 003, 004...)
 ├── scripts/                     # Skrypty synchronizacji danych z TMDB (Python)
@@ -324,7 +370,7 @@ MovieMatch/
 │   ├── movies.php / movie.php   # FR-04 + FR-09: Katalog, wyszukiwarka, filtry gatunków i szczegóły
 │   ├── rate_movie.php           # FR-04: Dodanie i edycja oceny
 │   └── ranking.php / delete_rating.php # (Sprint 2) FR-08: Ranking własnych ocen + usuwanie
-├── ml-service/                  # Mikroserwis ML w Pythonie / FastAPI (Sprint 2+)
+├── ml-service/                  # Mikroserwis ML w Pythonie / FastAPI (gotowy na main)
 ├── AGENTS.md                    # Twardy kontrakt i instrukcje dla agentów AI zespołu
 ├── .env.example                 # Szablon zmiennych środowiskowych (bez haseł!)
 └── .gitignore
@@ -337,7 +383,7 @@ MovieMatch/
 | Sprint | Główny cel | Zakres funkcjonalny i techniczny |
 | :--- | :--- | :--- |
 | **Sprint 1** *(ukończony)* | **Fundamenty, Autoryzacja i Ocenianie** | • **FR-02** Rejestracja konta (walidacja, unikalność, hashowanie haseł)<br>• **FR-03** Logowanie (e-mail lub nazwa użytkownika) i wylogowanie<br>• **FR-04** Katalog/wyszukiwarka filmów + wystawianie i edycja ocen (`1.0–10.0` z krokiem `0.1`)<br>• Responsywny layout *mobile-first*, `database/schema.sql`, `seed_sample.sql`, raport Lab 8 |
-| **Sprint 2** *(aktualny: 29.11–04.12)* | **Silnik ML, Ankieta, Filtry, Ranking i Rekomendacje Indywidualne** | • **SCRUM-19 (FR-01)** Początkowa ankieta ulubionych gatunków (`survey.php`, min. 3 gatunki + opcjonalne filmy, tylko pierwsze logowanie)<br>• **SCRUM-21 (FR-09)** Filtrowanie katalogu filmów po gatunkach (`movies.php` + panel „Kategorie / Filtry”)<br>• **SCRUM-14 (FR-08)** Widok rankingu ocenionych filmów użytkownika (`ranking.php` — sortowanie po ocenie/dacie, edycja i usuwanie ocen)<br>• **SCRUM-15 (FR-11)** Dobieranie indywidualne filmu (`index.php` + API — wykluczanie ocenionych i odrzuconych, losowanie kolejnego)<br>• Uruchomienie mikroserwisu **ML (`ml-service/` — FastAPI + `numpy`)**, migracja `004` (`user_onboarding_*`, `user_rejected_movies`, `user_vectors`) oraz klient fail-safe `ml_client.php`<br>• *Szczegółowa specyfikacja w [SPRINT_2_SPEC.md](SPRINT_2_SPEC.md)* |
+| **Sprint 2** *(aktualny: 29.11–04.12)* | **Silnik ML, Ankieta, Filtry, Ranking i Rekomendacje Indywidualne** | • **Gotowe:** Mikroserwis **ML (`ml-service/` — FastAPI + `numpy`)** i migracja `004` (`user_onboarding_*`, `user_rejected_movies`, `user_vectors`)<br>• **SCRUM-19 (FR-01)** Początkowa ankieta ulubionych gatunków (`survey.php`, min. 3 gatunki + opcjonalne filmy, tylko pierwsze logowanie)<br>• **SCRUM-21 (FR-09)** Filtrowanie katalogu filmów po gatunkach (`movies.php` + panel „Kategorie / Filtry”)<br>• **SCRUM-14 (FR-08)** Widok rankingu ocenionych filmów użytkownika (`ranking.php` — sortowanie po ocenie/dacie, edycja i usuwanie ocen)<br>• **SCRUM-15 (FR-11)** Dobieranie indywidualne filmu (`index.php` + API + `ml_client.php` — wykluczanie ocenionych i odrzuconych, losowanie kolejnego)<br>• *Szczegóły w [SPRINT_2_SPEC.md](SPRINT_2_SPEC.md) oraz [ML_API.md](ML_API.md)* |
 | **Sprint 3** | **Sesje Grupowe, Wymagania NFR i Finalizacja v1.0** | • **FR-07** Tworzenie grupy (stała lub tymczasowa z automatycznym usuwaniem po 6h nieaktywności)<br>• **FR-06** Dołączanie do grupy linkiem jednym kliknięciem<br>• **FR-13** Zarządzanie grupą przez administratora (usuwanie członków, zmiana nazwy, usuwanie grupy)<br>• **FR-10** Dobieranie grupowe filmu + synchronizacja widoku w pokoju (polling JS co 1–2s)<br>• **NFR:** szyfrowanie **HTTPS** (Caddy/Nginx + Let's Encrypt), automatyczny codzienny backup bazy (`cron` + `mysqldump`), usuwanie konta z **24h czasem na cofnięcie**, testy mobile-first i wydajności (< 3s przy 10 użytkownikach) |
 
 * **Opcjonalnie (Wersja 1.2 — *Could Have*, jeśli zostanie czas w Sprincie 3):**
@@ -356,7 +402,7 @@ MovieMatch/
 - [x] Zalogowany użytkownik może wystawić ocenę w skali `1.0–10.0` (np. `7.4`) i później ją edytować — w tabeli `ratings` istnieje zawsze maksymalnie 1 rekord dla pary `(user_id, movie_id)`.
 - [x] Widoki są w pełni czytelne i wygodne na ekranie telefonu (*mobile-first*).
 - [x] Brak haseł w repozytorium Git (wszystko w `.env`).
-- [ ] Publiczne wdrożenie aplikacji WWW z HTTPS na `Dell-Server` *(baza MariaDB działa na `Dell-Server`, aplikacja przetestowana lokalnie z bazą; serwer WWW + HTTPS zgodnie z planem w Sprincie 3)*.
+- [ ] Publiczne wdrożenie aplikacji WWW z HTTPS na `Dell-Server` *(baza MariaDB i mikroserwis ML działają na `Dell-Server`, aplikacja WWW działa testowo; szyfrowanie HTTPS i cron backupy zgodnie z planem w Sprincie 3)*.
 
 ---
 
@@ -367,8 +413,8 @@ MovieMatch/
 3. **Zawsze escapujemy dane przy wypisywaniu w HTML** — używamy `htmlspecialchars($tekst, ENT_QUOTES, 'UTF-8')` (ochrona przed *XSS*).
 4. **Style w Tailwind CSS v4** — edytujemy tylko `app/css/input.css` i klasy w HTML/PHP, a potem przebudowujemy `app/css/output.css` przez CLI (nigdy nie edytujemy `output.css` ręcznie).
 5. **Praca na gałęziach (Git) i z AI agentami** — nie wrzucamy niedokończonego kodu prosto na `main` (poradnik w [GIT_TUTORIAL.md](GIT_TUTORIAL.md)). Jeśli pracujesz z agentem AI, wskaż mu plik [`AGENTS.md`](../AGENTS.md) w katalogu głównym repo.
-6. **Lokalne połączenie z bazą na serwerze:**
+6. **Lokalne połączenie z bazą i mikroserwisem ML na serwerze (jedną komendą):**
    ```bash
-   ssh -L 3307:127.0.0.1:3306 dell-server -N
+   ssh -L 3307:127.0.0.1:3306 -L 8001:127.0.0.1:8001 dell-server -N
    ```
-   Po odpaleniu tunelu baza MariaDB z serwera jest dostępna lokalnie pod `127.0.0.1:3307`.
+   Po odpaleniu tunelu baza MariaDB jest dostępna lokalnie pod `127.0.0.1:3307`, a mikroserwis ML pod `http://127.0.0.1:8001` (instrukcja użycia w [ML_API.md](ML_API.md)).
