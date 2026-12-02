@@ -10,6 +10,8 @@
   <script src="../js/home-data.js" defer></script>
   <script src="../js/movie-rating-data.js" defer></script>
   <script src="../js/movie-catalog-data.js" defer></script>
+  <script src="../js/movie-posters.js" defer></script>
+  <script src="../js/movie-search.js" defer></script>
   <script src="../js/catalog-filters.js" defer></script>
   <script src="../js/movies.js" defer></script>
 </head>
@@ -47,7 +49,7 @@
       </a>
     </div>
 
-    <form id="catalog-search" action="movies.html" method="get" role="search" class="app-search">
+    <form id="catalog-search" action="movies.html" method="get" role="search" class="app-search" data-movie-search="demo">
       <label for="catalog-query" class="sr-only">Szukaj filmów po tytule</label>
       <button type="submit" aria-label="Szukaj">
         <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
@@ -163,7 +165,7 @@
     <li class="card-surface flex min-w-0 flex-col overflow-hidden rounded-[0.875rem] lg:rounded-2xl">
       <div class="relative grid h-[7.125rem] shrink-0 place-items-center bg-linear-to-br from-raised to-page sm:h-44 xl:h-[15.5rem]">
         <div class="grid justify-items-center gap-2 text-sm text-muted" data-poster-fallback><svg class="icon size-8 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>Brak plakatu</div>
-        <img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="" width="320" height="260" loading="lazy" decoding="async" class="absolute inset-0 size-full object-cover object-[center_22%] xl:object-center" data-poster hidden>
+        <img alt="" width="320" height="260" loading="lazy" decoding="async" class="movie-poster" data-poster hidden>
       </div>
       <div class="flex flex-1 flex-col px-3 pt-2.5 pb-2.5 lg:p-3.5">
         <h2 class="text-[1.1875rem] leading-tight font-bold tracking-[-0.018em] wrap-anywhere" data-title></h2>

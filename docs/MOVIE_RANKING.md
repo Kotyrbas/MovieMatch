@@ -24,7 +24,7 @@ Ranking korzysta z tych samych ocen demonstracyjnych co katalog i szczegóły fi
 
 ## Podłączenie widoku PHP
 
-W docelowym `ranking.php` zespół PHP ochroni stronę istniejącą sesją i osadzi treść `#ranking-content` we wspólnych szablonach aplikacji. Należy zachować identyfikatory kontrolek, szablon `#ranking-row` i symbole używane przez dialogi. Po załadowaniu `movie-rating-dialog.js` i `ranking.js` należy wywołać `initializeMovieRanking(root, dataSource)` z danymi bieżącego użytkownika. Atrybut `data-ranking-demo` uruchamia dane demonstracyjne i jest używany w statycznym widoku.
+W docelowym `ranking.php` zespół PHP ochroni stronę istniejącą sesją i osadzi treść `#ranking-content` we wspólnych szablonach aplikacji. Należy zachować identyfikatory kontrolek, szablon `#ranking-row` i symbole używane przez dialogi. Wspólny nagłówek ładuje `movie-posters.js`. Po załadowaniu `movie-rating-dialog.js` i `ranking.js` należy wywołać `initializeMovieRanking(root, dataSource)` z danymi bieżącego użytkownika. Atrybut `data-ranking-demo` uruchamia dane demonstracyjne i jest używany w statycznym widoku.
 
 | Operacja adaptera | Kontrakt frontendu |
 | --- | --- |

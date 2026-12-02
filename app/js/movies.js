@@ -100,18 +100,9 @@ function renderMovie(movie, index, page) {
   detailsLink.setAttribute("aria-label", `Pokaż film: ${movie.title}`);
   renderCardRating(card, movie.userRating);
 
-  if (movie.poster) {
-    const image = card.querySelector("[data-poster]");
-    const fallback = card.querySelector("[data-poster-fallback]");
-    image.addEventListener("error", () => {
-      image.hidden = true;
-      fallback.hidden = false;
-    }, { once: true });
-    image.loading = index < 4 ? "eager" : "lazy";
-    image.src = movie.poster;
-    image.hidden = false;
-    fallback.hidden = true;
-  }
+  const image = card.querySelector("[data-poster]");
+  image.loading = index < 4 ? "eager" : "lazy";
+  showMoviePoster(image, card.querySelector("[data-poster-fallback]"), movie.poster);
 
   return card;
 }

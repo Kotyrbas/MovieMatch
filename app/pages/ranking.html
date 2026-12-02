@@ -10,6 +10,8 @@
   <script src="../js/home-data.js" defer></script>
   <script src="../js/movie-rating-data.js" defer></script>
   <script src="../js/movie-catalog-data.js" defer></script>
+  <script src="../js/movie-posters.js" defer></script>
+  <script src="../js/movie-search.js" defer></script>
   <script src="../js/movie-rating-dialog.js" defer></script>
   <script src="../js/ranking.js" defer></script>
 </head>
@@ -46,7 +48,7 @@
       </a>
     </div>
 
-    <form id="ranking-search" action="movies.html" method="get" role="search" class="app-search">
+    <form id="ranking-search" action="movies.html" method="get" role="search" class="app-search" data-movie-search="demo">
       <label for="ranking-query" class="sr-only">Szukaj filmów po tytule</label>
       <button type="submit" aria-label="Szukaj">
         <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
@@ -112,7 +114,7 @@
             <svg class="icon mb-0.5 size-6 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
             Brak plakatu
           </span>
-          <img alt="" width="160" height="100" loading="lazy" decoding="async" class="absolute inset-0 size-full object-cover object-[center_30%]" data-poster hidden>
+          <img alt="" width="160" height="100" loading="lazy" decoding="async" class="movie-poster" data-poster hidden>
         </div>
         <div class="col-start-2 row-start-1 min-w-0 self-end lg:self-center">
           <h2 class="leading-tight font-bold wrap-anywhere lg:text-2xl">

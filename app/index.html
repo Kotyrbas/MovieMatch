@@ -10,6 +10,8 @@
   <script src="./js/home-data.js" defer></script>
   <script src="./js/movie-rating-data.js" defer></script>
   <script src="./js/movie-catalog-data.js" defer></script>
+  <script src="./js/movie-posters.js" defer></script>
+  <script src="./js/movie-search.js" defer></script>
   <script src="./js/personal-recommendations.js" defer></script>
   <script src="./js/main.js" defer></script>
 </head>
@@ -47,7 +49,7 @@
       </a>
     </div>
 
-    <form id="title-search" action="./pages/movies.html" method="get" role="search" class="app-search">
+    <form id="title-search" action="./pages/movies.html" method="get" role="search" class="app-search" data-movie-search="demo">
       <label for="title-query" class="sr-only">Szukaj filmów po tytule</label>
       <button type="submit" aria-label="Szukaj">
         <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
@@ -119,7 +121,7 @@
           </div>
           <picture class="pointer-events-none absolute inset-0">
             <source id="film-mobile" media="(width < 48rem)">
-            <img id="film-cover" width="405" height="369" alt="" fetchpriority="high" class="block size-full object-cover object-center" hidden>
+            <img id="film-cover" width="405" height="369" alt="" fetchpriority="high" class="movie-poster" hidden>
           </picture>
         </div>
         <div class="min-w-0 px-[1.0625rem] pt-[0.875rem] pb-[1.125rem] md:col-start-1 md:row-start-1 md:flex md:flex-col md:justify-center md:p-6 lg:px-[1.625rem]">
@@ -158,7 +160,7 @@
               <svg class="icon size-8 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
               Brak plakatu
             </div>
-            <img alt="" width="320" height="260" loading="lazy" decoding="async" class="absolute inset-0 size-full object-cover object-[center_22%] xl:object-center" data-popular-poster hidden>
+            <img alt="" width="320" height="260" loading="lazy" decoding="async" class="movie-poster" data-popular-poster hidden>
           </div>
           <div class="flex flex-1 flex-col px-3 pt-2.5 pb-2.5 lg:p-3.5">
             <h3 class="text-[1.1875rem] leading-tight font-bold tracking-[-0.018em] wrap-anywhere" data-popular-title></h3>
