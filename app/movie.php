@@ -190,7 +190,7 @@ require __DIR__ . '/templates/header.php';
               alt="<?= e('Plakat filmu ' . $movie['title']) ?>"
               width="448"
               height="480"
-              class="absolute inset-0 size-full object-cover"
+              class="movie-poster"
               data-poster
             >
           <?php endif; ?>

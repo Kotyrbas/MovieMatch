@@ -4,6 +4,8 @@
 
 Strona umożliwia przeglądanie przykładowych propozycji filmowych, wyszukiwanie tytułów i podgląd grup. Układ ma nawigację boczną na komputerze i dolny pasek na węższych ekranach.
 
+Wspólna wyszukiwarka pokazuje do pięciu tytułów podczas pisania. Strzałki wybierają propozycję, Enter otwiera wybrany film, a Escape zamyka listę. Enter bez zaznaczenia otwiera pełne wyniki w katalogu. Widoki PHP korzystają z istniejącej odpowiedzi JSON `movies.php`. Wersja demonstracyjna wyszukuje w lokalnym katalogu i uwzględnia wybrane gatunki. Plakaty są wyświetlane w całości. Przy ładowaniu, braku lub błędzie obrazu widoczny jest zastępnik.
+
 ## Technologie i pliki
 
 Frontend używa HTML5, Tailwind CSS v4 (Standalone CLI) i Vanilla JavaScript. Strona i jej zasoby działają lokalnie.

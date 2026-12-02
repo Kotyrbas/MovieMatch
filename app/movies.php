@@ -146,7 +146,7 @@ require __DIR__ . '/templates/header.php';
                     height="260"
                     loading="<?= $index < 4 ? 'eager' : 'lazy' ?>"
                     decoding="async"
-                    class="absolute inset-0 size-full object-cover object-[center_22%] xl:object-center"
+                    class="movie-poster"
                     data-poster
                   >
                 <?php endif; ?>

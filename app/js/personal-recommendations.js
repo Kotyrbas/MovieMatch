@@ -48,23 +48,11 @@ function initializePersonalRecommendations(root, dataSource, {
     return state.action ?? stateTitle;
   }
 
-  function hidePoster() {
-    filmCover.hidden = true;
-    posterFallback.hidden = false;
-  }
-
   function showPoster(film) {
     if (film.mobileCover && film.cover) mobileCover.srcset = film.mobileCover;
     else mobileCover.removeAttribute("srcset");
-    if (!film.cover) {
-      filmCover.removeAttribute("src");
-      hidePoster();
-      return;
-    }
     filmCover.alt = film.alt || `Plakat filmu ${film.title}`;
-    filmCover.src = film.cover;
-    filmCover.hidden = false;
-    posterFallback.hidden = true;
+    showMoviePoster(filmCover, posterFallback, film.cover ?? null);
   }
 
   function localFilmLink(film) {
@@ -166,7 +154,6 @@ function initializePersonalRecommendations(root, dataSource, {
     }
   }
 
-  filmCover.addEventListener("error", hidePoster);
   next.addEventListener("click", () => update("reject", next));
   reset.addEventListener("click", () => update("reset", reset));
   retry.addEventListener("click", () => update("load", retry));

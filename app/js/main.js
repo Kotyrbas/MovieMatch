@@ -326,17 +326,7 @@ function showPopularMovies(movies) {
     card.querySelector("[data-popular-title]").textContent = movie.title;
     card.querySelector("[data-popular-meta]").textContent = movie.meta ?? "";
     card.querySelector("[data-popular-link]").href = demoFilmDetailsHref(movie);
-    if (movie.poster) {
-      const poster = card.querySelector("[data-popular-poster]");
-      const fallback = card.querySelector("[data-popular-fallback]");
-      poster.addEventListener("error", () => {
-        poster.hidden = true;
-        fallback.hidden = false;
-      }, { once: true });
-      poster.src = movie.poster;
-      poster.hidden = false;
-      fallback.hidden = true;
-    }
+    showMoviePoster(card.querySelector("[data-popular-poster]"), card.querySelector("[data-popular-fallback]"), movie.poster);
     list.append(card);
   }
   document.querySelector("#popular-movies").hidden = movies.length === 0;

@@ -50,15 +50,8 @@ function renderMovieDetails(movie) {
   movieOverview.textContent = movie.overview || "Opis niedostępny.";
   movieOverview.classList.toggle("text-muted", !movie.overview);
 
-  if (movie.poster) {
-    moviePoster.addEventListener("error", () => {
-      moviePoster.hidden = true;
-      moviePosterFallback.hidden = false;
-    }, { once: true });
-    moviePoster.src = movie.poster;
-    moviePoster.hidden = false;
-    moviePosterFallback.hidden = true;
-  }
+  moviePoster.alt = `Plakat filmu ${movie.title}`;
+  showMoviePoster(moviePoster, moviePosterFallback, movie.poster ?? null);
 
   prepareMovieRating(movie);
 }

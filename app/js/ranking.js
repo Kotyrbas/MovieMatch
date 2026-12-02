@@ -79,15 +79,7 @@ function initializeMovieRanking(root, dataSource) {
       date.hidden = false;
     }
 
-    if (movie.poster) {
-      image.addEventListener("error", () => {
-        image.hidden = true;
-        fallback.hidden = false;
-      }, { once: true });
-      image.src = movie.poster;
-      image.hidden = false;
-      fallback.hidden = true;
-    }
+    showMoviePoster(image, fallback, movie.poster);
 
     trigger.dataset.movieId = movie.id;
     trigger.setAttribute("aria-label", `Opcje oceny filmu ${movie.title}`);

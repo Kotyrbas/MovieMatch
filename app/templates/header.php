@@ -33,6 +33,8 @@ $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' 
   <title><?= e($pageTitle) ?></title>
   <link rel="stylesheet" href="css/output.css">
   <script src="js/catalog-navigation.js" defer></script>
+  <script src="js/movie-posters.js" defer></script>
+  <script src="js/movie-search.js" defer></script>
   <?php foreach ($extraScripts as $scriptPath): ?>
     <script src="<?= e($scriptPath) ?>" defer></script>
   <?php endforeach; ?>
@@ -50,7 +52,7 @@ $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' 
       </a>
     </div>
 
-    <form id="<?= e($navPrefix) ?>-search" action="movies.php" method="get" role="search" class="app-search">
+    <form id="<?= e($navPrefix) ?>-search" action="movies.php" method="get" role="search" class="app-search" data-movie-search>
       <label for="<?= e($navPrefix) ?>-query" class="sr-only">Szukaj filmów po tytule</label>
       <button type="submit" aria-label="Szukaj">
         <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
