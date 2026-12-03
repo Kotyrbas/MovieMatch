@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
+require_once __DIR__ . '/config/ml_client.php';
 
 start_session();
 
@@ -90,6 +91,9 @@ try {
 
     $savedRating = upsert_movie_rating($pdo, $user['id'], $movieId, $validatedRating);
     $formattedRating = format_rating_pl($savedRating);
+
+    // Fail-safe przeliczenie wektora użytkownika po zapisie oceny w MariaDB
+    ml_recompute_user($user['id']);
 
     if (wants_json()) {
         json_response([

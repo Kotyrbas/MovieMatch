@@ -5,24 +5,36 @@ declare(strict_types=1);
  * Wspólny nagłówek aplikacji (mobile-first + sidebar desktop >= 1024px).
  *
  * Oczekiwane zmienne przed dołączeniem:
- * - string $pageTitle      (wymagane)
- * - string $activeNav      ('home' | 'movies' | 'movie')
- * - string $searchQuery    (opcjonalne, domyślnie '')
- * - string $catalogHref    (opcjonalne, domyślnie 'movies.php')
- * - string $mainId         (opcjonalne, domyślnie 'main-content')
+ * - string $pageTitle          (wymagane)
+ * - string $activeNav          ('home' | 'movies' | 'movie' | 'ranking')
+ * - string $searchQuery        (opcjonalne, domyślnie '')
+ * - list<int> $searchGenreIds  (opcjonalne, aktywne gatunki przekazywane w wyszukiwarce)
+ * - string $catalogHref        (opcjonalne, domyślnie 'movies.php')
+ * - string $catalogFilterHref  (opcjonalne, domyślnie 'movies.php#filters')
+ * - string $mainId             (opcjonalne, domyślnie 'main-content')
+ * - string $mainAttrs          (opcjonalne, dodatkowe atrybuty HTML na elemencie <main>)
  * - list<string> $extraScripts (opcjonalne, ścieżki względne względem app/, np. 'js/movie-rating-php.js')
  */
 
 $pageTitle = $pageTitle ?? 'MovieMatch';
 $activeNav = $activeNav ?? 'home';
 $searchQuery = $searchQuery ?? '';
+$searchGenreIds = $searchGenreIds ?? [];
 $catalogHref = $catalogHref ?? 'movies.php';
+$catalogFilterHref = $catalogFilterHref ?? 'movies.php#filters';
 $mainId = $mainId ?? 'main-content';
+$mainAttrs = $mainAttrs ?? '';
 $extraScripts = $extraScripts ?? [];
 $user = current_user();
-$navPrefix = $activeNav === 'movie' ? 'movie' : ($activeNav === 'movies' ? 'catalog' : 'app');
+$navPrefix = match ($activeNav) {
+    'movie' => 'movie',
+    'movies' => 'catalog',
+    'ranking' => 'ranking',
+    default => 'app',
+};
 $isMoviesSection = $activeNav === 'movies' || $activeNav === 'movie';
 $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' ? 'location' : '');
+$isCatalogFilterDialogPage = $activeNav === 'movies';
 ?>
 <!doctype html>
 <html lang="pl" class="app-viewport">
@@ -66,6 +78,9 @@ $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' 
         value="<?= e($searchQuery) ?>"
         placeholder="Szukaj filmów po tytule"
       >
+      <?php foreach ($searchGenreIds as $searchGenreId): ?>
+        <input type="hidden" name="genres[]" value="<?= e((string) (int) $searchGenreId) ?>">
+      <?php endforeach; ?>
     </form>
 
     <button
@@ -84,7 +99,8 @@ $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' 
           <p class="font-semibold text-ink wrap-anywhere"><?= e($user['username']) ?></p>
         </div>
         <div class="pt-1">
-          <a href="movies.php" class="panel-action">Katalog filmów</a>
+          <a href="ranking.php" class="panel-action"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>Moje recenzje</a>
+          <a href="movies.php" class="panel-action"<?= $activeNav === 'movies' ? ' aria-current="page"' : '' ?>>Katalog filmów</a>
           <form action="logout.php" method="post" class="mt-1 border-t border-line pt-1">
             <?= csrf_field() ?>
             <button type="submit" class="panel-action">Wyloguj się</button>
@@ -116,9 +132,15 @@ $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' 
           </button>
         </li>
         <li>
-          <button type="button" class="side-link" aria-label="Kategorie — niedostępne" disabled>
-            <svg class="icon" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie
-          </button>
+          <?php if ($isCatalogFilterDialogPage): ?>
+            <button type="button" class="side-link" aria-haspopup="dialog" aria-controls="catalog-filter-dialog" data-open-filters>
+              <svg class="icon" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie
+            </button>
+          <?php else: ?>
+            <a href="<?= e($catalogFilterHref) ?>" class="side-link">
+              <svg class="icon" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie
+            </a>
+          <?php endif; ?>
         </li>
         <li>
           <a href="index.php#groups" class="side-link">
@@ -126,12 +148,12 @@ $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' 
           </a>
         </li>
         <li>
-          <button type="button" class="side-link" aria-label="Moje recenzje — wkrótce w Sprincie 2" disabled>
+          <a href="ranking.php" class="side-link"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>
             <svg class="icon" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje
-          </button>
+          </a>
         </li>
       </ul>
     </nav>
   </aside>
 
-  <main id="<?= e($mainId) ?>" tabindex="-1" class="app-main">
+  <main id="<?= e($mainId) ?>" tabindex="-1" class="app-main"<?= $mainAttrs !== '' ? ' ' . $mainAttrs : '' ?>>

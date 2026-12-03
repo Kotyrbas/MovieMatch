@@ -3,8 +3,15 @@ declare(strict_types=1);
 
 $activeNav = $activeNav ?? 'home';
 $catalogHref = $catalogHref ?? 'movies.php';
-$navPrefix = $activeNav === 'movie' ? 'movie' : ($activeNav === 'movies' ? 'catalog' : 'app');
+$catalogFilterHref = $catalogFilterHref ?? 'movies.php#filters';
+$navPrefix = match ($activeNav) {
+    'movie' => 'movie',
+    'movies' => 'catalog',
+    'ranking' => 'ranking',
+    default => 'app',
+};
 $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' ? 'location' : '');
+$isCatalogFilterDialogPage = $activeNav === 'movies';
 ?>
   </main>
 
@@ -23,7 +30,12 @@ $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' 
     <a href="index.php#groups" class="mobile-link">
       <svg class="icon" aria-hidden="true"><use href="#icon-group"/></svg>Grupy
     </a>
-    <button type="button" class="mobile-link" popovertarget="<?= e($navPrefix) ?>-more">
+    <button
+      type="button"
+      class="mobile-link"
+      popovertarget="<?= e($navPrefix) ?>-more"
+      <?= $activeNav === 'ranking' ? 'aria-current="location"' : '' ?>
+    >
       <svg class="icon" aria-hidden="true"><use href="#icon-more"/></svg>Więcej
     </button>
   </nav>
@@ -35,15 +47,21 @@ $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' 
     <button type="button" class="panel-action" aria-label="Seriale — niedostępne" disabled>
       <svg class="icon size-5" aria-hidden="true"><use href="#icon-series"/></svg>Seriale
     </button>
-    <button type="button" class="panel-action" aria-label="Kategorie — niedostępne" disabled>
-      <svg class="icon size-5" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie
-    </button>
+    <?php if ($isCatalogFilterDialogPage): ?>
+      <button type="button" class="panel-action" aria-haspopup="dialog" aria-controls="catalog-filter-dialog" data-open-filters>
+        <svg class="icon size-5" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie
+      </button>
+    <?php else: ?>
+      <a href="<?= e($catalogFilterHref) ?>" class="panel-action">
+        <svg class="icon size-5" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie
+      </a>
+    <?php endif; ?>
   </nav>
 
   <nav id="<?= e($navPrefix) ?>-more" popover aria-label="Więcej" class="app-menu-panel app-mobile-panel">
-    <button type="button" class="panel-action" aria-label="Moje recenzje — wkrótce w Sprincie 2" disabled>
+    <a href="ranking.php" class="panel-action"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>
       <svg class="icon size-5" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje
-    </button>
+    </a>
   </nav>
 
   <?php if (!empty($afterFooterHtml) && is_string($afterFooterHtml)): ?>

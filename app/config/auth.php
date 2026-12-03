@@ -230,7 +230,7 @@ function safe_redirect_target(?string $target, string $default = 'movies.php'): 
         return $default;
     }
 
-    if (!preg_match('/^[a-zA-Z0-9._-]+\.php(?:\?[a-zA-Z0-9_=&%.-]*)?$/', $target)) {
+    if (!preg_match('/^[a-zA-Z0-9._-]+\.php(?:\?[a-zA-Z0-9_=&%.\[\]-]*)?$/', $target)) {
         return $default;
     }
 
@@ -242,7 +242,7 @@ function safe_redirect_target(?string $target, string $default = 'movies.php'): 
  *
  * @return array{id: int, username: string}
  */
-function require_login(?string $nextUrl = null, bool $forceJson = false): array
+function require_login(?string $nextUrl = null, bool $forceJson = false, string $jsonError = 'Zaloguj się, aby kontynuować.'): array
 {
     $user = current_user();
     if ($user !== null) {
@@ -255,7 +255,7 @@ function require_login(?string $nextUrl = null, bool $forceJson = false): array
     if ($forceJson || wants_json()) {
         json_response([
             'ok' => false,
-            'error' => 'Zaloguj się, aby ocenić film.',
+            'error' => $jsonError,
             'login_url' => $loginUrl,
         ], 401);
     }

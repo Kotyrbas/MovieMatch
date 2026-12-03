@@ -1,0 +1,4 @@
+Składnia PHP (php -l): wszystkie 21 plików .php w app/ bez błędów składni.
+Testy jednostkowe i dymne CLI: przeszły asercje helperów (translate_genre_pl, normalize_genre_ids, safe_redirect_target, parse_and_validate_rating, format_recommendation_payload) oraz 8/8 testów odpowiedzi 401/405 JSON nowych endpointów.
+Tailwind CSS: wszystkie klasy użyte w nowych i zmodyfikowanych widokach zostały zweryfikowane względem istniejącego output.css (brak tools/tailwindcss.exe lokalnie nie powoduje brakujących stylów).
+Poza zakresem Sprintu 2: w app/pages/account.html istnieje demonstracyjny widok usuwania konta (24h na cofnięcie — NFR ze Sprintu 3), dla którego w schemacie bazy (database/schema.sql) nie ma jeszcze kolumn — nie modyfikowałem schematu ani nie dodawałem funkcji Sprintu 3 zgodnie z AGENTS.md. Jeśli chcesz, mogę dołożyć również backend i migrację 005 dla account.php.

@@ -3,17 +3,30 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/movies_repository.php';
 
 start_session();
 
 $rawNext = $_POST['next'] ?? $_GET['next'] ?? '';
-$nextTarget = safe_redirect_target(is_string($rawNext) ? $rawNext : '', 'movies.php');
+$hasExplicitNext = is_string($rawNext) && trim($rawNext) !== '';
+$nextTarget = safe_redirect_target(is_string($rawNext) ? $rawNext : '', 'index.php');
 
-if (is_logged_in()) {
-    if (wants_json()) {
-        json_response(['ok' => true, 'redirect' => $nextTarget]);
+$existingUser = current_user();
+if ($existingUser !== null) {
+    $redirectTarget = $nextTarget;
+    try {
+        $pdo = get_db();
+        if (!is_onboarding_completed($pdo, $existingUser['id'])) {
+            $redirectTarget = 'survey.php';
+        }
+    } catch (PDOException $exception) {
+        error_log('MovieMatch login.php onboarding check error: ' . $exception->getMessage());
     }
-    header('Location: ' . $nextTarget);
+
+    if (wants_json()) {
+        json_response(['ok' => true, 'redirect' => $redirectTarget]);
+    }
+    header('Location: ' . $redirectTarget);
     exit;
 }
 
@@ -88,16 +101,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     password_verify($password, (string) $user['password_hash']);
 
                 if ($isValidCredentials) {
-                    login_user((int) $user['id'], (string) $user['username']);
+                    $userId = (int) $user['id'];
+                    login_user($userId, (string) $user['username']);
+
+                    $redirectTarget = $nextTarget;
+                    try {
+                        if (!is_onboarding_completed($pdo, $userId)) {
+                            $redirectTarget = 'survey.php';
+                        }
+                    } catch (PDOException $onboardingError) {
+                        error_log('MovieMatch login.php onboarding check error: ' . $onboardingError->getMessage());
+                    }
 
                     if (wants_json()) {
                         json_response([
                             'ok' => true,
-                            'redirect' => $nextTarget,
+                            'redirect' => $redirectTarget,
                         ]);
                     }
 
-                    header('Location: ' . $nextTarget);
+                    header('Location: ' . $redirectTarget);
                     exit;
                 }
 
@@ -140,7 +163,7 @@ require __DIR__ . '/templates/auth_header.php';
 
       <form id="login-form" action="login.php" method="post" data-php-form="true" novalidate class="mt-7 grid gap-4 md:mt-8">
         <?= csrf_field() ?>
-        <?php if (is_string($rawNext) && $rawNext !== '' && $nextTarget !== 'movies.php'): ?>
+        <?php if ($hasExplicitNext && $nextTarget !== 'index.php'): ?>
           <input type="hidden" name="next" value="<?= e($nextTarget) ?>">
         <?php endif; ?>
 
