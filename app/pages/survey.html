@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pl" class="scroll-pb-4">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101116">
+  <meta http-equiv="Content-Security-Policy" content="form-action 'none'">
+  <title>Twoje preferencje filmowe — MovieMatch</title>
+  <link rel="stylesheet" href="../css/output.css">
+  <script src="../js/movie-genres.js" defer></script>
+  <script src="../js/movie-posters.js" defer></script>
+  <script src="../js/survey-movie-options.js" defer></script>
+  <script src="../js/survey-movies.js" defer></script>
+  <script src="../js/survey-demo.js" defer></script>
+  <script src="../js/survey-demo-ui.js" defer></script>
+</head>
+<body class="page-shell">
+  <header class="auth-header">
+    <a href="../index.html" aria-label="MovieMatch — strona główna" class="brand-link">
+      <svg class="brand-icon" aria-hidden="true" viewBox="0 0 28 28">
+        <defs>
+          <linearGradient id="brand-gradient" x2="1" y2="1"><stop/><stop offset="1"/></linearGradient>
+        </defs>
+        <path fill="url(#brand-gradient)" d="M3 3.8c0-2.1 2.3-3.4 4.1-2.3l18 10.2c1.8 1 1.8 3.6 0 4.6L7.1 26.5C5.3 27.6 3 26.3 3 24.2z"/>
+      </svg>
+      MovieMatch
+    </a>
+  </header>
+
+  <main class="auth-main">
+    <section id="survey-genre-step" aria-labelledby="survey-genre-title" class="card-surface auth-card">
+      <p class="mb-1.5 text-sm font-semibold text-accent">Krok 1 z 2</p>
+      <h1 id="survey-genre-title" class="auth-title">Twoje ulubione gatunki</h1>
+      <p id="survey-genre-instruction" class="mt-2 text-muted">Wybierz co najmniej 3 gatunki.</p>
+      <p id="survey-genre-count" class="mt-1 text-sm font-semibold text-focus" role="status">Wybrano 0 z 3</p>
+      <p id="survey-genre-error" class="mt-2 text-sm text-error empty:sr-only" role="alert"></p>
+
+      <form id="survey-genre-form" method="post" class="mt-4">
+        <fieldset aria-describedby="survey-genre-instruction">
+          <legend class="sr-only">Ulubione gatunki filmowe</legend>
+          <div id="survey-genres" class="grid grid-cols-2 gap-2 sm:grid-cols-3"></div>
+        </fieldset>
+        <button id="survey-next" type="submit" class="action action-primary mt-5 min-h-12 w-full disabled:opacity-60 sm:w-auto sm:min-w-36" disabled>Dalej</button>
+      </form>
+
+      <noscript><p class="mt-4 text-sm text-muted">Włącz JavaScript, aby wybrać gatunki.</p></noscript>
+    </section>
+
+    <section id="survey-film-step" aria-labelledby="survey-film-title" class="card-surface auth-card" hidden>
+      <p class="mb-1.5 text-sm font-semibold text-accent">Krok 2 z 2 · opcjonalny</p>
+      <h1 id="survey-film-title" class="auth-title" tabindex="-1">Preferencje filmowe</h1>
+      <p class="mt-2 text-muted">Odpowiedz przy dowolnych filmach. Możesz zostawić wszystkie bez odpowiedzi.</p>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button id="survey-back" type="button" class="action action-outline w-full disabled:opacity-60 sm:w-auto">Wróć do gatunków</button>
+        <button id="survey-skip" type="button" class="action w-full text-focus hover:bg-raised disabled:opacity-60 sm:w-auto">Pomiń opinie i zapisz</button>
+      </div>
+      <p id="survey-save-status" class="mt-2 text-sm text-muted empty:sr-only" role="status" tabindex="-1"></p>
+      <p id="survey-save-error" class="mt-2 text-sm text-error empty:sr-only" role="alert" tabindex="-1"></p>
+      <form id="survey-film-form" method="post">
+        <fieldset id="survey-film-fields" class="min-w-0">
+          <legend class="sr-only">Opinie o filmach</legend>
+          <p id="survey-films-empty" class="card-surface mt-4 rounded-xl p-3 text-muted" role="status" hidden>Brak przykładowych filmów dla wybranych gatunków.</p>
+          <ul id="survey-films" class="mt-4 grid gap-3" aria-label="Filmy z wybranych gatunków"></ul>
+          <button type="submit" class="action action-primary mt-5 min-h-12 w-full disabled:opacity-60 sm:w-auto">Zapisz preferencje</button>
+          <p class="mt-2 text-sm text-muted">Wersja demonstracyjna zapisuje preferencje w tej przeglądarce.</p>
+        </fieldset>
+      </form>
+    </section>
+
+    <template id="survey-genre-option">
+      <label class="survey-genre">
+        <input type="checkbox" name="genre_ids[]" class="sr-only">
+        <span data-genre-name></span>
+        <span data-genre-check aria-hidden="true">✓</span>
+      </label>
+    </template>
+
+  </main>
+</body>
+</html>
