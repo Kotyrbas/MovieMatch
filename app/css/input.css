@@ -209,6 +209,25 @@
 
   .auth-input[aria-invalid="true"] { @apply border-error; }
 
+  .survey-genre {
+    @apply grid min-h-11 min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-1
+      rounded-xl border border-control bg-surface px-2.5 py-2 text-sm font-semibold wrap-anywhere hover:bg-raised
+      md:min-h-12 md:text-base;
+  }
+
+  .survey-genre:has(input:checked) { @apply border-accent bg-accent text-on-accent; }
+  .survey-genre:has(input:focus-visible) { @apply outline-2 outline-offset-2 outline-focus; }
+  .survey-genre [data-genre-check] { visibility: hidden; }
+  .survey-genre:has(input:checked) [data-genre-check] { visibility: visible; }
+
+  .survey-choice {
+    @apply flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-control
+      bg-surface px-2.5 py-2 text-sm wrap-anywhere hover:bg-raised;
+  }
+
+  .survey-choice:has(input:checked) { @apply border-accent bg-selected text-focus; }
+  .survey-choice:has(input:focus-visible) { @apply outline-2 outline-offset-2 outline-focus; }
+
   .rating-dialog {
     @apply fixed inset-x-0 top-auto bottom-0 mx-auto mb-[max(0.625rem,env(safe-area-inset-bottom))]
       max-h-[calc(100dvh-1.25rem)] w-[calc(100%-1.25rem)] max-w-[33.125rem] overflow-y-auto

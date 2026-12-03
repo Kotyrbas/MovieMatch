@@ -7,6 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="form-action 'none'">
   <title>Zaloguj się — MovieMatch</title>
   <link rel="stylesheet" href="../css/output.css">
+  <script src="../js/survey-demo.js" defer></script>
   <script src="../js/login.js" defer></script>
 </head>
 <body class="page-shell">
@@ -50,6 +51,10 @@
       <p id="login-status" role="status" class="mt-4 text-sm leading-5 text-muted empty:sr-only"></p>
       <div class="mt-2 flex justify-center">
         <a href="./register.html" class="auth-alternate">Załóż konto</a>
+      </div>
+      <div class="mt-4 border-t border-line pt-4 text-center">
+        <p class="text-sm text-muted">Wypróbuj pierwszy start bez podawania danych logowania.</p>
+        <a id="demo-login-link" href="./survey.html" class="auth-alternate mt-1">Uruchom demo logowania</a>
       </div>
     </section>
   </main>

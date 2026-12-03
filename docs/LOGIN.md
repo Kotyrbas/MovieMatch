@@ -9,6 +9,8 @@ Otwórz [formularz logowania](../app/pages/login.html) w przeglądarce. Widok ko
 - `app/css/input.css` definiuje wspólne pole obu formularzy i style używane przez widok. Tailwind zapisuje skompilowane style w `app/css/output.css`.
 - `app/pages/register.html` prowadzi do logowania przez odnośnik „Zaloguj się”.
 
+Na stronie demonstracyjnej wybierz „Uruchom demo logowania”, aby przejść do [ankiety preferencji](../app/pages/survey.html). Odnośnik działa bez podawania loginu i hasła. Po ukończeniu ankiety prowadzi do Startu na podstawie stanu zapisanego w tej przeglądarce. Przebieg i scenariusze testowe opisuje [dokumentacja FR‑01](ONBOARDING_SURVEY.md).
+
 [FR-03](PLAN_DZIALANIA.md#zadanie-2-logowanie-i-wylogowanie-fr-03) przewiduje jedno pole na identyfikator i jedno na hasło. Typ tekstowy identyfikatora pozwala wprowadzić oba rodzaje danych. Przeglądarka sprawdza wymagane wartości, a poprawność danych konta oceni PHP. Widok pokazuje informację o dostępności logowania po podłączeniu serwera.
 
 Po zmianie klas uruchom kompilację z głównego katalogu repozytorium.
@@ -19,9 +21,9 @@ Po zmianie klas uruchom kompilację z głównego katalogu repozytorium.
 
 ## Integracja z PHP
 
-W procedurze wysyłki w `app/js/login.js` podłącz obsługę wskazanych w planie pól `login_lub_email` i `password`. Dopiero podczas integracji skonfiguruj przesyłanie formularza i zastąp blokadę `form-action 'none'`. Obecnie formularz anuluje wysyłkę i nie zapisuje danych w pamięci przeglądarki. Blokada formularza i początkowo nieaktywny przycisk działają również przy wyłączonym JavaScripcie.
+Statyczny `login.html` używa blokady `form-action 'none'` i nie przekazuje danych logowania. Formularz z `login.php` jest oznaczony jako `data-php-form` i wysyła `login_lub_email`, `password` oraz token CSRF. Skrypt przechodzi pod adres `redirect` zwrócony przez PHP po sukcesie.
 
-PHP odpowiada za sprawdzenie konta, weryfikację hasła, sesję i dalsze przekierowanie. Komunikat „Nieprawidłowy login lub hasło” pokaż w `login-status` po odrzuceniu danych przez serwer. Do uzgodnienia przed integracją pozostają sposób wysyłki i prezentacji odpowiedzi oraz docelowe przejście po zalogowaniu, w tym przekierowanie do ankiety po jej wdrożeniu. HTTPS, ochrona sesji, haszowanie haseł i wylogowanie należą do wdrożenia backendowego.
+PHP odpowiada za weryfikację konta, sesję i dalsze przekierowanie. Integracja FR‑01 wymaga, aby po zalogowaniu `login.php` sprawdził `user_onboarding_surveys.is_completed` i zwrócił `survey.php`, gdy ankieta czeka na ukończenie. Ta decyzja powinna obowiązywać w odpowiedzi JSON i przekierowaniu HTTP. Widok `survey.php` może wykorzystać układ i kontrolki z demonstracji, otrzymując rzeczywiste `genres.id`, polskie nazwy oraz filmy z `movie_genres`. Zapis wymaga tokena CSRF, a użytkownika identyfikuje sesja PHP. Sposób przekazania listy kandydatów i format przesyłania opcjonalnych odpowiedzi pozostają do uzgodnienia. [Specyfikacja FR‑01](SPRINT_2_SPEC.md#zadanie-a--scrum-19-początkowa-ankieta-preferencji-fr-01)
 
 ## Testy
 
