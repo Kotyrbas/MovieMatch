@@ -3,9 +3,160 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/ml_client.php';
 
 const TMDB_POSTER_BASE_URL = 'https://image.tmdb.org/t/p/w500';
 const CATALOG_PAGE_SIZE = 20;
+
+/**
+ * Mapa tłumaczeń angielskich nazw gatunków TMDB na polskie etykiety UI (docs/SPRINT_2_SPEC.md).
+ */
+const GENRE_TRANSLATIONS_PL = [
+    'Action' => 'Akcja',
+    'Adventure' => 'Przygodowy',
+    'Animation' => 'Animacja',
+    'Comedy' => 'Komedia',
+    'Crime' => 'Kryminał',
+    'Documentary' => 'Dokumentalny',
+    'Drama' => 'Dramat',
+    'Family' => 'Familijny',
+    'Fantasy' => 'Fantasy',
+    'History' => 'Historyczny',
+    'Horror' => 'Horror',
+    'Music' => 'Muzyczny',
+    'Mystery' => 'Tajemnica',
+    'Romance' => 'Romans',
+    'Science Fiction' => 'Sci-Fi',
+    'TV Movie' => 'Film TV',
+    'Thriller' => 'Thriller',
+    'War' => 'Wojenny',
+    'Western' => 'Western',
+];
+
+/**
+ * Popularne gatunki wyświetlane jako szybkie pigułki w katalogu (kolejność ze specyfikacji Sprintu 2).
+ */
+const QUICK_FILTER_GENRE_NAMES = [
+    'Thriller',
+    'Drama',
+    'Comedy',
+    'Science Fiction',
+    'Action',
+    'Horror',
+    'Animation',
+];
+
+/**
+ * Tłumaczy angielską nazwę gatunku TMDB na etykietę polską.
+ */
+function translate_genre_pl(string $tmdbName): string
+{
+    $trimmed = trim($tmdbName);
+    return GENRE_TRANSLATIONS_PL[$trimmed] ?? $trimmed;
+}
+
+/**
+ * Porównuje dwa łańcuchy alfabetycznie z uwzględnieniem polskich znaków.
+ */
+function compare_polish_strings(string $first, string $second): int
+{
+    if (class_exists('Collator')) {
+        static $collator = null;
+        if ($collator === null) {
+            $collator = new Collator('pl_PL');
+        }
+        $result = $collator->compare($first, $second);
+        if ($result !== false) {
+            return (int) $result;
+        }
+    }
+
+    $map = [
+        'ą' => 'a~', 'ć' => 'c~', 'ę' => 'e~', 'ł' => 'l~',
+        'ń' => 'n~', 'ó' => 'o~', 'ś' => 's~', 'ź' => 'z~', 'ż' => 'z~~',
+    ];
+    $a = strtr(utf8_strtolower($first), $map);
+    $b = strtr(utf8_strtolower($second), $map);
+    return strcmp($a, $b);
+}
+
+/**
+ * Pobiera wszystkie gatunki z tabeli genres, posortowane alfabetycznie po polskiej nazwie.
+ *
+ * @return list<array{id: int, tmdb_genre_id: int, raw_name: string, name: string}>
+ */
+function fetch_all_genres(PDO $pdo): array
+{
+    $stmt = $pdo->query('SELECT id, tmdb_genre_id, name FROM genres ORDER BY id ASC');
+    $genres = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $rawName = (string) $row['name'];
+        $genres[] = [
+            'id' => (int) $row['id'],
+            'tmdb_genre_id' => (int) $row['tmdb_genre_id'],
+            'raw_name' => $rawName,
+            'name' => translate_genre_pl($rawName),
+        ];
+    }
+
+    usort($genres, static fn(array $a, array $b): int => compare_polish_strings($a['name'], $b['name']));
+    return $genres;
+}
+
+/**
+ * Zwraca listę identyfikatorów popularnych gatunków do szybkich filtrów (w ustalonej kolejności).
+ *
+ * @param list<array{id: int, tmdb_genre_id: int, raw_name: string, name: string}> $allGenres
+ * @return list<int>
+ */
+function get_quick_genre_ids(array $allGenres): array
+{
+    $byRawName = [];
+    foreach ($allGenres as $genre) {
+        $byRawName[$genre['raw_name']] = $genre['id'];
+    }
+
+    $quickIds = [];
+    foreach (QUICK_FILTER_GENRE_NAMES as $rawName) {
+        if (isset($byRawName[$rawName])) {
+            $quickIds[] = $byRawName[$rawName];
+        }
+    }
+    return $quickIds;
+}
+
+/**
+ * Waliduje i normalizuje przekazane identyfikatory gatunków względem dostępnych gatunków w bazie.
+ *
+ * @param list<int> $validGenreIds
+ * @return list<int>
+ */
+function normalize_genre_ids(mixed $rawGenreIds, array $validGenreIds): array
+{
+    if ($rawGenreIds === null || $rawGenreIds === '') {
+        return [];
+    }
+
+    $items = is_array($rawGenreIds) ? $rawGenreIds : [$rawGenreIds];
+    $validSet = array_flip($validGenreIds);
+    $normalized = [];
+
+    foreach ($items as $item) {
+        if (is_int($item)) {
+            $id = $item;
+        } elseif (is_string($item) && ctype_digit(trim($item))) {
+            $id = (int) trim($item);
+        } else {
+            continue;
+        }
+
+        if ($id > 0 && isset($validSet[$id])) {
+            $normalized[$id] = $id;
+        }
+    }
+
+    return array_values($normalized);
+}
 
 /**
  * Buduje pełny adres plakatu TMDB lub zwraca null, gdy brak ścieżki.
@@ -229,16 +380,23 @@ function fetch_genres_for_movies(PDO $pdo, array $movieIds): array
     $map = [];
     foreach ($stmt->fetchAll() as $row) {
         $movieId = (int) $row['movie_id'];
-        $map[$movieId][] = (string) $row['name'];
+        $map[$movieId][] = translate_genre_pl((string) $row['name']);
     }
+
+    foreach ($map as &$genreList) {
+        usort($genreList, static fn(string $a, string $b): int => compare_polish_strings($a, $b));
+    }
+    unset($genreList);
 
     return $map;
 }
 
 /**
  * Pobiera paginowaną stronę katalogu filmów posortowaną malejąco po liczbie głosów (vote_count DESC).
+ * Obsługuje wyszukiwanie po tytule oraz filtrowanie po wybranych gatunkach (relacja movie_genres).
  * Dla zalogowanego użytkownika dołącza jego bieżącą ocenę z tabeli ratings.
  *
+ * @param list<int> $genreIds
  * @return array{
  *     movies: list<array<string, mixed>>,
  *     total: int,
@@ -252,18 +410,51 @@ function fetch_catalog_page(
     string $query,
     int $requestedPage,
     ?int $userId,
-    int $pageSize = CATALOG_PAGE_SIZE
+    int $pageSize = CATALOG_PAGE_SIZE,
+    array $genreIds = []
 ): array {
     $pageSize = max(1, min(50, $pageSize));
     $cleanQuery = utf8_substr(trim($query), 0, 120);
     $hasQuery = $cleanQuery !== '';
     $likePattern = '%' . escape_like($cleanQuery) . '%';
 
+    $cleanGenreIds = [];
+    foreach ($genreIds as $gid) {
+        $intId = (int) $gid;
+        if ($intId > 0) {
+            $cleanGenreIds[$intId] = $intId;
+        }
+    }
+    $cleanGenreIds = array_values($cleanGenreIds);
+    $hasGenres = $cleanGenreIds !== [];
+
+    $whereConditions = [];
+    $whereParams = [];
+
     if ($hasQuery) {
-        $countStmt = $pdo->prepare('SELECT COUNT(*) FROM movies WHERE title LIKE ?');
-        $countStmt->execute([$likePattern]);
+        $whereConditions[] = 'm.title LIKE ?';
+        $whereParams[] = $likePattern;
+    }
+
+    if ($hasGenres) {
+        $genrePlaceholders = implode(', ', array_fill(0, count($cleanGenreIds), '?'));
+        $whereConditions[] = "EXISTS (SELECT 1 FROM movie_genres mg WHERE mg.movie_id = m.id AND mg.genre_id IN ($genrePlaceholders))";
+        foreach ($cleanGenreIds as $gid) {
+            $whereParams[] = $gid;
+        }
+    }
+
+    $whereClause = $whereConditions !== [] ? 'WHERE ' . implode(' AND ', $whereConditions) : '';
+
+    if ($whereParams !== []) {
+        $countStmt = $pdo->prepare("SELECT COUNT(*) FROM movies m $whereClause");
+        $paramIndex = 1;
+        foreach ($whereParams as $value) {
+            $countStmt->bindValue($paramIndex++, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $countStmt->execute();
     } else {
-        $countStmt = $pdo->query('SELECT COUNT(*) FROM movies');
+        $countStmt = $pdo->query('SELECT COUNT(*) FROM movies m');
     }
 
     $total = (int) $countStmt->fetchColumn();
@@ -294,10 +485,8 @@ function fetch_catalog_page(
         $joinRating = '';
     }
 
-    $whereClause = '';
-    if ($hasQuery) {
-        $whereClause = 'WHERE m.title LIKE ?';
-        $params[] = $likePattern;
+    foreach ($whereParams as $value) {
+        $params[] = $value;
     }
 
     $sql = "
@@ -431,7 +620,8 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
         ORDER BY g.name ASC
     ');
     $genresStmt->execute([$movieId]);
-    $genres = array_map(static fn(array $item): string => (string) $item['name'], $genresStmt->fetchAll());
+    $genres = array_map(static fn(array $item): string => translate_genre_pl((string) $item['name']), $genresStmt->fetchAll());
+    usort($genres, static fn(string $a, string $b): int => compare_polish_strings($a, $b));
 
     $castStmt = $pdo->prepare('
         SELECT a.name
@@ -526,4 +716,530 @@ function movie_exists(PDO $pdo, int $movieId): bool
     $stmt = $pdo->prepare('SELECT 1 FROM movies WHERE id = ? LIMIT 1');
     $stmt->execute([$movieId]);
     return $stmt->fetchColumn() !== false;
+}
+
+/**
+ * Usuwa ocenę użytkownika dla podanego filmu.
+ * Trigger w bazie automatycznie aktualizuje kolumnę users.rated_movies_count.
+ */
+function delete_movie_rating(PDO $pdo, int $userId, int $movieId): bool
+{
+    if ($userId <= 0 || $movieId <= 0) {
+        return false;
+    }
+
+    $stmt = $pdo->prepare('DELETE FROM ratings WHERE user_id = ? AND movie_id = ?');
+    $stmt->execute([$userId, $movieId]);
+    return $stmt->rowCount() > 0;
+}
+
+/**
+ * Formatuje znacznik czasu z bazy danych do ISO 8601 (UTC) dla frontendu.
+ */
+function format_timestamp_iso(?string $timestamp): ?string
+{
+    if ($timestamp === null || trim($timestamp) === '') {
+        return null;
+    }
+
+    try {
+        $date = new DateTimeImmutable($timestamp, new DateTimeZone('UTC'));
+        return $date->format('Y-m-d\TH:i:s\Z');
+    } catch (Exception) {
+        return null;
+    }
+}
+
+/**
+ * Pobiera listę filmów ocenionych przez użytkownika z bezpieczną białą listą sortowania (FR-08).
+ *
+ * @return list<array{
+ *     id: int,
+ *     title: string,
+ *     release_year: ?int,
+ *     runtime: ?int,
+ *     genres: list<string>,
+ *     meta: string,
+ *     poster: ?string,
+ *     rating: float,
+ *     createdAt: ?string
+ * }>
+ */
+function fetch_user_ratings(PDO $pdo, int $userId, string $sort = 'rating_desc'): array
+{
+    if ($userId <= 0) {
+        return [];
+    }
+
+    $orderBy = match ($sort) {
+        'rating_asc' => 'r.rating ASC, m.title ASC, m.id ASC',
+        'date_desc' => 'r.created_at DESC, m.title ASC, m.id ASC',
+        'date_asc' => 'r.created_at ASC, m.title ASC, m.id ASC',
+        default => 'r.rating DESC, m.title ASC, m.id ASC',
+    };
+
+    $hasRuntimeColumn = movies_has_runtime_column($pdo);
+    $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
+
+    $sql = "
+        SELECT
+            m.id,
+            m.title,
+            m.release_year,
+            $selectRuntime,
+            m.poster_path,
+            r.rating,
+            r.created_at
+        FROM ratings r
+        INNER JOIN movies m ON m.id = r.movie_id
+        WHERE r.user_id = ?
+        ORDER BY $orderBy
+    ";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([$userId]);
+    $rows = $stmt->fetchAll();
+
+    if ($rows === []) {
+        return [];
+    }
+
+    $movieIds = array_map(static fn(array $row): int => (int) $row['id'], $rows);
+    $genresByMovie = fetch_genres_for_movies($pdo, $movieIds);
+
+    $items = [];
+    foreach ($rows as $row) {
+        $id = (int) $row['id'];
+        $genres = $genresByMovie[$id] ?? [];
+        $year = $row['release_year'] !== null ? (int) $row['release_year'] : null;
+        $runtime = $row['runtime'] !== null && (int) $row['runtime'] > 0 ? (int) $row['runtime'] : null;
+
+        $items[] = [
+            'id' => $id,
+            'title' => (string) $row['title'],
+            'release_year' => $year,
+            'runtime' => $runtime,
+            'genres' => $genres,
+            'meta' => format_movie_meta($year, $genres, $runtime),
+            'poster' => build_poster_url($row['poster_path'] !== null ? (string) $row['poster_path'] : null),
+            'rating' => round((float) $row['rating'], 1),
+            'createdAt' => format_timestamp_iso($row['created_at'] !== null ? (string) $row['created_at'] : null),
+        ];
+    }
+
+    return $items;
+}
+
+/**
+ * Sprawdza, czy użytkownik ukończył początkową ankietę preferencji (FR-01).
+ */
+function is_onboarding_completed(PDO $pdo, int $userId): bool
+{
+    if ($userId <= 0) {
+        return false;
+    }
+
+    $stmt = $pdo->prepare('SELECT is_completed FROM user_onboarding_surveys WHERE user_id = ? LIMIT 1');
+    $stmt->execute([$userId]);
+    $row = $stmt->fetch();
+
+    return $row !== false && (int) $row['is_completed'] === 1;
+}
+
+/**
+ * Pobiera przykładowe znane filmy dla opcjonalnego kroku 2 ankiety startowej.
+ *
+ * @param list<int> $genreIds
+ * @return list<array<string, mixed>>
+ */
+function fetch_onboarding_sample_movies(PDO $pdo, array $genreIds = [], int $limit = 8): array
+{
+    $limit = max(1, min(12, $limit));
+    $cleanGenreIds = [];
+    foreach ($genreIds as $gid) {
+        $intId = (int) $gid;
+        if ($intId > 0) {
+            $cleanGenreIds[$intId] = $intId;
+        }
+    }
+    $cleanGenreIds = array_values($cleanGenreIds);
+
+    $hasRuntimeColumn = movies_has_runtime_column($pdo);
+    $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
+
+    if ($cleanGenreIds !== []) {
+        $placeholders = implode(', ', array_fill(0, count($cleanGenreIds), '?'));
+        $sql = "
+            SELECT
+                m.id,
+                m.title,
+                m.release_year,
+                $selectRuntime,
+                m.poster_path
+            FROM movies m
+            WHERE EXISTS (
+                SELECT 1 FROM movie_genres mg
+                WHERE mg.movie_id = m.id AND mg.genre_id IN ($placeholders)
+            )
+            ORDER BY COALESCE(m.vote_count, 0) DESC, COALESCE(m.weighted_rating, m.vote_average, 0) DESC, m.id ASC
+            LIMIT ?
+        ";
+        $stmt = $pdo->prepare($sql);
+        $index = 1;
+        foreach ($cleanGenreIds as $gid) {
+            $stmt->bindValue($index++, $gid, PDO::PARAM_INT);
+        }
+        $stmt->bindValue($index, $limit, PDO::PARAM_INT);
+        $stmt->execute();
+    } else {
+        $sql = "
+            SELECT
+                m.id,
+                m.title,
+                m.release_year,
+                $selectRuntime,
+                m.poster_path
+            FROM movies m
+            ORDER BY COALESCE(m.vote_count, 0) DESC, COALESCE(m.weighted_rating, m.vote_average, 0) DESC, m.id ASC
+            LIMIT ?
+        ";
+        $stmt = $pdo->prepare($sql);
+        $stmt->bindValue(1, $limit, PDO::PARAM_INT);
+        $stmt->execute();
+    }
+
+    $rows = $stmt->fetchAll();
+    if ($rows === []) {
+        return [];
+    }
+
+    $movieIds = array_map(static fn(array $row): int => (int) $row['id'], $rows);
+    $genresByMovie = fetch_genres_for_movies($pdo, $movieIds);
+
+    $movies = [];
+    foreach ($rows as $row) {
+        $id = (int) $row['id'];
+        $genres = $genresByMovie[$id] ?? [];
+        $year = $row['release_year'] !== null ? (int) $row['release_year'] : null;
+        $runtime = $row['runtime'] !== null && (int) $row['runtime'] > 0 ? (int) $row['runtime'] : null;
+
+        $movies[] = [
+            'id' => $id,
+            'title' => (string) $row['title'],
+            'meta' => format_movie_meta($year, $genres, $runtime),
+            'poster' => build_poster_url($row['poster_path'] !== null ? (string) $row['poster_path'] : null),
+        ];
+    }
+
+    return $movies;
+}
+
+/**
+ * Zapisuje ukończoną ankietę początkową w jednej transakcji SQL (FR-01).
+ *
+ * @param list<int> $genreIds Zwalidowane ID gatunków (min. 3).
+ * @param array<int, array{seen: int, liked: ?int}> $movieResponses Mapa movie_id => ['seen' => 0|1, 'liked' => null|0|1].
+ */
+function save_onboarding_survey(PDO $pdo, int $userId, array $genreIds, array $movieResponses = []): void
+{
+    $pdo->beginTransaction();
+
+    try {
+        $upsertSurvey = $pdo->prepare('
+            INSERT INTO user_onboarding_surveys (user_id, is_completed, completed_at)
+            VALUES (?, 1, NOW())
+            ON DUPLICATE KEY UPDATE is_completed = 1, completed_at = NOW()
+        ');
+        $upsertSurvey->execute([$userId]);
+
+        $surveyIdStmt = $pdo->prepare('SELECT id FROM user_onboarding_surveys WHERE user_id = ? LIMIT 1');
+        $surveyIdStmt->execute([$userId]);
+        $surveyId = (int) $surveyIdStmt->fetchColumn();
+
+        if ($surveyId <= 0) {
+            throw new RuntimeException('Nie udało się odczytać identyfikatora ankiety.');
+        }
+
+        $pdo->prepare('DELETE FROM user_onboarding_genres WHERE user_id = ?')->execute([$userId]);
+
+        $insertGenre = $pdo->prepare('
+            INSERT INTO user_onboarding_genres (survey_id, user_id, genre_id)
+            VALUES (?, ?, ?)
+        ');
+        foreach ($genreIds as $genreId) {
+            $insertGenre->execute([$surveyId, $userId, $genreId]);
+        }
+
+        $pdo->prepare('DELETE FROM user_onboarding_movie_responses WHERE user_id = ?')->execute([$userId]);
+
+        if ($movieResponses !== []) {
+            $candidateMovieIds = array_values(array_filter(
+                array_map('intval', array_keys($movieResponses)),
+                static fn(int $id): bool => $id > 0
+            ));
+
+            if ($candidateMovieIds !== []) {
+                $placeholders = implode(', ', array_fill(0, count($candidateMovieIds), '?'));
+                $existingStmt = $pdo->prepare("SELECT id FROM movies WHERE id IN ($placeholders)");
+                $existingStmt->execute($candidateMovieIds);
+                $existingSet = array_flip(array_map('intval', $existingStmt->fetchAll(PDO::FETCH_COLUMN)));
+
+                $insertResponse = $pdo->prepare('
+                    INSERT INTO user_onboarding_movie_responses (survey_id, user_id, movie_id, seen, liked)
+                    VALUES (?, ?, ?, ?, ?)
+                ');
+
+                foreach ($movieResponses as $movieId => $response) {
+                    $intMovieId = (int) $movieId;
+                    if (!isset($existingSet[$intMovieId])) {
+                        continue;
+                    }
+                    $seen = ((int) $response['seen']) === 1 ? 1 : 0;
+                    $liked = $seen === 1 && $response['liked'] !== null
+                        ? (((int) $response['liked']) === 1 ? 1 : 0)
+                        : null;
+
+                    $insertResponse->bindValue(1, $surveyId, PDO::PARAM_INT);
+                    $insertResponse->bindValue(2, $userId, PDO::PARAM_INT);
+                    $insertResponse->bindValue(3, $intMovieId, PDO::PARAM_INT);
+                    $insertResponse->bindValue(4, $seen, PDO::PARAM_INT);
+                    if ($liked === null) {
+                        $insertResponse->bindValue(5, null, PDO::PARAM_NULL);
+                    } else {
+                        $insertResponse->bindValue(5, $liked, PDO::PARAM_INT);
+                    }
+                    $insertResponse->execute();
+                }
+            }
+        }
+
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $exception;
+    }
+}
+
+/**
+ * Pobiera podstawowe metadane pojedynczego filmu do karty rekomendacji.
+ *
+ * @return array<string, mixed>|null
+ */
+function fetch_movie_summary_by_id(PDO $pdo, int $movieId): ?array
+{
+    if ($movieId <= 0) {
+        return null;
+    }
+
+    $hasRuntimeColumn = movies_has_runtime_column($pdo);
+    $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
+
+    $stmt = $pdo->prepare("
+        SELECT
+            m.id,
+            m.title,
+            m.release_year,
+            $selectRuntime,
+            m.poster_path
+        FROM movies m
+        WHERE m.id = ?
+        LIMIT 1
+    ");
+    $stmt->execute([$movieId]);
+    $row = $stmt->fetch();
+    if ($row === false) {
+        return null;
+    }
+
+    $genresByMovie = fetch_genres_for_movies($pdo, [$movieId]);
+    $genres = $genresByMovie[$movieId] ?? [];
+    $year = $row['release_year'] !== null ? (int) $row['release_year'] : null;
+    $runtime = $row['runtime'] !== null && (int) $row['runtime'] > 0 ? (int) $row['runtime'] : null;
+
+    return [
+        'id' => (int) $row['id'],
+        'title' => (string) $row['title'],
+        'meta' => format_movie_meta($year, $genres, $runtime),
+        'poster' => build_poster_url($row['poster_path'] !== null ? (string) $row['poster_path'] : null),
+    ];
+}
+
+/**
+ * Składa ustandaryzowany obiekt rekomendacji JSON zgodny z kontraktem Sprintu 2.
+ *
+ * @param array<string, mixed> $movie
+ * @return array<string, mixed>
+ */
+function format_recommendation_payload(array $movie, ?int $matchPercent, ?string $reason): array
+{
+    $id = (int) $movie['id'];
+    return [
+        'id' => $id,
+        'title' => (string) $movie['title'],
+        'match_percent' => $matchPercent,
+        'match' => $matchPercent !== null ? ($matchPercent . '% dopasowania') : null,
+        'meta' => (string) ($movie['meta'] ?? ''),
+        'reason' => $reason,
+        'poster' => $movie['poster'] ?? null,
+        'details_url' => 'movie.php?id=' . $id,
+    ];
+}
+
+/**
+ * Zapasowy fallback SQL dla rekomendacji indywidualnych, gdy mikroserwis ML nie odpowiada.
+ * Wyklucza filmy ocenione (ratings), obejrzane w ankiecie (seen = 1) oraz odrzucone (user_rejected_movies).
+ *
+ * @return array<string, mixed>|null
+ */
+function fetch_fallback_sql_recommendation(PDO $pdo, int $userId): ?array
+{
+    $hasRuntimeColumn = movies_has_runtime_column($pdo);
+    $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
+
+    $exclusionsSql = '
+        NOT EXISTS (
+            SELECT 1 FROM ratings r
+            WHERE r.user_id = ? AND r.movie_id = m.id
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM user_onboarding_movie_responses omr
+            WHERE omr.user_id = ? AND omr.movie_id = m.id AND omr.seen = 1
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM user_rejected_movies urm
+            WHERE urm.user_id = ? AND urm.movie_id = m.id
+        )
+    ';
+
+    $row = false;
+    $reason = 'Popularny w katalogu';
+
+    $genreSql = "
+        SELECT
+            m.id,
+            m.title,
+            m.release_year,
+            $selectRuntime,
+            m.poster_path
+        FROM movies m
+        WHERE $exclusionsSql
+          AND EXISTS (
+              SELECT 1
+              FROM movie_genres mg
+              INNER JOIN user_onboarding_genres uog ON uog.genre_id = mg.genre_id
+              WHERE mg.movie_id = m.id AND uog.user_id = ?
+          )
+        ORDER BY COALESCE(m.weighted_rating, m.vote_average, 0) DESC, COALESCE(m.vote_count, 0) DESC, m.id ASC
+        LIMIT 1
+    ";
+    $stmt = $pdo->prepare($genreSql);
+    $stmt->execute([$userId, $userId, $userId, $userId]);
+    $row = $stmt->fetch();
+
+    if ($row !== false) {
+        $reason = 'Na podstawie ankiety preferencji';
+    } else {
+        $fallbackSql = "
+            SELECT
+                m.id,
+                m.title,
+                m.release_year,
+                $selectRuntime,
+                m.poster_path
+            FROM movies m
+            WHERE $exclusionsSql
+            ORDER BY COALESCE(m.weighted_rating, m.vote_average, 0) DESC, COALESCE(m.vote_count, 0) DESC, m.id ASC
+            LIMIT 1
+        ";
+        $fallbackStmt = $pdo->prepare($fallbackSql);
+        $fallbackStmt->execute([$userId, $userId, $userId]);
+        $row = $fallbackStmt->fetch();
+    }
+
+    if ($row === false) {
+        return null;
+    }
+
+    $movieId = (int) $row['id'];
+    $genresByMovie = fetch_genres_for_movies($pdo, [$movieId]);
+    $genres = $genresByMovie[$movieId] ?? [];
+    $year = $row['release_year'] !== null ? (int) $row['release_year'] : null;
+    $runtime = $row['runtime'] !== null && (int) $row['runtime'] > 0 ? (int) $row['runtime'] : null;
+
+    $movie = [
+        'id' => $movieId,
+        'title' => (string) $row['title'],
+        'meta' => format_movie_meta($year, $genres, $runtime),
+        'poster' => build_poster_url($row['poster_path'] !== null ? (string) $row['poster_path'] : null),
+    ];
+
+    return format_recommendation_payload($movie, null, $reason);
+}
+
+/**
+ * Pobiera kolejną najlepszą rekomendację dla użytkownika:
+ * najpierw próbuje mikroserwisu ML, a przy jego niedostępności przechodzi na fallback SQL.
+ *
+ * @return array<string, mixed>|null
+ */
+function fetch_next_recommendation_for_user(PDO $pdo, int $userId): ?array
+{
+    if ($userId <= 0) {
+        return null;
+    }
+
+    $mlItems = ml_get_user_recommendations($userId, 5);
+    if ($mlItems === null) {
+        return fetch_fallback_sql_recommendation($pdo, $userId);
+    }
+
+    if ($mlItems === []) {
+        return null;
+    }
+
+    foreach ($mlItems as $item) {
+        if (!is_array($item) || !isset($item['movie_id'])) {
+            continue;
+        }
+        $movieId = (int) $item['movie_id'];
+        $movie = fetch_movie_summary_by_id($pdo, $movieId);
+        if ($movie === null) {
+            continue;
+        }
+
+        $matchPercent = isset($item['match_percent']) && is_numeric($item['match_percent'])
+            ? max(0, min(100, (int) round((float) $item['match_percent'])))
+            : null;
+        $reason = isset($item['reason']) && is_string($item['reason']) && trim($item['reason']) !== ''
+            ? trim($item['reason'])
+            : null;
+
+        return format_recommendation_payload($movie, $matchPercent, $reason);
+    }
+
+    return null;
+}
+
+/**
+ * Zapisuje odrzucenie propozycji przez użytkownika (FR-11 KA-2).
+ */
+function reject_movie_for_user(PDO $pdo, int $userId, int $movieId): void
+{
+    $stmt = $pdo->prepare('
+        INSERT IGNORE INTO user_rejected_movies (user_id, movie_id)
+        VALUES (?, ?)
+    ');
+    $stmt->execute([$userId, $movieId]);
+}
+
+/**
+ * Czyści wszystkie odrzucone propozycje użytkownika (reset puli rekomendacji).
+ */
+function reset_rejected_movies_for_user(PDO $pdo, int $userId): int
+{
+    $stmt = $pdo->prepare('DELETE FROM user_rejected_movies WHERE user_id = ?');
+    $stmt->execute([$userId]);
+    return $stmt->rowCount();
 }

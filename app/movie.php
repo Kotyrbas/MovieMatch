@@ -14,14 +14,29 @@ $catalogQuery = utf8_substr(trim($rawQuery), 0, 120);
 $rawPage = isset($_GET['page']) && is_string($_GET['page']) ? trim($_GET['page']) : '1';
 $catalogPage = ctype_digit($rawPage) && (int) $rawPage > 0 ? (int) $rawPage : 1;
 
-$returnParams = [];
+$catalogGenreIds = [];
+if (isset($_GET['genres'])) {
+    $rawGenres = is_array($_GET['genres']) ? $_GET['genres'] : [$_GET['genres']];
+    foreach ($rawGenres as $rawGenre) {
+        if (is_string($rawGenre) && ctype_digit(trim($rawGenre)) && (int) trim($rawGenre) > 0) {
+            $gid = (int) trim($rawGenre);
+            $catalogGenreIds[$gid] = $gid;
+        }
+    }
+    $catalogGenreIds = array_values($catalogGenreIds);
+}
+
+$returnParts = [];
 if ($catalogQuery !== '') {
-    $returnParams['q'] = $catalogQuery;
+    $returnParts[] = 'q=' . rawurlencode($catalogQuery);
+}
+foreach ($catalogGenreIds as $gid) {
+    $returnParts[] = 'genres%5B%5D=' . rawurlencode((string) $gid);
 }
 if ($catalogPage > 1) {
-    $returnParams['page'] = $catalogPage;
+    $returnParts[] = 'page=' . rawurlencode((string) $catalogPage);
 }
-$catalogReturnUrl = $returnParams !== [] ? 'movies.php?' . http_build_query($returnParams) : 'movies.php';
+$catalogReturnUrl = $returnParts !== [] ? 'movies.php?' . implode('&', $returnParts) : 'movies.php';
 
 $movie = null;
 $stateMessage = null;
@@ -67,8 +82,9 @@ if ($httpStatus !== 200) {
     http_response_code($httpStatus);
 }
 
+$currentMovieParts = $movie !== null ? array_merge(['id=' . rawurlencode((string) $movie['id'])], $returnParts) : [];
 $currentMovieUrl = $movie !== null
-    ? 'movie.php?' . http_build_query(array_merge(['id' => $movie['id']], $returnParams))
+    ? 'movie.php?' . implode('&', $currentMovieParts)
     : $catalogReturnUrl;
 
 $ratingFlashSuccess = get_flash('rating_success');
@@ -77,7 +93,9 @@ $ratingFlashError = get_flash('rating_error');
 $pageTitle = $movie !== null ? $movie['title'] . ' — MovieMatch' : 'Szczegóły filmu — MovieMatch';
 $activeNav = 'movie';
 $searchQuery = $catalogQuery;
+$searchGenreIds = $catalogGenreIds;
 $catalogHref = $catalogReturnUrl;
+$catalogFilterHref = $catalogReturnUrl . '#filters';
 $mainId = 'movie-content';
 $extraScripts = ($movie !== null && $user !== null) ? ['js/movie-rating-php.js'] : [];
 
