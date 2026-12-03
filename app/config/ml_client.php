@@ -58,12 +58,19 @@ function ml_http_request(string $method, string $path): ?array
                 'header'        => "Accept: application/json\r\n",
             ],
         ]);
-        $body = @file_get_contents($url, false, $context);
+        $stream = @fopen($url, 'rb', false, $context);
+        if ($stream === false) {
+            error_log("MovieMatch ML stream error ({$method} {$path}): connection failed");
+            return null;
+        }
+        $body = stream_get_contents($stream);
+        $meta = stream_get_meta_data($stream);
+        fclose($stream);
+
         $status = 0;
-        if (isset($http_response_header) && is_array($http_response_header) && isset($http_response_header[0])) {
-            if (preg_match('/\s(\d{3})\b/', $http_response_header[0], $matches)) {
-                $status = (int) $matches[1];
-            }
+        $headers = isset($meta['wrapper_data']) && is_array($meta['wrapper_data']) ? $meta['wrapper_data'] : [];
+        if (isset($headers[0]) && is_string($headers[0]) && preg_match('/\s(\d{3})\b/', $headers[0], $matches)) {
+            $status = (int) $matches[1];
         }
 
         if (!is_string($body) || $status !== 200) {

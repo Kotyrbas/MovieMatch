@@ -6,11 +6,11 @@ declare(strict_types=1);
  *
  * Oczekiwane zmienne przed dołączeniem:
  * - string $pageTitle          (wymagane)
- * - string $activeNav          ('home' | 'movies' | 'movie' | 'ranking')
+ * - string $activeNav          ('home' | 'recommendations' | 'movies' | 'movie' | 'ranking')
  * - string $searchQuery        (opcjonalne, domyślnie '')
  * - list<int> $searchGenreIds  (opcjonalne, aktywne gatunki przekazywane w wyszukiwarce)
+ * - bool $searchOnlyUnrated    (opcjonalne, zachowanie filtra nieocenionych filmów w wyszukiwarce)
  * - string $catalogHref        (opcjonalne, domyślnie 'movies.php')
- * - string $catalogFilterHref  (opcjonalne, domyślnie 'movies.php#filters')
  * - string $mainId             (opcjonalne, domyślnie 'main-content')
  * - string $mainAttrs          (opcjonalne, dodatkowe atrybuty HTML na elemencie <main>)
  * - list<string> $extraScripts (opcjonalne, ścieżki względne względem app/, np. 'js/movie-rating-php.js')
@@ -20,13 +20,14 @@ $pageTitle = $pageTitle ?? 'MovieMatch';
 $activeNav = $activeNav ?? 'home';
 $searchQuery = $searchQuery ?? '';
 $searchGenreIds = $searchGenreIds ?? [];
+$searchOnlyUnrated = (bool) ($searchOnlyUnrated ?? false);
 $catalogHref = $catalogHref ?? 'movies.php';
-$catalogFilterHref = $catalogFilterHref ?? 'movies.php#filters';
 $mainId = $mainId ?? 'main-content';
 $mainAttrs = $mainAttrs ?? '';
 $extraScripts = $extraScripts ?? [];
 $user = current_user();
 $navPrefix = match ($activeNav) {
+    'recommendations' => 'recommendations',
     'movie' => 'movie',
     'movies' => 'catalog',
     'ranking' => 'ranking',
@@ -34,7 +35,6 @@ $navPrefix = match ($activeNav) {
 };
 $isMoviesSection = $activeNav === 'movies' || $activeNav === 'movie';
 $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' ? 'location' : '');
-$isCatalogFilterDialogPage = $activeNav === 'movies';
 ?>
 <!doctype html>
 <html lang="pl" class="app-viewport">
@@ -81,6 +81,9 @@ $isCatalogFilterDialogPage = $activeNav === 'movies';
       <?php foreach ($searchGenreIds as $searchGenreId): ?>
         <input type="hidden" name="genres[]" value="<?= e((string) (int) $searchGenreId) ?>">
       <?php endforeach; ?>
+      <?php if ($searchOnlyUnrated && $user !== null): ?>
+        <input type="hidden" name="unrated" value="1">
+      <?php endif; ?>
     </form>
 
     <button
@@ -99,6 +102,7 @@ $isCatalogFilterDialogPage = $activeNav === 'movies';
           <p class="font-semibold text-ink wrap-anywhere"><?= e($user['username']) ?></p>
         </div>
         <div class="pt-1">
+          <a href="recommendations.php" class="panel-action"<?= $activeNav === 'recommendations' ? ' aria-current="page"' : '' ?>>Polecane dla Ciebie</a>
           <a href="ranking.php" class="panel-action"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>Moje recenzje</a>
           <a href="movies.php" class="panel-action"<?= $activeNav === 'movies' ? ' aria-current="page"' : '' ?>>Katalog filmów</a>
           <form action="logout.php" method="post" class="mt-1 border-t border-line pt-1">
@@ -122,6 +126,11 @@ $isCatalogFilterDialogPage = $activeNav === 'movies';
           </a>
         </li>
         <li>
+          <a href="recommendations.php" class="side-link"<?= $activeNav === 'recommendations' ? ' aria-current="page"' : '' ?>>
+            <svg class="icon" aria-hidden="true"><use href="#icon-sparkles"/></svg>Polecane
+          </a>
+        </li>
+        <li>
           <a href="<?= e($catalogHref) ?>" class="side-link"<?= $moviesAriaCurrent !== '' ? ' aria-current="' . e($moviesAriaCurrent) . '"' : '' ?>>
             <svg class="icon" aria-hidden="true"><use href="#icon-film"/></svg>Filmy
           </a>
@@ -130,17 +139,6 @@ $isCatalogFilterDialogPage = $activeNav === 'movies';
           <button type="button" class="side-link" aria-label="Seriale — niedostępne" disabled>
             <svg class="icon" aria-hidden="true"><use href="#icon-series"/></svg>Seriale
           </button>
-        </li>
-        <li>
-          <?php if ($isCatalogFilterDialogPage): ?>
-            <button type="button" class="side-link" aria-haspopup="dialog" aria-controls="catalog-filter-dialog" data-open-filters>
-              <svg class="icon" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie
-            </button>
-          <?php else: ?>
-            <a href="<?= e($catalogFilterHref) ?>" class="side-link">
-              <svg class="icon" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie
-            </a>
-          <?php endif; ?>
         </li>
         <li>
           <a href="index.php#groups" class="side-link">

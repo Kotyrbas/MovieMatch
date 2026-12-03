@@ -117,11 +117,11 @@ function initializeCatalogFilters({ genreOptions, quickGenreIds, onChange }) {
   });
   reset.addEventListener("click", () => {
     dialog.close();
-    onChange([]);
+    onChange([], { resetAll: true });
   });
   emptyReset.addEventListener("click", () => {
     filterButton.focus({ preventScroll: true });
-    onChange([]);
+    onChange([], { resetAll: true });
   });
   return { open, setSelection };
 }

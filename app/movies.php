@@ -13,6 +13,7 @@ $catalogQuery = utf8_substr(trim($rawQuery), 0, 120);
 
 $rawPage = isset($_GET['page']) && is_string($_GET['page']) ? trim($_GET['page']) : '1';
 $requestedPage = ctype_digit($rawPage) && (int) $rawPage > 0 ? (int) $rawPage : 1;
+$onlyUnrated = $user !== null && isset($_GET['unrated']) && $_GET['unrated'] === '1';
 
 $allGenres = [];
 $quickGenreIds = [];
@@ -40,7 +41,8 @@ try {
         $requestedPage,
         $user !== null ? $user['id'] : null,
         CATALOG_PAGE_SIZE,
-        $selectedGenreIds
+        $selectedGenreIds,
+        $onlyUnrated
     );
 } catch (PDOException $exception) {
     error_log('MovieMatch movies.php DB error: ' . $exception->getMessage());
@@ -57,6 +59,7 @@ if ($isJsonRequest) {
         'ok' => true,
         'query' => $catalogQuery,
         'genres' => $selectedGenreIds,
+        'only_unrated' => $onlyUnrated,
         'movies' => $catalog['movies'],
         'total' => $catalog['total'],
         'page' => $catalog['page'],
@@ -67,12 +70,17 @@ if ($isJsonRequest) {
 }
 
 /**
- * Buduje adres URL katalogu lub szczegółów filmu z zachowaniem frazy, filtrów gatunków i paginacji.
+ * Buduje adres URL katalogu lub szczegółów filmu z zachowaniem frazy, filtrów gatunków, filtra nieocenionych i paginacji.
  *
  * @param list<int> $genreIds
  */
-function build_catalog_url(string $query, int $page = 1, ?int $movieId = null, array $genreIds = []): string
-{
+function build_catalog_url(
+    string $query,
+    int $page = 1,
+    ?int $movieId = null,
+    array $genreIds = [],
+    bool $onlyUnrated = false
+): string {
     $parts = [];
     if ($movieId !== null) {
         $parts[] = 'id=' . rawurlencode((string) $movieId);
@@ -82,6 +90,9 @@ function build_catalog_url(string $query, int $page = 1, ?int $movieId = null, a
     }
     foreach ($genreIds as $genreId) {
         $parts[] = 'genres%5B%5D=' . rawurlencode((string) (int) $genreId);
+    }
+    if ($onlyUnrated) {
+        $parts[] = 'unrated=1';
     }
     if ($page > 1) {
         $parts[] = 'page=' . rawurlencode((string) $page);
@@ -96,7 +107,7 @@ $total = $catalog['total'];
 $currentPage = $catalog['page'];
 $totalPages = $catalog['total_pages'];
 $pageSize = $catalog['page_size'];
-$hasActiveFilters = $selectedGenreIds !== [];
+$hasActiveFilters = $selectedGenreIds !== [] || $onlyUnrated;
 $isEmptyFiltered = $loadError === null && $movies === [] && $hasActiveFilters;
 
 $firstItem = $total > 0 ? (($currentPage - 1) * $pageSize + 1) : 0;
@@ -122,6 +133,7 @@ $filterConfigJson = json_encode(
         ),
         'quickGenreIds' => array_map(static fn(int $id): string => (string) $id, $quickGenreIds),
         'selectedGenreIds' => array_map(static fn(int $id): string => (string) $id, $selectedGenreIds),
+        'onlyUnrated' => $onlyUnrated,
         'query' => $catalogQuery,
     ],
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP
@@ -133,6 +145,7 @@ $pageTitle = $catalogQuery !== ''
 $activeNav = 'movies';
 $searchQuery = $catalogQuery;
 $searchGenreIds = $selectedGenreIds;
+$searchOnlyUnrated = $onlyUnrated;
 $catalogHref = 'movies.php';
 $mainId = 'catalog-content';
 $extraScripts = ['js/catalog-filters.js', 'js/movies-php.js'];
@@ -146,18 +159,31 @@ require __DIR__ . '/templates/header.php';
         </h1>
         <p class="mt-1.5 text-sm text-muted lg:mt-2 lg:text-base">Od największej liczby głosów</p>
       </div>
-      <?php if ($allGenres !== []): ?>
-        <button
-          id="catalog-filters"
-          type="button"
-          class="action action-outline min-h-11 min-w-28 gap-2 px-4"
-          aria-haspopup="dialog"
-          aria-controls="catalog-filter-dialog"
-          data-open-filters
-        >
-          <svg class="icon size-5" aria-hidden="true"><use href="#icon-filters"/></svg>
-          <span data-filter-label><?= $hasActiveFilters ? e('Filtry (' . count($selectedGenreIds) . ')') : 'Filtry' ?></span>
-        </button>
+      <?php if ($allGenres !== [] || $user !== null): ?>
+        <div class="flex flex-wrap items-center gap-2">
+          <?php if ($user !== null): ?>
+            <a
+              id="catalog-unrated-toggle"
+              href="<?= e(build_catalog_url($catalogQuery, 1, null, $selectedGenreIds, !$onlyUnrated)) ?>"
+              role="button"
+              aria-pressed="<?= $onlyUnrated ? 'true' : 'false' ?>"
+              class="action action-outline min-h-11 rounded-full px-3 text-sm aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
+            >Tylko nieocenione</a>
+          <?php endif; ?>
+          <?php if ($allGenres !== []): ?>
+            <button
+              id="catalog-filters"
+              type="button"
+              class="action action-outline min-h-11 min-w-28 gap-2 px-4"
+              aria-haspopup="dialog"
+              aria-controls="catalog-filter-dialog"
+              data-open-filters
+            >
+              <svg class="icon size-5" aria-hidden="true"><use href="#icon-filters"/></svg>
+              <span data-filter-label><?= $selectedGenreIds !== [] ? e('Filtry (' . count($selectedGenreIds) . ')') : 'Filtry' ?></span>
+            </button>
+          <?php endif; ?>
+        </div>
       <?php endif; ?>
     </div>
 
@@ -167,7 +193,7 @@ require __DIR__ . '/templates/header.php';
 
     <?php if ($loadError !== null): ?>
       <p id="catalog-status" role="status" class="mt-5 text-sm text-error"><?= e($loadError) ?></p>
-      <a href="<?= e(build_catalog_url($catalogQuery, $requestedPage, null, $selectedGenreIds)) ?>" class="action action-outline mt-3">Spróbuj ponownie</a>
+      <a href="<?= e(build_catalog_url($catalogQuery, $requestedPage, null, $selectedGenreIds, $onlyUnrated)) ?>" class="action action-outline mt-3">Spróbuj ponownie</a>
     <?php elseif ($isEmptyFiltered): ?>
       <p id="catalog-status" role="status" class="sr-only">Brak filmów spełniających wybrane kryteria.</p>
     <?php elseif ($movies === []): ?>
@@ -185,14 +211,14 @@ require __DIR__ . '/templates/header.php';
       </p>
 
       <section id="catalog-results" aria-labelledby="catalog-title">
-        <ul id="catalog-grid" class="mt-4 grid gap-3.5 sm:grid-cols-2 lg:mt-5 lg:grid-cols-3 lg:gap-4 xl:grid-cols-4">
+        <ul id="catalog-grid" class="mt-4 grid grid-cols-2 gap-3 sm:gap-3.5 md:grid-cols-3 lg:mt-5 lg:gap-4 xl:grid-cols-4">
           <?php foreach ($movies as $index => $movie): ?>
             <?php
-            $detailsUrl = build_catalog_url($catalogQuery, $currentPage, (int) $movie['id'], $selectedGenreIds);
+            $detailsUrl = build_catalog_url($catalogQuery, $currentPage, (int) $movie['id'], $selectedGenreIds, $onlyUnrated);
             $hasPoster = is_string($movie['poster']) && $movie['poster'] !== '';
             ?>
             <li class="card-surface flex min-w-0 flex-col overflow-hidden rounded-[0.875rem] lg:rounded-2xl">
-              <div class="relative grid h-[7.125rem] shrink-0 place-items-center bg-linear-to-br from-raised to-page sm:h-44 xl:h-[15.5rem]">
+              <a href="<?= e($detailsUrl) ?>" tabindex="-1" aria-hidden="true" class="relative grid aspect-[2/3] w-full shrink-0 place-items-center overflow-hidden bg-linear-to-br from-raised to-page">
                 <div class="grid justify-items-center gap-2 text-sm text-muted" data-poster-fallback<?= $hasPoster ? ' hidden' : '' ?>>
                   <svg class="icon size-8 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
                   Brak plakatu
@@ -201,27 +227,27 @@ require __DIR__ . '/templates/header.php';
                   <img
                     src="<?= e($movie['poster']) ?>"
                     alt=""
-                    width="320"
-                    height="260"
+                    width="300"
+                    height="450"
                     loading="<?= $index < 4 ? 'eager' : 'lazy' ?>"
                     decoding="async"
                     class="movie-poster"
                     data-poster
                   >
                 <?php endif; ?>
-              </div>
+              </a>
 
-              <div class="flex flex-1 flex-col px-3 pt-2.5 pb-2.5 lg:p-3.5">
-                <h2 class="text-[1.1875rem] leading-tight font-bold tracking-[-0.018em] wrap-anywhere">
-                  <?= e($movie['title']) ?>
+              <div class="flex flex-1 flex-col p-2.5 sm:p-3 lg:p-3.5">
+                <h2 class="text-base leading-tight font-bold tracking-[-0.018em] wrap-anywhere sm:text-[1.125rem] lg:text-[1.1875rem]">
+                  <a href="<?= e($detailsUrl) ?>" class="hover:underline"><?= e($movie['title']) ?></a>
                 </h2>
 
                 <?php if ($movie['meta'] !== ''): ?>
-                  <p class="mt-1 text-sm leading-5 text-muted"><?= e($movie['meta']) ?></p>
+                  <p class="mt-1 text-xs leading-5 text-muted sm:text-sm"><?= e($movie['meta']) ?></p>
                 <?php endif; ?>
 
                 <?php if ($movie['user_rating'] !== null): ?>
-                  <p class="mt-1.5 text-sm text-muted lg:mt-2.5">
+                  <p class="mt-1.5 text-xs text-muted sm:text-sm lg:mt-2.5">
                     Twoja ocena
                     <strong class="ml-1 font-bold text-match"><?= e(format_rating_pl((float) $movie['user_rating'])) ?> / 10</strong>
                   </p>
@@ -247,7 +273,7 @@ require __DIR__ . '/templates/header.php';
 
             <div class="flex items-center justify-between gap-1.5">
               <?php if ($currentPage > 1): ?>
-                <a href="<?= e(build_catalog_url($catalogQuery, $currentPage - 1, null, $selectedGenreIds)) ?>" class="action min-h-11 gap-1 rounded-[0.625rem] border border-line px-2 text-sm hover:bg-raised sm:px-3">
+                <a href="<?= e(build_catalog_url($catalogQuery, $currentPage - 1, null, $selectedGenreIds, $onlyUnrated)) ?>" class="action min-h-11 gap-1 rounded-[0.625rem] border border-line px-2 text-sm hover:bg-raised sm:px-3">
                   <svg class="icon size-4 rotate-180" aria-hidden="true"><use href="#icon-chevron"/></svg><span>Poprzednia</span>
                 </a>
               <?php else: ?>
@@ -269,7 +295,7 @@ require __DIR__ . '/templates/header.php';
                   <span aria-hidden="true">…</span>
                 <?php endif; ?>
                   <a
-                    href="<?= e(build_catalog_url($catalogQuery, $pageNum, null, $selectedGenreIds)) ?>"
+                    href="<?= e(build_catalog_url($catalogQuery, $pageNum, null, $selectedGenreIds, $onlyUnrated)) ?>"
                     aria-label="<?= e('Strona ' . $pageNum) ?>"
                     <?= $pageNum === $currentPage ? 'aria-current="page"' : '' ?>
                     class="action size-11 rounded-[0.625rem] border border-line px-0 text-sm hover:bg-raised aria-[current=page]:border-transparent aria-[current=page]:bg-accent aria-[current=page]:text-on-accent"
@@ -281,7 +307,7 @@ require __DIR__ . '/templates/header.php';
               </div>
 
               <?php if ($currentPage < $totalPages): ?>
-                <a href="<?= e(build_catalog_url($catalogQuery, $currentPage + 1, null, $selectedGenreIds)) ?>" class="action min-h-11 gap-1 rounded-[0.625rem] border border-line px-2 text-sm hover:bg-raised sm:px-3">
+                <a href="<?= e(build_catalog_url($catalogQuery, $currentPage + 1, null, $selectedGenreIds, $onlyUnrated)) ?>" class="action min-h-11 gap-1 rounded-[0.625rem] border border-line px-2 text-sm hover:bg-raised sm:px-3">
                   <span>Następna</span><svg class="icon size-4" aria-hidden="true"><use href="#icon-chevron"/></svg>
                 </a>
               <?php else: ?>
@@ -316,6 +342,9 @@ require __DIR__ . '/templates/header.php';
         <form action="movies.php" method="get" class="mt-3">
           <?php if ($catalogQuery !== ''): ?>
             <input type="hidden" name="q" value="<?= e($catalogQuery) ?>">
+          <?php endif; ?>
+          <?php if ($onlyUnrated): ?>
+            <input type="hidden" name="unrated" value="1">
           <?php endif; ?>
           <fieldset class="min-w-0">
             <legend class="sr-only">Gatunki filmów</legend>

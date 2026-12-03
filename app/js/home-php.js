@@ -1,12 +1,9 @@
 (() => {
   const root = document.querySelector("#home-recommendations");
   const configElement = document.querySelector("#home-recommendation-config");
-  if (
-    !root ||
-    !configElement ||
-    typeof createHomeDataSource !== "function" ||
-    typeof initializePersonalRecommendations !== "function"
-  ) {
+  const grid = document.querySelector("#recommendations-grid");
+  const template = document.querySelector("#recommendation-card-template");
+  if (!root || !configElement || !grid || !template) {
     return;
   }
 
@@ -17,92 +14,407 @@
     return;
   }
 
-  const isGuest = Boolean(config.guest);
-  const csrfToken = typeof config.csrfToken === "string" ? config.csrfToken : "";
-  const guestFilm = config.guestFilm && typeof config.guestFilm === "object" ? config.guestFilm : null;
+  if (config.guest) {
+    return;
+  }
 
-  function mapRecommendation(item) {
-    if (!item || typeof item !== "object") return null;
-    const matchText = typeof item.match === "string" && item.match
-      ? item.match
-      : (typeof item.match_percent === "number" ? `${item.match_percent}% dopasowania` : undefined);
+  const csrfToken = typeof config.csrfToken === "string" ? config.csrfToken : "";
+  const isPreview = config.mode === "preview";
+  const persistVisible = config.persistVisible !== false && !isPreview;
+  const pageSize = Number.isInteger(config.pageSize) && config.pageSize > 0 ? config.pageSize : 4;
+  const fetchLimit = Number.isInteger(config.fetchLimit) && config.fetchLimit > 0 ? config.fetchLimit : 48;
+  const storageKey = config.userId ? `moviematch:recVisible:${config.userId}` : "moviematch:recVisible";
+
+  const statePanel = document.querySelector("#recommendation-state");
+  const stateTitle = document.querySelector("#recommendation-state-title");
+  const stateDescription = document.querySelector("#recommendation-state-description");
+  const resetStateBtn = document.querySelector("#recommendation-reset");
+  const retryBtn = document.querySelector("#recommendation-retry");
+  const catalogLink = document.querySelector("#recommendation-catalog-link");
+  const resetHeaderBtn = document.querySelector("#recommendations-reset-header");
+  const footer = document.querySelector("#recommendations-footer");
+  const countEl = document.querySelector("#recommendations-count");
+  const moreBtn = document.querySelector("#recommendations-more");
+  const collapseBtn = document.querySelector("#recommendations-collapse");
+  const undoBar = document.querySelector("#recommendation-undo");
+  const undoText = document.querySelector("#recommendation-undo-text");
+  const undoBtn = document.querySelector("#recommendation-undo-btn");
+  const statusEl = document.querySelector("#recommendation-status");
+  const errorEl = document.querySelector("#recommendation-action-error");
+
+  let items = [];
+  let rejectedCount = 0;
+  let visibleCount = persistVisible ? readSavedVisibleCount() : pageSize;
+  let busy = false;
+  let lastDismissed = null;
+
+  function readSavedVisibleCount() {
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+      if (Number.isInteger(parsed) && parsed >= pageSize) {
+        return Math.min(fetchLimit, parsed);
+      }
+    } catch {
+      // sessionStorage może być niedostępny w trybie prywatnym
+    }
+    return pageSize;
+  }
+
+  function saveVisibleCount(value) {
+    if (!persistVisible) return;
+    try {
+      sessionStorage.setItem(storageKey, String(value));
+    } catch {
+      // ignoruj błąd zapisu sessionStorage
+    }
+  }
+
+  function sanitizeLocalUrl(href, fallbackId) {
+    const candidate = typeof href === "string" && href ? href : `movie.php?id=${encodeURIComponent(String(fallbackId))}`;
+    try {
+      const url = new URL(candidate, location.href);
+      if (url.origin === location.origin && url.protocol === location.protocol) {
+        return url.href;
+      }
+    } catch {
+      // fallback niżej
+    }
+    return `movie.php?id=${encodeURIComponent(String(fallbackId))}`;
+  }
+
+  function mapRecommendation(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const id = Number.parseInt(String(raw.id ?? ""), 10);
+    if (!Number.isInteger(id) || id <= 0) return null;
+
+    const matchText = typeof raw.match === "string" && raw.match
+      ? raw.match
+      : (typeof raw.match_percent === "number" ? `${raw.match_percent}% dopasowania` : "");
 
     return {
-      id: item.id,
-      title: String(item.title ?? ""),
+      id,
+      title: String(raw.title ?? ""),
       match: matchText,
-      meta: typeof item.meta === "string" ? item.meta : "",
-      reason: typeof item.reason === "string" ? item.reason : "",
-      cover: typeof item.poster === "string" && item.poster ? item.poster : null,
-      detailsUrl: typeof item.details_url === "string" && item.details_url
-        ? item.details_url
-        : `movie.php?id=${encodeURIComponent(String(item.id))}`,
+      meta: typeof raw.meta === "string" ? raw.meta : "",
+      reason: typeof raw.reason === "string" ? raw.reason : "",
+      poster: typeof raw.poster === "string" && raw.poster ? raw.poster : null,
+      detailsUrl: sanitizeLocalUrl(raw.details_url, id),
     };
   }
 
-  async function decodeRecommendationResponse(response, allowUndefined = false) {
-    const data = await response.json().catch(() => null);
-    if (!data || data.ok !== true) {
-      throw new Error(data?.error || "Nie udało się pobrać propozycji.");
+  function showState(mode) {
+    grid.hidden = true;
+    if (footer) footer.hidden = true;
+    statePanel.hidden = false;
+    resetStateBtn.hidden = true;
+    retryBtn.hidden = true;
+    catalogLink.hidden = true;
+    stateDescription.hidden = true;
+
+    if (mode === "loading") {
+      stateTitle.textContent = "Wczytywanie polecanych filmów…";
+    } else if (mode === "empty") {
+      stateTitle.textContent = "Brak dostępnych propozycji";
+      stateDescription.hidden = false;
+      if (rejectedCount > 0) {
+        stateDescription.textContent = "Odrzucono wszystkie bieżące propozycje. Przywróć je, aby znów wyświetlić listę.";
+        resetStateBtn.hidden = false;
+      } else {
+        stateDescription.textContent = "Wygląda na to, że wszystkie dostępne filmy zostały już ocenione lub obejrzane.";
+        catalogLink.hidden = false;
+      }
+    } else {
+      stateTitle.textContent = "Nie udało się pobrać polecanych filmów";
+      stateDescription.textContent = "Sprawdź połączenie i spróbuj ponownie.";
+      stateDescription.hidden = false;
+      retryBtn.hidden = false;
     }
-    if (!Object.prototype.hasOwnProperty.call(data, "recommendation")) {
-      return allowUndefined ? undefined : null;
-    }
-    return data.recommendation ? mapRecommendation(data.recommendation) : null;
+
+    statusEl.textContent = stateTitle.textContent;
   }
 
-  const dataSource = createHomeDataSource({
-    recommendation() {
-      return {
-        input: "api/recommendation.php",
-        init: {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-            "X-Requested-With": "XMLHttpRequest",
-          },
+  function updateHeaderReset() {
+    if (!resetHeaderBtn) return;
+    if (rejectedCount > 0) {
+      resetHeaderBtn.textContent = `Przywróć odrzucone (${rejectedCount})`;
+      resetHeaderBtn.hidden = false;
+    } else {
+      resetHeaderBtn.hidden = true;
+    }
+  }
+
+  function updateUndoBar() {
+    if (!lastDismissed) {
+      undoBar.hidden = true;
+      undoText.textContent = "";
+      return;
+    }
+    undoText.textContent = `Ukryto film „${lastDismissed.title}”.`;
+    undoBar.hidden = false;
+  }
+
+  function createCard(item) {
+    const card = template.content.firstElementChild.cloneNode(true);
+    const posterLink = card.querySelector("[data-rec-poster-link]");
+    const posterImg = card.querySelector("[data-poster]");
+    const posterFallback = card.querySelector("[data-poster-fallback]");
+    const dismissBtn = card.querySelector("[data-rec-dismiss]");
+    const matchEl = card.querySelector("[data-rec-match]");
+    const titleLink = card.querySelector("[data-rec-title]");
+    const metaEl = card.querySelector("[data-rec-meta]");
+    const reasonEl = card.querySelector("[data-rec-reason]");
+    const detailsLink = card.querySelector("[data-rec-details]");
+
+    posterLink.href = item.detailsUrl;
+    titleLink.href = item.detailsUrl;
+    titleLink.textContent = item.title;
+    detailsLink.href = item.detailsUrl;
+    detailsLink.setAttribute("aria-label", `Pokaż film: ${item.title}`);
+
+    if (item.match) {
+      matchEl.textContent = item.match;
+      matchEl.hidden = false;
+    }
+    if (item.meta) {
+      metaEl.textContent = item.meta;
+      metaEl.hidden = false;
+    }
+    if (item.reason) {
+      reasonEl.textContent = item.reason;
+      reasonEl.hidden = false;
+    }
+
+    dismissBtn.setAttribute("aria-label", `Nie interesuje mnie: ${item.title}`);
+    dismissBtn.addEventListener("click", () => handleDismiss(item, dismissBtn));
+
+    if (typeof showMoviePoster === "function") {
+      showMoviePoster(posterImg, posterFallback, item.poster);
+    } else if (item.poster) {
+      posterImg.src = item.poster;
+      posterImg.hidden = false;
+      posterFallback.hidden = true;
+    }
+
+    return card;
+  }
+
+  function render() {
+    updateHeaderReset();
+    updateUndoBar();
+
+    if (items.length === 0) {
+      grid.replaceChildren();
+      showState("empty");
+      return;
+    }
+
+    const shownCount = Math.min(isPreview ? pageSize : visibleCount, items.length);
+    const fragment = document.createDocumentFragment();
+    for (let i = 0; i < shownCount; i += 1) {
+      fragment.append(createCard(items[i]));
+    }
+
+    grid.replaceChildren(fragment);
+    statePanel.hidden = true;
+    grid.hidden = false;
+
+    if (footer && !isPreview) {
+      footer.hidden = false;
+      const remaining = items.length - shownCount;
+      if (countEl) {
+        countEl.textContent = `Pokazano ${shownCount} z ${items.length} polecanych filmów`;
+      }
+      if (moreBtn) {
+        if (remaining > 0) {
+          const nextStep = Math.min(pageSize, remaining);
+          moreBtn.textContent = `Pokaż więcej polecanych (+${nextStep})`;
+          moreBtn.hidden = false;
+        } else {
+          moreBtn.hidden = true;
+        }
+      }
+      if (collapseBtn) {
+        collapseBtn.hidden = shownCount <= pageSize;
+      }
+    }
+
+    statusEl.textContent = `Wyświetlono ${shownCount} polecanych filmów.`;
+  }
+
+  function setBusy(nextBusy) {
+    busy = nextBusy;
+    grid.setAttribute("aria-busy", String(nextBusy));
+    if (resetHeaderBtn) resetHeaderBtn.disabled = nextBusy;
+    resetStateBtn.disabled = nextBusy;
+    retryBtn.disabled = nextBusy;
+    undoBtn.disabled = nextBusy;
+    if (moreBtn) moreBtn.disabled = nextBusy;
+    if (collapseBtn) collapseBtn.disabled = nextBusy;
+    for (const btn of grid.querySelectorAll("[data-rec-dismiss]")) {
+      btn.disabled = nextBusy;
+    }
+  }
+
+  function applyPayload(data) {
+    const rawList = Array.isArray(data.recommendations)
+      ? data.recommendations
+      : (data.recommendation ? [data.recommendation] : []);
+    items = rawList.map(mapRecommendation).filter(Boolean);
+    if (typeof data.rejected_count === "number" && data.rejected_count >= 0) {
+      rejectedCount = data.rejected_count;
+    }
+  }
+
+  async function requestJson(url, init) {
+    const response = await fetch(url, init);
+    if (response.status === 401) {
+      location.reload();
+      return null;
+    }
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || data.ok !== true) {
+      throw new Error(data?.error || "Nie udało się pobrać danych.");
+    }
+    return data;
+  }
+
+  async function loadRecommendations({ silent = false } = {}) {
+    if (busy) return;
+    errorEl.textContent = "";
+    setBusy(true);
+    if (!silent) {
+      showState("loading");
+    }
+
+    try {
+      const data = await requestJson(`api/recommendation.php?limit=${encodeURIComponent(String(fetchLimit))}`, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
         },
-        decode: (response) => decodeRecommendationResponse(response, false),
-      };
-    },
-    rejectRecommendation(movieId) {
-      const formData = new FormData();
-      formData.set("movie_id", String(movieId));
-      formData.set("csrf_token", csrfToken);
-      return {
-        input: "api/reject_movie.php",
-        init: {
-          method: "POST",
-          body: formData,
-          headers: {
-            Accept: "application/json",
-            "X-Requested-With": "XMLHttpRequest",
-          },
-        },
-        decode: (response) => decodeRecommendationResponse(response, true),
-      };
-    },
-    resetRecommendations() {
-      const formData = new FormData();
-      formData.set("action", "reset");
-      formData.set("csrf_token", csrfToken);
-      return {
-        input: "api/reject_movie.php",
-        init: {
-          method: "POST",
-          body: formData,
-          headers: {
-            Accept: "application/json",
-            "X-Requested-With": "XMLHttpRequest",
-          },
-        },
-        decode: (response) => decodeRecommendationResponse(response, true),
-      };
-    },
+      });
+      if (!data) return;
+      applyPayload(data);
+      render();
+    } catch (error) {
+      if (items.length > 0) {
+        errorEl.textContent = error.message || "Nie udało się odświeżyć polecanych filmów.";
+      } else {
+        showState("error");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function postRejectAction(fields) {
+    const formData = new FormData();
+    formData.set("csrf_token", csrfToken);
+    formData.set("limit", String(fetchLimit));
+    for (const [key, value] of Object.entries(fields)) {
+      formData.set(key, String(value));
+    }
+
+    return requestJson("api/reject_movie.php", {
+      method: "POST",
+      body: formData,
+      headers: {
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      },
+    });
+  }
+
+  async function handleDismiss(item, button) {
+    if (busy) return;
+    errorEl.textContent = "";
+    setBusy(true);
+    try {
+      const data = await postRejectAction({ action: "reject", movie_id: item.id });
+      if (!data) return;
+      lastDismissed = { id: item.id, title: item.title };
+      applyPayload(data);
+      render();
+    } catch (error) {
+      errorEl.textContent = error.message || "Nie udało się ukryć propozycji. Spróbuj ponownie.";
+      button?.focus({ preventScroll: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleUndo() {
+    if (busy || !lastDismissed) return;
+    const movieToRestore = lastDismissed;
+    errorEl.textContent = "";
+    setBusy(true);
+    try {
+      const data = await postRejectAction({ action: "unreject", movie_id: movieToRestore.id });
+      if (!data) return;
+      lastDismissed = null;
+      applyPayload(data);
+      render();
+      statusEl.textContent = `Przywrócono film ${movieToRestore.title}.`;
+    } catch (error) {
+      errorEl.textContent = error.message || "Nie udało się cofnąć odrzucenia. Spróbuj ponownie.";
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleReset() {
+    if (busy) return;
+    errorEl.textContent = "";
+    setBusy(true);
+    try {
+      const data = await postRejectAction({ action: "reset" });
+      if (!data) return;
+      lastDismissed = null;
+      rejectedCount = 0;
+      applyPayload(data);
+      render();
+      statusEl.textContent = "Przywrócono odrzucone propozycje.";
+    } catch (error) {
+      errorEl.textContent = error.message || "Nie udało się przywrócić odrzuconych propozycji.";
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (moreBtn) {
+    moreBtn.addEventListener("click", () => {
+      if (busy) return;
+      const previousCount = Math.min(visibleCount, items.length);
+      visibleCount = Math.min(items.length, visibleCount + pageSize);
+      saveVisibleCount(visibleCount);
+      render();
+      const firstNewCard = grid.children[previousCount];
+      firstNewCard?.querySelector("[data-rec-title]")?.focus({ preventScroll: true });
+    });
+  }
+
+  if (collapseBtn) {
+    collapseBtn.addEventListener("click", () => {
+      if (busy) return;
+      visibleCount = pageSize;
+      saveVisibleCount(visibleCount);
+      render();
+      root.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
+  undoBtn.addEventListener("click", handleUndo);
+  resetHeaderBtn?.addEventListener("click", handleReset);
+  resetStateBtn.addEventListener("click", handleReset);
+  retryBtn.addEventListener("click", () => loadRecommendations());
+
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      loadRecommendations({ silent: items.length > 0 });
+    }
   });
 
-  initializePersonalRecommendations(root, dataSource, {
-    guest: isGuest,
-    guestFilm,
-  });
+  loadRecommendations();
 })();

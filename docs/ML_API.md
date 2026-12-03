@@ -211,9 +211,9 @@ function ml_get_user_recommendations(int $userId, int $limit = 10): ?array
 ```
 
 ### Co robi PHP po otrzymaniu `items` z `ml_get_user_recommendations()`?
-1. Jeśli wynik to **`null`** (serwis ML wyłączony lub timeout) → uruchom zapasowy **fallback SQL**: wybierz z `movies` (preferując gatunki z `user_onboarding_genres`, sortowanie `weighted_rating DESC`) z wykluczeniem `ratings`, `user_onboarding_movie_responses (seen = 1)` i `user_rejected_movies`.
-2. Jeśli wynik to **`[]`** (pusta lista — wszystkie filmy wykluczone) → zwróć do widoku `recommendation: null` (UI pokazuje przycisk resetu odrzuconych propozycji).
-3. Jeśli wynik zawiera pozycje (np. `movie_id = 3, match_percent = 92, reason = "Na podstawie Twoich ocen"`) → dociągnij szczegóły filmu `id = 3` z MariaDB (tytuł, rok, czas trwania, przetłumaczone gatunki, URL plakatu TMDB) i wyrenderuj kartę / zwróć JSON zgodny z [`docs/SPRINT_2_SPEC.md`](SPRINT_2_SPEC.md#zadanie-d--scrum-15-dobieranie-indywidualnie-filmu-fr-11--integracja-z-ml).
+1. Jeśli wynik to **`null`** (serwis ML wyłączony lub timeout) → uruchom zapasowy **fallback SQL** (`fetch_fallback_sql_recommendations()`): wybierz listę filmów z `movies` (preferując gatunki z `user_onboarding_genres`, sortowanie `weighted_rating DESC`) z wykluczeniem `ratings`, `user_onboarding_movie_responses (seen = 1)` i `user_rejected_movies`.
+2. Jeśli wynik to **`[]`** (pusta lista — wszystkie filmy wykluczone) → zwróć do widoku `recommendations: [], recommendation: null` (UI pokazuje przycisk przywrócenia odrzuconych propozycji).
+3. Jeśli wynik zawiera pozycje (np. `limit=12` dla podglądu Top 4 na `index.php` lub `limit=48` dla pełnej podstrony `recommendations.php`) → dociągnij wsadowo szczegóły filmów z MariaDB jednym zapytaniem `IN (...)` (`fetch_movie_summaries_by_ids()`) i zwróć tablicę `recommendations[]` oraz `rejected_count` zgodnie z [`docs/SPRINT_2_SPEC.md`](SPRINT_2_SPEC.md#zadanie-d--scrum-15-dobieranie-indywidualnie-filmu-fr-11--integracja-z-ml).
 
 ---
 

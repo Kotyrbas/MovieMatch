@@ -411,7 +411,8 @@ function fetch_catalog_page(
     int $requestedPage,
     ?int $userId,
     int $pageSize = CATALOG_PAGE_SIZE,
-    array $genreIds = []
+    array $genreIds = [],
+    bool $onlyUnrated = false
 ): array {
     $pageSize = max(1, min(50, $pageSize));
     $cleanQuery = utf8_substr(trim($query), 0, 120);
@@ -442,6 +443,11 @@ function fetch_catalog_page(
         foreach ($cleanGenreIds as $gid) {
             $whereParams[] = $gid;
         }
+    }
+
+    if ($onlyUnrated && $userId !== null) {
+        $whereConditions[] = 'NOT EXISTS (SELECT 1 FROM ratings ur WHERE ur.movie_id = m.id AND ur.user_id = ?)';
+        $whereParams[] = $userId;
     }
 
     $whereClause = $whereConditions !== [] ? 'WHERE ' . implode(' AND ', $whereConditions) : '';
@@ -1023,6 +1029,72 @@ function save_onboarding_survey(PDO $pdo, int $userId, array $genreIds, array $m
 }
 
 /**
+ * Pobiera podstawowe metadane dla listy identyfikatorów filmów jednym zapytaniem (bez problemu N+1).
+ *
+ * @param list<int> $movieIds
+ * @return array<int, array<string, mixed>>
+ */
+function fetch_movie_summaries_by_ids(PDO $pdo, array $movieIds): array
+{
+    $cleanIds = [];
+    foreach ($movieIds as $movieId) {
+        $id = (int) $movieId;
+        if ($id > 0) {
+            $cleanIds[$id] = $id;
+        }
+    }
+    $cleanIds = array_values($cleanIds);
+
+    if ($cleanIds === []) {
+        return [];
+    }
+
+    $hasRuntimeColumn = movies_has_runtime_column($pdo);
+    $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
+    $placeholders = implode(', ', array_fill(0, count($cleanIds), '?'));
+
+    $stmt = $pdo->prepare("
+        SELECT
+            m.id,
+            m.title,
+            m.release_year,
+            $selectRuntime,
+            m.poster_path
+        FROM movies m
+        WHERE m.id IN ($placeholders)
+    ");
+    foreach ($cleanIds as $idx => $id) {
+        $stmt->bindValue($idx + 1, $id, PDO::PARAM_INT);
+    }
+    $stmt->execute();
+
+    $rows = $stmt->fetchAll();
+    if ($rows === []) {
+        return [];
+    }
+
+    $foundIds = array_map(static fn(array $row): int => (int) $row['id'], $rows);
+    $genresByMovie = fetch_genres_for_movies($pdo, $foundIds);
+
+    $summaries = [];
+    foreach ($rows as $row) {
+        $id = (int) $row['id'];
+        $genres = $genresByMovie[$id] ?? [];
+        $year = $row['release_year'] !== null ? (int) $row['release_year'] : null;
+        $runtime = $row['runtime'] !== null && (int) $row['runtime'] > 0 ? (int) $row['runtime'] : null;
+
+        $summaries[$id] = [
+            'id' => $id,
+            'title' => (string) $row['title'],
+            'meta' => format_movie_meta($year, $genres, $runtime),
+            'poster' => build_poster_url($row['poster_path'] !== null ? (string) $row['poster_path'] : null),
+        ];
+    }
+
+    return $summaries;
+}
+
+/**
  * Pobiera podstawowe metadane pojedynczego filmu do karty rekomendacji.
  *
  * @return array<string, mixed>|null
@@ -1033,37 +1105,8 @@ function fetch_movie_summary_by_id(PDO $pdo, int $movieId): ?array
         return null;
     }
 
-    $hasRuntimeColumn = movies_has_runtime_column($pdo);
-    $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
-
-    $stmt = $pdo->prepare("
-        SELECT
-            m.id,
-            m.title,
-            m.release_year,
-            $selectRuntime,
-            m.poster_path
-        FROM movies m
-        WHERE m.id = ?
-        LIMIT 1
-    ");
-    $stmt->execute([$movieId]);
-    $row = $stmt->fetch();
-    if ($row === false) {
-        return null;
-    }
-
-    $genresByMovie = fetch_genres_for_movies($pdo, [$movieId]);
-    $genres = $genresByMovie[$movieId] ?? [];
-    $year = $row['release_year'] !== null ? (int) $row['release_year'] : null;
-    $runtime = $row['runtime'] !== null && (int) $row['runtime'] > 0 ? (int) $row['runtime'] : null;
-
-    return [
-        'id' => (int) $row['id'],
-        'title' => (string) $row['title'],
-        'meta' => format_movie_meta($year, $genres, $runtime),
-        'poster' => build_poster_url($row['poster_path'] !== null ? (string) $row['poster_path'] : null),
-    ];
+    $summaries = fetch_movie_summaries_by_ids($pdo, [$movieId]);
+    return $summaries[$movieId] ?? null;
 }
 
 /**
@@ -1088,13 +1131,18 @@ function format_recommendation_payload(array $movie, ?int $matchPercent, ?string
 }
 
 /**
- * Zapasowy fallback SQL dla rekomendacji indywidualnych, gdy mikroserwis ML nie odpowiada.
+ * Zapasowy fallback SQL zwracający listę rekomendacji indywidualnych, gdy mikroserwis ML nie odpowiada.
  * Wyklucza filmy ocenione (ratings), obejrzane w ankiecie (seen = 1) oraz odrzucone (user_rejected_movies).
  *
- * @return array<string, mixed>|null
+ * @return list<array<string, mixed>>
  */
-function fetch_fallback_sql_recommendation(PDO $pdo, int $userId): ?array
+function fetch_fallback_sql_recommendations(PDO $pdo, int $userId, int $limit = 36): array
 {
+    if ($userId <= 0) {
+        return [];
+    }
+
+    $limit = max(1, min(50, $limit));
     $hasRuntimeColumn = movies_has_runtime_column($pdo);
     $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
 
@@ -1113,9 +1161,6 @@ function fetch_fallback_sql_recommendation(PDO $pdo, int $userId): ?array
         )
     ';
 
-    $row = false;
-    $reason = 'Popularny w katalogu';
-
     $genreSql = "
         SELECT
             m.id,
@@ -1132,15 +1177,27 @@ function fetch_fallback_sql_recommendation(PDO $pdo, int $userId): ?array
               WHERE mg.movie_id = m.id AND uog.user_id = ?
           )
         ORDER BY COALESCE(m.weighted_rating, m.vote_average, 0) DESC, COALESCE(m.vote_count, 0) DESC, m.id ASC
-        LIMIT 1
+        LIMIT ?
     ";
     $stmt = $pdo->prepare($genreSql);
-    $stmt->execute([$userId, $userId, $userId, $userId]);
-    $row = $stmt->fetch();
+    $stmt->bindValue(1, $userId, PDO::PARAM_INT);
+    $stmt->bindValue(2, $userId, PDO::PARAM_INT);
+    $stmt->bindValue(3, $userId, PDO::PARAM_INT);
+    $stmt->bindValue(4, $userId, PDO::PARAM_INT);
+    $stmt->bindValue(5, $limit, PDO::PARAM_INT);
+    $stmt->execute();
 
-    if ($row !== false) {
-        $reason = 'Na podstawie ankiety preferencji';
-    } else {
+    $selectedRows = [];
+    $seenIds = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $id = (int) $row['id'];
+        $seenIds[$id] = true;
+        $row['_reason'] = 'Na podstawie ankiety preferencji';
+        $selectedRows[] = $row;
+    }
+
+    $remaining = $limit - count($selectedRows);
+    if ($remaining > 0) {
         $fallbackSql = "
             SELECT
                 m.id,
@@ -1151,63 +1208,112 @@ function fetch_fallback_sql_recommendation(PDO $pdo, int $userId): ?array
             FROM movies m
             WHERE $exclusionsSql
             ORDER BY COALESCE(m.weighted_rating, m.vote_average, 0) DESC, COALESCE(m.vote_count, 0) DESC, m.id ASC
-            LIMIT 1
+            LIMIT ?
         ";
         $fallbackStmt = $pdo->prepare($fallbackSql);
-        $fallbackStmt->execute([$userId, $userId, $userId]);
-        $row = $fallbackStmt->fetch();
+        $fallbackStmt->bindValue(1, $userId, PDO::PARAM_INT);
+        $fallbackStmt->bindValue(2, $userId, PDO::PARAM_INT);
+        $fallbackStmt->bindValue(3, $userId, PDO::PARAM_INT);
+        $fallbackStmt->bindValue(4, $limit, PDO::PARAM_INT);
+        $fallbackStmt->execute();
+
+        foreach ($fallbackStmt->fetchAll() as $row) {
+            $id = (int) $row['id'];
+            if (isset($seenIds[$id])) {
+                continue;
+            }
+            $seenIds[$id] = true;
+            $row['_reason'] = 'Popularny w katalogu';
+            $selectedRows[] = $row;
+            if (count($selectedRows) >= $limit) {
+                break;
+            }
+        }
     }
 
-    if ($row === false) {
-        return null;
+    if ($selectedRows === []) {
+        return [];
     }
 
-    $movieId = (int) $row['id'];
-    $genresByMovie = fetch_genres_for_movies($pdo, [$movieId]);
-    $genres = $genresByMovie[$movieId] ?? [];
-    $year = $row['release_year'] !== null ? (int) $row['release_year'] : null;
-    $runtime = $row['runtime'] !== null && (int) $row['runtime'] > 0 ? (int) $row['runtime'] : null;
+    $movieIds = array_map(static fn(array $row): int => (int) $row['id'], $selectedRows);
+    $genresByMovie = fetch_genres_for_movies($pdo, $movieIds);
 
-    $movie = [
-        'id' => $movieId,
-        'title' => (string) $row['title'],
-        'meta' => format_movie_meta($year, $genres, $runtime),
-        'poster' => build_poster_url($row['poster_path'] !== null ? (string) $row['poster_path'] : null),
-    ];
+    $results = [];
+    foreach ($selectedRows as $row) {
+        $movieId = (int) $row['id'];
+        $genres = $genresByMovie[$movieId] ?? [];
+        $year = $row['release_year'] !== null ? (int) $row['release_year'] : null;
+        $runtime = $row['runtime'] !== null && (int) $row['runtime'] > 0 ? (int) $row['runtime'] : null;
 
-    return format_recommendation_payload($movie, null, $reason);
+        $movie = [
+            'id' => $movieId,
+            'title' => (string) $row['title'],
+            'meta' => format_movie_meta($year, $genres, $runtime),
+            'poster' => build_poster_url($row['poster_path'] !== null ? (string) $row['poster_path'] : null),
+        ];
+
+        $results[] = format_recommendation_payload($movie, null, (string) $row['_reason']);
+    }
+
+    return $results;
 }
 
 /**
- * Pobiera kolejną najlepszą rekomendację dla użytkownika:
- * najpierw próbuje mikroserwisu ML, a przy jego niedostępności przechodzi na fallback SQL.
+ * Zapasowy fallback SQL dla pojedynczej rekomendacji indywidualnej.
  *
  * @return array<string, mixed>|null
  */
-function fetch_next_recommendation_for_user(PDO $pdo, int $userId): ?array
+function fetch_fallback_sql_recommendation(PDO $pdo, int $userId): ?array
+{
+    $items = fetch_fallback_sql_recommendations($pdo, $userId, 1);
+    return $items[0] ?? null;
+}
+
+/**
+ * Pobiera posortowaną listę rekomendacji indywidualnych dla użytkownika:
+ * najpierw próbuje mikroserwisu ML, a przy jego niedostępności przechodzi na fallback SQL.
+ *
+ * @return list<array<string, mixed>>
+ */
+function fetch_recommendations_for_user(PDO $pdo, int $userId, int $limit = 36): array
 {
     if ($userId <= 0) {
-        return null;
+        return [];
     }
 
-    $mlItems = ml_get_user_recommendations($userId, 5);
+    $limit = max(1, min(50, $limit));
+    $mlItems = ml_get_user_recommendations($userId, $limit);
     if ($mlItems === null) {
-        return fetch_fallback_sql_recommendation($pdo, $userId);
+        return fetch_fallback_sql_recommendations($pdo, $userId, $limit);
     }
 
     if ($mlItems === []) {
-        return null;
+        return [];
     }
+
+    $orderedIds = [];
+    foreach ($mlItems as $item) {
+        if (is_array($item) && isset($item['movie_id'])) {
+            $movieId = (int) $item['movie_id'];
+            if ($movieId > 0) {
+                $orderedIds[] = $movieId;
+            }
+        }
+    }
+
+    $summaries = fetch_movie_summaries_by_ids($pdo, $orderedIds);
+    $results = [];
+    $seenIds = [];
 
     foreach ($mlItems as $item) {
         if (!is_array($item) || !isset($item['movie_id'])) {
             continue;
         }
         $movieId = (int) $item['movie_id'];
-        $movie = fetch_movie_summary_by_id($pdo, $movieId);
-        if ($movie === null) {
+        if (isset($seenIds[$movieId]) || !isset($summaries[$movieId])) {
             continue;
         }
+        $seenIds[$movieId] = true;
 
         $matchPercent = isset($item['match_percent']) && is_numeric($item['match_percent'])
             ? max(0, min(100, (int) round((float) $item['match_percent'])))
@@ -1216,10 +1322,21 @@ function fetch_next_recommendation_for_user(PDO $pdo, int $userId): ?array
             ? trim($item['reason'])
             : null;
 
-        return format_recommendation_payload($movie, $matchPercent, $reason);
+        $results[] = format_recommendation_payload($summaries[$movieId], $matchPercent, $reason);
     }
 
-    return null;
+    return $results;
+}
+
+/**
+ * Pobiera kolejną najlepszą rekomendację dla użytkownika (kompatybilność wsteczna).
+ *
+ * @return array<string, mixed>|null
+ */
+function fetch_next_recommendation_for_user(PDO $pdo, int $userId): ?array
+{
+    $items = fetch_recommendations_for_user($pdo, $userId, 5);
+    return $items[0] ?? null;
 }
 
 /**
@@ -1232,6 +1349,26 @@ function reject_movie_for_user(PDO $pdo, int $userId, int $movieId): void
         VALUES (?, ?)
     ');
     $stmt->execute([$userId, $movieId]);
+}
+
+/**
+ * Cofa odrzucenie pojedynczego filmu przez użytkownika.
+ */
+function unreject_movie_for_user(PDO $pdo, int $userId, int $movieId): bool
+{
+    $stmt = $pdo->prepare('DELETE FROM user_rejected_movies WHERE user_id = ? AND movie_id = ?');
+    $stmt->execute([$userId, $movieId]);
+    return $stmt->rowCount() > 0;
+}
+
+/**
+ * Zwraca liczbę filmów odrzuconych przez użytkownika.
+ */
+function count_rejected_movies_for_user(PDO $pdo, int $userId): int
+{
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM user_rejected_movies WHERE user_id = ?');
+    $stmt->execute([$userId]);
+    return (int) $stmt->fetchColumn();
 }
 
 /**

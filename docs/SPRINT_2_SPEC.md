@@ -83,22 +83,25 @@ W bazie `genres.name` przechowuje angielskie nazwy z TMDB. W całym UI (ankieta 
 
 ---
 
-### Zadanie B — `SCRUM-21`: Filtrowanie filmów po gatunkach (FR-09)
+### Zadanie B — `SCRUM-21`: Filtrowanie filmów po gatunkach (FR-09) + filtr nieocenionych
 
-* **Zakres zmian:** rozszerzenie istniejącego `app/movies.php`, `app/config/movies_repository.php`, powrotu w `app/movie.php` oraz odblokowanie pozycji **„Kategorie”** w `app/templates/header.php` i `app/templates/footer.php` (prowadzącej do `movies.php#filters` lub `movies.php?open_filters=1`).
+* **Zakres zmian:** rozszerzenie `app/movies.php`, `app/index.php` (sekcja „Najpopularniejsze filmy”), `app/config/movies_repository.php`, powrotu w `app/movie.php` oraz nawigacji w `app/templates/header.php` i `app/templates/footer.php` *(zbędny przycisk „Kategorie” został usunięty z paska bocznego i menu mobilnego — na jego miejscu jest „Polecane” → `recommendations.php`, a filtry gatunków są dostępne bezpośrednio w katalogu)*.
 * **Makieta:** `docs/atlas_moviematch/05-katalog-wyszukiwanie-filtry.png`.
 * **Parametry URL (`GET`):**
-  * `genres[]` — tablica identyfikatorów `genres.id` (np. `movies.php?genres[]=15&genres[]=17`), współpracująca jednocześnie z wyszukiwarką `q=...` i paginacją `page=...`.
+  * `genres[]` — tablica identyfikatorów `genres.id` (np. `movies.php?genres[]=15&genres[]=17`), współpracująca jednocześnie z wyszukiwarką `q=...`, filtrem `unrated=1` i paginacją `page=...`.
+  * `unrated=1` — opcjonalny przełącznik **„Tylko nieocenione”** (dla zalogowanych użytkowników, dostępny zarówno w `app/movies.php`, jak i w sekcji „Najpopularniejsze filmy” na `app/index.php`), ukrywający filmy ocenione już w tabeli `ratings`.
   * Zmiana filtrów zawsze resetuje `page` na `1`.
-  * Powrót z `movie.php` (*„Wróć do katalogu”*) zachowuje `q`, `page` oraz `genres[]`.
+  * Powrót z `movie.php` (*„Wróć do katalogu”*) oraz wyszukiwarka w nagłówku zachowują `q`, `page`, `genres[]` oraz `unrated=1`.
 * **Logika SQL (KA-1):**
   * Zawsze używamy relacji `movie_genres` (NIGDY `movies.genre_ids`!).
-  * Dla wybranych gatunków filtrujemy filmy należące do któregokolwiek z wybranych gatunków (`EXISTS (SELECT 1 FROM movie_genres mg WHERE mg.movie_id = m.id AND mg.genre_id IN (?, ...))` z `PDO` Prepared Statements) — ogranicza listę wyłącznie do filmów przypisanych do wybranych kategorii.
+  * Dla wybranych gatunków filtrujemy filmy należące do któregokolwiek z wybranych gatunków (`EXISTS (SELECT 1 FROM movie_genres mg WHERE mg.movie_id = m.id AND mg.genre_id IN (?, ...))` z `PDO` Prepared Statements).
+  * Dla `unrated=1` (zalogowany użytkownik) dokładamy warunek `NOT EXISTS (SELECT 1 FROM ratings ur WHERE ur.movie_id = m.id AND ur.user_id = ?)` zarówno dla `COUNT(*)`, jak i stronicowanego `SELECT`.
 * **UI (KA-1, KA-2, KA-3):**
-  * Na górze katalogu: przycisk **„Filtry”** (z licznikiem aktywnych filtrów, np. `Filtry (2)`) + szybkie pigułki popularnych gatunków (`Thriller`, `Dramat`, `Komedia`, `Sci-Fi`, `Akcja`, `Horror`, `Animacja`).
-  * Okno dialogowe / panel dolny (na telefonie) **„Gatunki”** z pełną listą 19 gatunków (checkboxy), przyciskiem **„Pokaż wyniki”** i przyciskiem 1-kliknięciem **„Wyczyść filtry”** (KA-2).
-  * Gdy żaden film nie pasuje do kombinacji `q` + `genres[]` → czytelny komunikat *„Brak filmów spełniających wybrane kryteria.”* + przycisk **„Wyczyść filtry”** (KA-3).
-* **Dostępność:** filtrowanie działa zarówno dla zalogowanego użytkownika, jak i Gościa; pełna obsługa klawiatury (`Tab`, `Enter`, `Escape`).
+  * Na górze katalogu: przełącznik **„Tylko nieocenione”** (dla zalogowanych), przycisk **„Filtry”** (z licznikiem aktywnych gatunków, np. `Filtry (2)`) + szybkie pigułki popularnych gatunków (`Thriller`, `Dramat`, `Komedia`, `Sci-Fi`, `Akcja`, `Horror`, `Animacja`).
+  * Okno dialogowe / panel dolny (na telefonie) **„Gatunki”** z pełną listą 19 gatunków (checkboxy), przyciskiem **„Pokaż wyniki”** i przyciskiem 1-kliknięciem **„Wyczyść filtry”** (KA-2 — zeruje gatunki i `unrated=1`).
+  * Karty filmów wyświetlają plakaty TMDB w naturalnych pionowych proporcjach **`2:3`** (`aspect-[2/3]` + `object-cover`, 2 kolumny na mobile, 3 na tablecie, 4 na desktopie).
+  * Gdy żaden film nie pasuje do kombinacji `q` + `genres[]` + `unrated=1` → czytelny komunikat *„Brak filmów spełniających wybrane kryteria.”* + przycisk **„Wyczyść filtry”** (KA-3).
+* **Dostępność:** filtrowanie gatunków działa zarówno dla zalogowanego użytkownika, jak i Gościa; przełącznik „Tylko nieocenione” jest widoczny wyłącznie dla zalogowanych; pełna obsługa klawiatury (`Tab`, `Enter`, `Escape`).
 
 ---
 
@@ -110,7 +113,7 @@ W bazie `genres.name` przechowuje angielskie nazwy z TMDB. W całym UI (ankieta 
 * **Makiety:** `docs/atlas_moviematch/07-ranking-desktop-ocena-mobile.png` i `06-szczegoly-filmu-suwak-ranking-mobile.png`.
 * **Dostęp:** tylko zalogowany użytkownik (`require_login('ranking.php')`).
 * **Lista ocenionych filmów (KA-1):**
-  * Pobiera wszystkie filmy ocenione przez bieżącego użytkownika (`ratings JOIN movies`), pokazuje: miniaturę plakatu TMDB (lub placeholder), tytuł (link do `movie.php?id=...`), rok/gatunki, ocenę w formacie polskim (np. **`9,2 / 10`** w kolorze `text-match`) oraz datę dodania/aktualizacji.
+  * Pobiera wszystkie filmy ocenione przez bieżącego użytkownika (`ratings JOIN movies`), pokazuje: miniaturę plakatu TMDB w proporcjach `2:3` (lub placeholder), tytuł (link do `movie.php?id=...`), rok/gatunki, ocenę w formacie polskim (np. **`9,2 / 10`** w kolorze `text-match`) oraz datę dodania/aktualizacji.
   * Pusty stan: gdy użytkownik nie ocenił jeszcze żadnego filmu → komunikat *„Nie masz jeszcze żadnych ocen.”* + przycisk przejścia do katalogu `movies.php`.
 * **Sortowanie (KA-2):**
   * Kontrolka `<select name="sort">` z opcjami:
@@ -128,33 +131,43 @@ W bazie `genres.name` przechowuje angielskie nazwy z TMDB. W całym UI (ankieta 
 ### Zadanie D — `SCRUM-15`: Dobieranie indywidualnie filmu (FR-11) + Integracja z ML
 
 * **Widoki i endpointy:**
-  * `app/index.php` — główna karta **„Co dziś oglądamy?”** (spójna z makietą `01-start-desktop-mobile.png`).
-  * `app/api/recommendation.php` (`GET`) — zwraca kolejną najlepszą propozycję dla zalogowanego użytkownika (JSON) lub `null`, gdy brak kandydatów.
-  * `app/api/reject_movie.php` (`POST`) — zapisuje odrzucenie filmu w `user_rejected_movies` (`movie_id`, `csrf_token`) i od razu może zwrócić następną propozycję.
-  * `app/config/ml_client.php` — wspólny klient cURL do mikroserwisu ML (`http://127.0.0.1:8001`, timeout **2s**, tryb *fail-safe*).
-* **Zachowanie na `app/index.php`:**
-  * **Gość:** widzi wyróżniony popularny film z katalogu i zachętę do rejestracji/logowania (jak w Sprincie 1).
+  * `app/index.php` — strona główna **„Co dziś oglądamy?”**: dla zalogowanego użytkownika pokazuje zwarty **podgląd Top 4** polecanych filmów (z możliwością ukrycia karty `✕`, cofnięcia i przejścia przyciskiem **„Wszystkie polecane”** do `recommendations.php`), poniżej „Najpopularniejsze filmy” (Top 4 + „Tylko nieocenione”) i sekcję grup.
+  * `app/recommendations.php` — dedykowana podstrona **„Polecane”** (dostępna z paska bocznego na desktopie oraz z mobilnego menu „Odkrywaj” i menu profilu; chroniona `require_login('recommendations.php')`). Wyświetla pełną listę polecanych filmów (startowo 8 kart + **„Pokaż więcej polecanych (+8)”** aż do 48 tytułów, **„Zwiń listę”**, zapamiętywanie rozwinięcia w `sessionStorage` podczas powrotu ze szczegółów filmu).
+  * `app/api/recommendation.php` (`GET`, opcjonalnie `?limit=1..50`, domyślnie `48`) — zwraca posortowaną listę rekomendacji `recommendations[]` (oraz pole `recommendation` z pierwszą pozycją dla kompatybilności wstecznej) i licznik `rejected_count`.
+  * `app/api/reject_movie.php` (`POST`, CSRF) — obsługuje akcje:
+    * `action=reject` (`movie_id`) — zapisuje odrzucenie w `user_rejected_movies`,
+    * `action=unreject` (`movie_id`) — cofa pojedyncze odrzucenie (przycisk **„Cofnij”**),
+    * `action=reset` — przywraca wszystkie odrzucone filmy użytkownika,
+    * każda z akcji zwraca od razu zaktualizowaną listę `recommendations[]` oraz `rejected_count`.
+  * `app/config/ml_client.php` — wspólny klient cURL / stream do mikroserwisu ML (`http://127.0.0.1:8001`, timeout **2s**, tryb *fail-safe*).
+* **Zachowanie dla Gościa i zalogowanego użytkownika:**
+  * **Gość (`index.php`):** widzi wyróżniony popularny film z katalogu (z plakatem `2:3`) i zachętę do rejestracji/logowania. Próba wejścia na `recommendations.php` przekierowuje na `login.php?next=recommendations.php`, a wywołania `api/*.php` zwracają HTTP `401`.
   * **Zalogowany użytkownik (KA-1, KA-2, KA-3):**
-    * Widzi kartę dopasowania: **`XX% dopasowania`** (`text-match`), tytuł, metadane (`rok · gatunek · czas min`), powód (*„Na podstawie Twoich ocen”* lub *„Na podstawie ankiety preferencji”*), plakat TMDB, akcję **„Pokaż film / Oceń”** oraz przycisk **„Pokaż inną propozycję”** (odrzuca bieżący tytuł i bez przeładowania strony pobiera kolejny).
+    * Każda karta polecanego filmu pokazuje plakat TMDB (`2:3`), procent dopasowania **`XX% dopasowania`** (`text-match`), tytuł, metadane (`rok · czas min · gatunki`), powód (*„Na podstawie Twoich ocen”* lub *„Na podstawie ankiety preferencji”*), przycisk **„Pokaż film”** oraz dyskretny przycisk **`✕`** („Nie interesuje mnie”).
+    * Ukrycie filmu wsuwa kolejny tytuł z kolejki i pokazuje pasek **„Ukryto film … [Cofnij]”**; w nagłówku dostępny jest też przycisk **„Przywróć odrzucone (N)”**.
     * **Wykluczenia (KA-3):** system **nigdy** nie proponuje filmów już ocenionych w `ratings`, oznaczonych jako obejrzane w `user_onboarding_movie_responses` (`seen = 1`), ani odrzuconych w `user_rejected_movies`.
-    * Gdy brak dostępnych propozycji → czytelny komunikat + przycisk pozwalający zresetować listę odrzuconych propozycji (`POST app/api/reject_movie.php` z `action=reset`).
-* **Format JSON dla `GET app/api/recommendation.php`:**
+    * Gdy brak dostępnych propozycji → czytelny komunikat + przycisk **„Przywróć odrzucone”** (`action=reset`).
+* **Format JSON dla `GET app/api/recommendation.php?limit=48`:**
   ```json
   {
     "ok": true,
-    "recommendation": {
-      "id": 2,
-      "title": "Inception",
-      "match_percent": 94,
-      "match": "94% dopasowania",
-      "meta": "2010 · Akcja, Sci-Fi · 148 min",
-      "reason": "Na podstawie Twoich ocen",
-      "poster": "https://image.tmdb.org/t/p/w500/xlaY2zyzMfkhk0HSC5VUwzoZPU1.jpg",
-      "details_url": "movie.php?id=2"
-    }
+    "recommendations": [
+      {
+        "id": 2,
+        "title": "Inception",
+        "match_percent": 94,
+        "match": "94% dopasowania",
+        "meta": "2010 · 148 min · Akcja, Sci-Fi",
+        "reason": "Na podstawie Twoich ocen",
+        "poster": "https://image.tmdb.org/t/p/w500/xlaY2zyzMfkhk0HSC5VUwzoZPU1.jpg",
+        "details_url": "movie.php?id=2"
+      }
+    ],
+    "recommendation": { "...pierwszy element lub null..." },
+    "rejected_count": 0
   }
   ```
-  *(Brak propozycji: `{"ok": true, "recommendation": null}`; Gość: HTTP `401`.)*
+  *(Brak propozycji: `{"ok": true, "recommendations": [], "recommendation": null, "rejected_count": N}`; Gość: HTTP `401`.)*
 
 ---
 
@@ -168,13 +181,13 @@ Mikroserwis działa wyłącznie lokalnie na serwerze pod adresem **`http://127.0
 | :--- | :--- | :--- |
 | `GET /ml/health` | diagnostyka / monitoring | `{"status": "ok", "movies_loaded": 8243, "vector_dim": 403}` |
 | `POST /ml/users/{user_id}/recompute` | PHP po: zapisie ankiety (`survey.php`), dodaniu/edycji oceny (`rate_movie.php`), usunięciu oceny (`delete_rating.php`) | `{"ok": true, "user_id": 1, "source": "ratings" \| "survey" \| "popular", "ratings_count": 5, "survey_genres_count": 3, "onboarding_movies_count": 4}` |
-| `GET /ml/users/{user_id}/recommend?limit=10` | PHP w `index.php` i `app/api/recommendation.php` | `{"ok": true, "source": "ratings" \| "survey" \| "popular", "items": [{"movie_id": 2, "match_percent": 94, "reason": "Na podstawie Twoich ocen"}]}` |
+| `GET /ml/users/{user_id}/recommend?limit=48` | PHP w `app/api/recommendation.php` i `app/api/reject_movie.php` (używane przez `index.php` i `recommendations.php`) | `{"ok": true, "source": "ratings" \| "survey" \| "popular", "items": [{"movie_id": 2, "match_percent": 94, "reason": "Na podstawie Twoich ocen"}]}` |
 
 ### Zasada *Fail-Safe* w `app/config/ml_client.php` (kluczowa dla niezależnej pracy zespołu!)
 1. Każde wywołanie cURL do `ML_SERVICE_URL` ma `CURLOPT_CONNECTTIMEOUT => 1`, `CURLOPT_TIMEOUT => 2`.
 2. Jeśli mikroserwis ML jest wyłączony lub nie odpowiada:
    * zapis ankiety (`survey.php`), oceny (`rate_movie.php`) i usunięcia oceny (`delete_rating.php`) **zawsze się udaje** (błąd ML jest tylko logowany przez `error_log()`),
-   * rekomendacja (`index.php` / `app/api/recommendation.php`) automatycznie używa **zapasowego fallbacku SQL w PHP**: wybiera najwyżej oceniane filmy (`weighted_rating DESC`) z ulubionych gatunków użytkownika (`user_onboarding_genres`), wykluczając `ratings`, `user_onboarding_movie_responses (seen = 1)` oraz `user_rejected_movies`.
+   * rekomendacje (`app/api/recommendation.php` / `app/api/reject_movie.php`) automatycznie używają **zapasowego fallbacku SQL w PHP** (`fetch_fallback_sql_recommendations()`): wybierają listę najwyżej ocenianych filmów (`weighted_rating DESC`) z ulubionych gatunków użytkownika (`user_onboarding_genres`), wykluczając `ratings`, `user_onboarding_movie_responses (seen = 1)` oraz `user_rejected_movies`.
 3. Dzięki temu frontend i PHP mogą w 100% implementować i testować wszystkie 4 zadania Sprintu 2 nawet bez lokalnej instalacji Pythona.
 
 ---

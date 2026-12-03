@@ -119,13 +119,13 @@ require __DIR__ . '/templates/header.php';
     </section>
 
     <template id="ranking-row">
-      <li class="card-surface grid min-w-0 grid-cols-[3.875rem_minmax(0,1fr)_2.75rem] items-center gap-x-2.5 gap-y-1 rounded-xl p-2.5 lg:grid-cols-[minmax(6rem,0.22fr)_minmax(0,1fr)_auto_2.75rem] lg:gap-x-5 lg:rounded-2xl lg:p-3">
-        <div class="relative row-span-2 grid h-[4.875rem] place-items-center overflow-hidden rounded-lg bg-raised lg:row-span-1 lg:h-[6.25rem] lg:rounded-xl">
-          <span class="grid justify-items-center text-center text-xs text-muted" data-poster-fallback>
+      <li class="card-surface grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)_2.75rem] items-center gap-x-3 gap-y-1 rounded-xl p-2.5 lg:grid-cols-[4.5rem_minmax(0,1fr)_auto_2.75rem] lg:gap-x-5 lg:rounded-2xl lg:p-3">
+        <div class="relative row-span-2 grid aspect-[2/3] w-full place-items-center overflow-hidden rounded-lg bg-raised lg:row-span-1 lg:rounded-xl">
+          <span class="grid justify-items-center px-1 text-center text-xs text-muted" data-poster-fallback>
             <svg class="icon mb-0.5 size-6 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
             Brak plakatu
           </span>
-          <img alt="" width="160" height="100" loading="lazy" decoding="async" class="movie-poster" data-poster hidden>
+          <img alt="" width="72" height="108" loading="lazy" decoding="async" class="movie-poster" data-poster hidden>
         </div>
         <div class="col-start-2 row-start-1 min-w-0 self-end lg:self-center">
           <h2 class="leading-tight font-bold wrap-anywhere lg:text-2xl">
