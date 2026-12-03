@@ -23,7 +23,7 @@ Po zmianie klas uruchom kompilację z głównego katalogu repozytorium.
 
 Statyczny `login.html` używa blokady `form-action 'none'` i nie przekazuje danych logowania. Formularz z `login.php` jest oznaczony jako `data-php-form` i wysyła `login_lub_email`, `password` oraz token CSRF. Skrypt przechodzi pod adres `redirect` zwrócony przez PHP po sukcesie.
 
-PHP odpowiada za weryfikację konta, sesję i dalsze przekierowanie. Integracja FR‑01 wymaga, aby po zalogowaniu `login.php` sprawdził `user_onboarding_surveys.is_completed` i zwrócił `survey.php`, gdy ankieta czeka na ukończenie. Ta decyzja powinna obowiązywać w odpowiedzi JSON i przekierowaniu HTTP. Widok `survey.php` może wykorzystać układ i kontrolki z demonstracji, otrzymując rzeczywiste `genres.id`, polskie nazwy oraz filmy z `movie_genres`. Zapis wymaga tokena CSRF, a użytkownika identyfikuje sesja PHP. Sposób przekazania listy kandydatów i format przesyłania opcjonalnych odpowiedzi pozostają do uzgodnienia. [Specyfikacja FR‑01](SPRINT_2_SPEC.md#zadanie-a--scrum-19-początkowa-ankieta-preferencji-fr-01)
+Po poprawnym logowaniu `login.php` sprawdza `user_onboarding_surveys.is_completed` użytkownika z sesji. Gdy ankieta oczekuje na ukończenie, odpowiedź JSON i przekierowanie HTTP prowadzą do `survey.php`. Ukończona ankieta kieruje do Startu lub pod zwalidowany adres `next`. [Dokumentacja ankiety FR‑01](ONBOARDING_SURVEY.md#ankieta-w-aplikacji-php)
 
 ## Testy
 

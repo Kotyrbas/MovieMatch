@@ -1,231 +1,155 @@
 (() => {
-  const form = document.querySelector("#survey-form");
-  if (!form) return;
+  const minimumGenres = 3;
+  const form = document.getElementById("survey-form");
+  const genreStep = document.getElementById("survey-genre-step");
+  const filmStep = document.getElementById("survey-film-step");
+  const filmTitle = document.getElementById("survey-film-title");
+  const filmFields = document.getElementById("survey-film-fields");
+  const counter = document.getElementById("survey-counter");
+  const genreError = document.getElementById("survey-status");
+  const movieStatus = document.getElementById("survey-movies-status");
+  const movieList = document.getElementById("survey-movies-list");
+  const saveStatus = document.getElementById("survey-save-status");
+  const saveError = document.getElementById("survey-save-error");
+  const next = document.getElementById("survey-next");
+  const back = document.getElementById("survey-back");
+  const skip = document.getElementById("survey-skip");
+  const retry = document.getElementById("survey-retry");
+  const submit = document.getElementById("survey-submit");
+  const movieAnswers = new Map();
+  let movieRequest;
+  let saving = false;
 
-  const counter = document.querySelector("#survey-counter");
-  const status = document.querySelector("#survey-status");
-  const submitButton = document.querySelector("#survey-submit");
-  const loadMoviesButton = document.querySelector("#survey-load-movies");
-  const moviesSection = document.querySelector("#survey-movies-section");
-  const moviesHideButton = document.querySelector("#survey-movies-hide");
-  const moviesStatus = document.querySelector("#survey-movies-status");
-  const moviesList = document.querySelector("#survey-movies-list");
-  const checkboxes = Array.from(form.querySelectorAll("[data-genre-checkbox]"));
-  const minGenres = 3;
-
-  let submitting = false;
-  let moviesLoadedForKey = "";
-  const chosenResponses = new Map();
-
-  function selectedIds() {
-    return checkboxes.filter((input) => input.checked).map((input) => input.value);
+  function selectedGenreIds() {
+    return new Set(new FormData(form).getAll("genre_ids[]"));
   }
 
-  function setStatus(message, isError = false) {
-    status.textContent = message;
-    status.classList.toggle("text-error", isError);
-    status.classList.toggle("text-muted", !isError);
+  function updateSelection() {
+    const count = selectedGenreIds().size;
+    const canContinue = count >= minimumGenres;
+    next.disabled = !canContinue;
+    counter.textContent = canContinue ? `Wybrano: ${count}` : `Wybrano ${count} z ${minimumGenres}`;
+    counter.classList.toggle("text-match", canContinue);
+    counter.classList.toggle("text-focus", !canContinue);
   }
 
-  function syncTile(checkbox) {
-    const label = checkbox.closest("[data-genre-tile]");
-    const check = label?.querySelector("[data-genre-check]");
-    if (!label) return;
-
-    const checked = checkbox.checked;
-    label.classList.toggle("border-transparent", checked);
-    label.classList.toggle("bg-accent", checked);
-    label.classList.toggle("text-on-accent", checked);
-    label.classList.toggle("border-control", !checked);
-    label.classList.toggle("bg-raised", !checked);
-    label.classList.toggle("text-ink", !checked);
-    if (check) check.hidden = !checked;
+  function showGenreStep() {
+    movieRequest?.abort();
+    filmStep.hidden = true;
+    genreStep.hidden = false;
+    next.focus();
   }
 
-  function syncCounter() {
-    const count = selectedIds().length;
-    counter.textContent = count >= minGenres
-      ? `Wybrano gatunków: ${count} (możesz zapisać preferencje)`
-      : `Wybierz co najmniej ${minGenres} gatunki (wybrano: ${count}/${minGenres})`;
+  function requireValidGenres() {
+    if (selectedGenreIds().size >= minimumGenres) return true;
+    showGenreStep();
+    genreError.textContent = "Wybierz co najmniej 3 gatunki, aby zapisać preferencje.";
+    genreError.classList.add("text-error");
+    genreStep.querySelector("input[type=checkbox]:not(:checked)")?.focus();
+    return false;
   }
 
-  function renderSampleMovies(movies) {
-    moviesList.replaceChildren();
-    if (!movies.length) {
-      moviesStatus.textContent = "Brak przykładowych filmów dla wybranych gatunków.";
-      return;
+  async function surveyRequest(url, options = {}) {
+    const response = await fetch(url, { ...options, headers: { Accept: "application/json" } });
+    const data = await response.json();
+    if (options.signal?.aborted) return null;
+
+    if (data.redirect || (response.status === 401 && data.login_url)) {
+      location.replace(data.redirect || data.login_url);
+      return null;
     }
-
-    moviesStatus.textContent = "";
-    const options = [
-      { value: "liked", label: "Podobał mi się" },
-      { value: "disliked", label: "Nie podobał mi się" },
-      { value: "unseen", label: "Nie widziałem" },
-    ];
-
-    for (const movie of movies) {
-      const item = document.createElement("li");
-      item.className = "rounded-xl border border-line bg-surface p-4";
-
-      const title = document.createElement("p");
-      title.className = "font-semibold text-ink wrap-anywhere";
-      title.textContent = movie.title;
-      item.append(title);
-
-      if (movie.meta) {
-        const meta = document.createElement("p");
-        meta.className = "mt-0.5 text-xs text-muted";
-        meta.textContent = movie.meta;
-        item.append(meta);
-      }
-
-      const group = document.createElement("div");
-      group.className = "mt-2.5 flex flex-wrap gap-2";
-      group.setAttribute("role", "radiogroup");
-      group.setAttribute("aria-label", `Twoja opinia o filmie ${movie.title}`);
-
-      const movieKey = String(movie.id);
-      const savedChoice = chosenResponses.get(movieKey) ?? "";
-
-      for (const option of options) {
-        const optionLabel = document.createElement("label");
-        const isSelected = savedChoice === option.value;
-        optionLabel.className = isSelected
-          ? "inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-transparent bg-accent px-3 text-sm font-semibold text-on-accent"
-          : "inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-control bg-raised px-3 text-sm font-semibold text-ink hover:bg-ink/8";
-
-        const radio = document.createElement("input");
-        radio.type = "radio";
-        radio.name = `movie_responses[${movieKey}]`;
-        radio.value = option.value;
-        radio.checked = isSelected;
-        radio.className = "sr-only";
-
-        radio.addEventListener("change", () => {
-          chosenResponses.set(movieKey, option.value);
-          group.querySelectorAll("label").forEach((lbl) => {
-            const input = lbl.querySelector("input");
-            const active = Boolean(input?.checked);
-            lbl.classList.toggle("border-transparent", active);
-            lbl.classList.toggle("bg-accent", active);
-            lbl.classList.toggle("text-on-accent", active);
-            lbl.classList.toggle("border-control", !active);
-            lbl.classList.toggle("bg-raised", !active);
-            lbl.classList.toggle("text-ink", !active);
-          });
-        });
-
-        const text = document.createElement("span");
-        text.textContent = option.label;
-        optionLabel.append(radio, text);
-        group.append(optionLabel);
-      }
-
-      item.append(group);
-      moviesList.append(item);
-    }
+    if (!response.ok || !data.ok) throw new Error(data.message);
+    return data;
   }
 
-  async function loadSampleMovies() {
-    const ids = selectedIds();
-    if (ids.length < minGenres) {
-      setStatus(`Najpierw wybierz co najmniej ${minGenres} gatunki.`, true);
-      checkboxes[0]?.focus();
-      return;
-    }
+  async function loadMovies() {
+    const request = new AbortController();
+    movieRequest?.abort();
+    movieRequest = request;
+    movieList.replaceChildren();
+    movieStatus.textContent = "Wczytywanie filmów…";
+    retry.hidden = true;
+    submit.disabled = true;
 
-    setStatus("");
-    moviesSection.hidden = false;
-    const key = ids.join(",");
-    if (key === moviesLoadedForKey && moviesList.children.length > 0) {
-      return;
-    }
-
-    moviesStatus.textContent = "Wczytywanie przykładowych filmów…";
-    moviesList.replaceChildren();
-
-    const params = new URLSearchParams();
-    params.set("sample_movies", "1");
-    for (const id of ids) params.append("genres[]", id);
+    const url = new URL(form.action);
+    url.searchParams.set("sample_movies", "1");
+    for (const id of selectedGenreIds()) url.searchParams.append("genres[]", id);
 
     try {
-      const response = await fetch(`survey.php?${params}`, {
-        headers: { Accept: "application/json" },
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.ok || !Array.isArray(data.movies)) {
-        throw new Error("Nie udało się wczytać filmów.");
+      const data = await surveyRequest(url, { signal: request.signal });
+      if (!data || request.signal.aborted) return;
+
+      const movies = new Map(data.movies.map((movie) => [movie.id, movie]));
+      for (const movie of movies.values()) {
+        movieList.append(createSurveyMovieOption(movie, movieAnswers));
       }
-      moviesLoadedForKey = key;
-      renderSampleMovies(data.movies);
+      movieStatus.textContent = movies.size ? "" : "Brak przykładowych filmów dla wybranych gatunków.";
     } catch {
-      moviesStatus.textContent = "Nie udało się pobrać przykładowych filmów. Możesz zapisać same gatunki.";
-    }
-  }
-
-  checkboxes.forEach((checkbox) => {
-    syncTile(checkbox);
-    checkbox.addEventListener("change", () => {
-      syncTile(checkbox);
-      syncCounter();
-      setStatus("");
-    });
-  });
-
-  loadMoviesButton?.addEventListener("click", () => {
-    loadSampleMovies();
-  });
-
-  moviesHideButton?.addEventListener("click", () => {
-    moviesSection.hidden = true;
-    loadMoviesButton?.focus();
-  });
-
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (submitting) return;
-
-    const ids = selectedIds();
-    if (ids.length < minGenres) {
-      setStatus(`Wybierz co najmniej ${minGenres} ulubione gatunki, aby zapisać preferencje.`, true);
-      const firstUnchecked = checkboxes.find((input) => !input.checked) ?? checkboxes[0];
-      firstUnchecked?.focus();
-      return;
-    }
-
-    submitting = true;
-    submitButton.disabled = true;
-    setStatus("Zapisywanie preferencji…", false);
-
-    try {
-      const response = await fetch(form.getAttribute("action") || "survey.php", {
-        method: "POST",
-        body: new FormData(form),
-        headers: {
-          Accept: "application/json",
-          "X-Requested-With": "XMLHttpRequest",
-        },
-      });
-      const data = await response.json().catch(() => null);
-
-      if (response.status === 401) {
-        location.assign(data?.login_url || "login.php");
-        return;
-      }
-
-      if (response.ok && data?.ok) {
-        location.assign(data.redirect || "index.php");
-        return;
-      }
-
-      setStatus(data?.message || "Nie udało się zapisać preferencji. Spróbuj ponownie.", true);
-    } catch {
-      setStatus("Nie udało się połączyć z serwerem. Spróbuj ponownie.", true);
+      if (request.signal.aborted) return;
+      movieStatus.textContent = "Nie udało się wczytać filmów. Możesz ponowić próbę lub zapisać same gatunki.";
+      retry.hidden = false;
     } finally {
-      submitting = false;
-      submitButton.disabled = false;
+      if (!request.signal.aborted) submit.disabled = false;
     }
+  }
+
+  function setSaving(busy) {
+    saving = busy;
+    filmFields.disabled = busy;
+    back.disabled = busy;
+    skip.disabled = busy;
+    retry.disabled = busy;
+    saveStatus.textContent = busy ? "Zapisywanie preferencji…" : "";
+  }
+
+  async function saveSurvey(skipAnswers) {
+    if (saving || filmStep.hidden || !requireValidGenres()) return;
+
+    const body = new FormData(form);
+    if (skipAnswers) {
+      for (const radio of movieList.querySelectorAll("input:checked")) body.delete(radio.name);
+    }
+
+    saveError.textContent = "";
+    setSaving(true);
+    saveStatus.focus({ preventScroll: true });
+
+    try {
+      const data = await surveyRequest(form.action, { method: "POST", body });
+      if (data) throw new Error();
+    } catch (error) {
+      setSaving(false);
+      saveError.textContent = error instanceof TypeError || error instanceof SyntaxError
+        ? "Nie udało się zapisać preferencji. Spróbuj ponownie."
+        : error.message || "Nie udało się zapisać preferencji. Spróbuj ponownie.";
+      saveError.focus();
+    }
+  }
+
+  genreStep.addEventListener("change", () => {
+    genreError.textContent = "";
+    updateSelection();
+  });
+  next.addEventListener("click", () => {
+    if (!requireValidGenres()) return;
+    genreStep.hidden = true;
+    filmStep.hidden = false;
+    saveError.textContent = "";
+    filmTitle.focus();
+    loadMovies();
+  });
+  back.addEventListener("click", showGenreStep);
+  retry.addEventListener("click", () => {
+    filmTitle.focus();
+    loadMovies();
+  });
+  skip.addEventListener("click", () => saveSurvey(true));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    saveSurvey(false);
   });
 
-  syncCounter();
+  window.addEventListener("pageshow", () => updateSelection());
+  next.hidden = false;
+  updateSelection();
 })();

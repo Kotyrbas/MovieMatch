@@ -117,77 +117,75 @@ $selectedSet = array_flip($selectedGenreIds);
 $selectedCount = count($selectedGenreIds);
 $statusClass = $statusTone === 'error' ? 'text-error' : 'text-muted';
 
-$pageTitle = 'Twoje ulubione gatunki — MovieMatch';
-$authScript = 'js/survey.js';
+$pageTitle = 'Twoje preferencje filmowe — MovieMatch';
 require __DIR__ . '/templates/auth_header.php';
 ?>
-    <section aria-labelledby="survey-title" class="card-surface auth-card">
-      <h1 id="survey-title" class="auth-title">Twoje ulubione gatunki</h1>
-      <p id="survey-counter" role="status" class="mt-2 text-base leading-6 text-muted">
-        Wybierz co najmniej 3 gatunki (wybrano: <?= e((string) $selectedCount) ?>/3)
-      </p>
-
-      <?php if ($dbError && $genres === []): ?>
+    <?php if ($dbError && $genres === []): ?>
+      <section aria-labelledby="survey-title" class="card-surface auth-card">
+        <h1 id="survey-title" class="auth-title">Twoje preferencje filmowe</h1>
         <p id="survey-status" role="status" class="mt-4 text-sm leading-5 text-error"><?= e($statusMessage) ?></p>
         <a href="survey.php" class="action action-outline mt-4 w-full">Spróbuj ponownie</a>
-      <?php else: ?>
-        <form id="survey-form" action="survey.php" method="post" novalidate class="mt-6 grid gap-4 md:mt-8">
-          <?= csrf_field() ?>
+      </section>
+    <?php else: ?>
+      <form id="survey-form" action="survey.php" method="post">
+        <?= csrf_field() ?>
 
-          <fieldset class="min-w-0">
-            <legend class="sr-only">Ulubione gatunki filmów</legend>
-            <div id="survey-genre-grid" class="grid grid-cols-2 gap-3">
+        <section id="survey-genre-step" aria-labelledby="survey-title" class="card-surface auth-card">
+          <p class="mb-1.5 text-sm font-semibold text-accent">Krok 1 z 2</p>
+          <h1 id="survey-title" class="auth-title">Twoje ulubione gatunki</h1>
+          <p id="survey-genre-instruction" class="mt-2 text-muted">Wybierz co najmniej 3 gatunki.</p>
+          <p id="survey-counter" role="status" class="mt-1 text-sm font-semibold text-focus">Wybrano <?= e((string) $selectedCount) ?> z 3</p>
+          <p id="survey-status" role="alert" class="mt-2 text-sm leading-5 <?= e($statusClass) ?> empty:sr-only"><?= e($statusMessage) ?></p>
+
+          <fieldset class="mt-4 min-w-0" aria-describedby="survey-genre-instruction">
+            <legend class="sr-only">Ulubione gatunki filmowe</legend>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
               <?php foreach ($genres as $genre): ?>
-                <?php
-                $genreId = (int) $genre['id'];
-                $isChecked = isset($selectedSet[$genreId]);
-                $tileClasses = $isChecked
-                    ? 'border-transparent bg-accent text-on-accent'
-                    : 'border-control bg-raised text-ink hover:bg-ink/8';
-                ?>
-                <label
-                  data-genre-tile
-                  class="flex min-h-12 cursor-pointer items-center justify-between gap-2 rounded-xl border px-4 py-2 text-base font-semibold <?= $tileClasses ?>"
-                >
+                <?php $genreId = (int) $genre['id']; ?>
+                <label class="survey-genre">
                   <input
                     type="checkbox"
                     name="genre_ids[]"
                     value="<?= e((string) $genreId) ?>"
                     class="sr-only"
-                    data-genre-checkbox
-                    <?= $isChecked ? 'checked' : '' ?>
+                    <?= isset($selectedSet[$genreId]) ? 'checked' : '' ?>
                   >
-                  <span class="min-w-0 wrap-anywhere"><?= e($genre['name']) ?></span>
-                  <span data-genre-check aria-hidden="true" class="shrink-0 font-bold"<?= $isChecked ? '' : ' hidden' ?>>✓</span>
+                  <span><?= e($genre['name']) ?></span>
+                  <span data-genre-check aria-hidden="true">✓</span>
                 </label>
               <?php endforeach; ?>
             </div>
           </fieldset>
 
-          <section id="survey-movies-section" aria-labelledby="survey-movies-title" class="mt-2 rounded-2xl border border-line bg-page p-4" hidden>
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <h2 id="survey-movies-title" class="text-xl leading-tight font-bold">Znasz któryś z tych filmów?</h2>
-                <p class="mt-1 text-sm text-muted">Krok opcjonalny — pomoże jeszcze lepiej dopasować pierwsze propozycje.</p>
-              </div>
-              <button id="survey-movies-hide" type="button" class="action min-h-11 px-3 text-sm text-focus hover:bg-raised">Ukryj</button>
-            </div>
-            <p id="survey-movies-status" role="status" class="mt-3 text-sm text-muted empty:sr-only"></p>
-            <ul id="survey-movies-list" class="mt-3 grid gap-3"></ul>
-          </section>
+          <button id="survey-next" type="button" class="action action-primary mt-5 min-h-12 w-full disabled:opacity-60 sm:w-auto sm:min-w-36" disabled hidden>Dalej</button>
+          <noscript>
+            <p class="mt-4 text-sm text-muted">Włącz JavaScript, aby odpowiedzieć na pytania o filmy. Możesz zapisać same gatunki.</p>
+            <button type="submit" class="action action-primary mt-3 min-h-12 w-full sm:w-auto">Zapisz gatunki</button>
+          </noscript>
+        </section>
 
-          <div class="mt-2 grid gap-2.5">
-            <button id="survey-submit" type="submit" class="action action-primary min-h-12 w-full text-lg md:min-h-14 disabled:opacity-60">
-              Zapisz preferencje
-            </button>
-            <button id="survey-load-movies" type="button" class="action action-outline min-h-12 w-full text-base">
-              Opcjonalnie: oceń kilka przykładowych filmów
-            </button>
+        <section id="survey-film-step" aria-labelledby="survey-film-title" class="card-surface auth-card" hidden>
+          <p class="mb-1.5 text-sm font-semibold text-accent">Krok 2 z 2 · opcjonalny</p>
+          <h1 id="survey-film-title" class="auth-title" tabindex="-1">Preferencje filmowe</h1>
+          <p class="mt-2 text-muted">Odpowiedz przy dowolnych filmach. Możesz zostawić wszystkie bez odpowiedzi.</p>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <button id="survey-back" type="button" class="action action-outline w-full disabled:opacity-60 sm:w-auto">Wróć do gatunków</button>
+            <button id="survey-skip" type="button" class="action w-full text-focus hover:bg-raised disabled:opacity-60 sm:w-auto">Pomiń opinie i zapisz</button>
           </div>
-        </form>
-
-        <p id="survey-status" role="status" class="mt-4 text-sm leading-5 <?= e($statusClass) ?> empty:sr-only"><?= e($statusMessage) ?></p>
-      <?php endif; ?>
-    </section>
+          <p id="survey-save-status" class="mt-2 text-sm text-muted empty:sr-only" role="status" tabindex="-1"></p>
+          <p id="survey-save-error" class="mt-2 text-sm text-error empty:sr-only" role="alert" tabindex="-1"></p>
+          <p id="survey-movies-status" class="mt-3 text-sm text-muted empty:sr-only" role="status"></p>
+          <button id="survey-retry" type="button" class="action action-outline mt-2 disabled:opacity-60" hidden>Ponów wczytywanie filmów</button>
+          <fieldset id="survey-film-fields" class="min-w-0">
+            <legend class="sr-only">Opinie o filmach</legend>
+            <ul id="survey-movies-list" class="mt-4 grid gap-3" aria-label="Filmy z wybranych gatunków"></ul>
+            <button id="survey-submit" type="submit" class="action action-primary mt-5 min-h-12 w-full disabled:opacity-60 sm:w-auto">Zapisz preferencje</button>
+          </fieldset>
+        </section>
+      </form>
+      <script src="js/movie-posters.js" defer></script>
+      <script src="js/survey-movie-options.js" defer></script>
+      <script src="js/survey.js" defer></script>
+    <?php endif; ?>
 <?php
 require __DIR__ . '/templates/auth_footer.php';

@@ -22,13 +22,11 @@
   const saveError = document.getElementById("survey-save-error");
   const movieList = document.getElementById("survey-films");
   const emptyMovies = document.getElementById("survey-films-empty");
-  const filmTemplate = document.getElementById("survey-film-option");
-  const answerTemplate = document.getElementById("survey-film-answer");
   const movieAnswers = new Map();
   const answerOptions = [
-    { value: "liked", label: "Podobał mi się", seen: 1, liked: 1 },
-    { value: "disliked", label: "Nie podobał mi się", seen: 1, liked: 0 },
-    { value: "unseen", label: "Nie oglądałem", seen: 0, liked: null },
+    { value: "liked", seen: 1, liked: 1 },
+    { value: "disliked", seen: 1, liked: 0 },
+    { value: "unseen", seen: 0, liked: null },
   ];
   let saving = false;
   let failNextSave = demoMode === "survey-save-error";
@@ -61,43 +59,13 @@
   }
 
   function createMovieOption(movie, selected) {
-    const card = filmTemplate.content.firstElementChild.cloneNode(true);
-    const choices = card.querySelector("fieldset");
-    const clear = card.querySelector("[data-clear-answer]");
-    const previousAnswer = movieAnswers.get(movie.id);
     const genreNames = movie.genreIds.filter((id) => selected.has(id)).map((id) => selected.get(id));
-
-    card.querySelector("[data-film-title]").textContent = movie.title;
-    card.querySelector("[data-film-meta]").textContent = `${movie.releaseYear} · ${genreNames.join(", ")}`;
-    card.querySelector("[data-film-legend]").textContent = `Twoja opinia o filmie ${movie.title}`;
-    const poster = movie.posterPath ? `https://image.tmdb.org/t/p/w500${movie.posterPath}` : null;
-    showMoviePoster(card.querySelector("[data-poster]"), card.querySelector("[data-poster-fallback]"), poster);
-
-    for (const { value, label } of answerOptions) {
-      const option = answerTemplate.content.cloneNode(true);
-      const radio = option.querySelector("input");
-      radio.name = `movie-${movie.id}`;
-      radio.value = value;
-      radio.checked = previousAnswer === value;
-      option.querySelector("[data-answer-label]").textContent = label;
-      radio.addEventListener("change", () => {
-        movieAnswers.set(movie.id, value);
-        clear.hidden = false;
-      });
-      choices.append(option);
-    }
-
-    clear.hidden = !previousAnswer;
-    clear.setAttribute("aria-label", `Wyczyść odpowiedź dla filmu ${movie.title}`);
-    clear.addEventListener("click", () => {
-      const radio = choices.querySelector("input:checked");
-      radio.checked = false;
-      movieAnswers.delete(movie.id);
-      clear.hidden = true;
-      radio.focus();
-    });
-
-    return card;
+    return createSurveyMovieOption({
+      id: movie.id,
+      title: movie.title,
+      meta: `${movie.releaseYear} · ${genreNames.join(", ")}`,
+      poster: movie.posterPath ? `https://image.tmdb.org/t/p/w500${movie.posterPath}` : null,
+    }, movieAnswers);
   }
 
   function matchingMovies(genreIds) {
