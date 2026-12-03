@@ -25,6 +25,7 @@ if (isset($_GET['genres'])) {
     }
     $catalogGenreIds = array_values($catalogGenreIds);
 }
+$catalogOnlyUnrated = $user !== null && isset($_GET['unrated']) && $_GET['unrated'] === '1';
 
 $returnParts = [];
 if ($catalogQuery !== '') {
@@ -32,6 +33,9 @@ if ($catalogQuery !== '') {
 }
 foreach ($catalogGenreIds as $gid) {
     $returnParts[] = 'genres%5B%5D=' . rawurlencode((string) $gid);
+}
+if ($catalogOnlyUnrated) {
+    $returnParts[] = 'unrated=1';
 }
 if ($catalogPage > 1) {
     $returnParts[] = 'page=' . rawurlencode((string) $catalogPage);
@@ -94,8 +98,8 @@ $pageTitle = $movie !== null ? $movie['title'] . ' — MovieMatch' : 'Szczegół
 $activeNav = 'movie';
 $searchQuery = $catalogQuery;
 $searchGenreIds = $catalogGenreIds;
+$searchOnlyUnrated = $catalogOnlyUnrated;
 $catalogHref = $catalogReturnUrl;
-$catalogFilterHref = $catalogReturnUrl . '#filters';
 $mainId = 'movie-content';
 $extraScripts = ($movie !== null && $user !== null) ? ['js/movie-rating-php.js'] : [];
 
@@ -195,8 +199,8 @@ require __DIR__ . '/templates/header.php';
       $hasPoster = is_string($movie['poster']) && $movie['poster'] !== '';
       $userRating = $movie['user_rating'];
       ?>
-      <article id="movie-details" aria-labelledby="movie-title" class="mt-0.5 grid min-w-0 items-center gap-3.5 lg:mt-3.5 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)] lg:gap-9">
-        <div class="card-surface relative grid h-[13.1875rem] min-w-0 place-items-center overflow-hidden rounded-[0.9375rem] sm:h-72 lg:h-[30rem] lg:rounded-[1.125rem]">
+      <article id="movie-details" aria-labelledby="movie-title" class="mt-0.5 grid min-w-0 items-start gap-5 lg:mt-3.5 lg:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] lg:gap-9">
+        <div class="card-surface relative mx-auto grid aspect-[2/3] w-full max-w-[16rem] min-w-0 place-items-center overflow-hidden rounded-[0.9375rem] sm:max-w-[18rem] lg:mx-0 lg:max-w-none lg:rounded-[1.125rem]">
           <div id="movie-poster-fallback" class="grid justify-items-center gap-2 text-sm text-muted" data-poster-fallback<?= $hasPoster ? ' hidden' : '' ?>>
             <svg class="icon size-9 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
             Brak plakatu
@@ -206,7 +210,7 @@ require __DIR__ . '/templates/header.php';
               id="movie-poster"
               src="<?= e($movie['poster']) ?>"
               alt="<?= e('Plakat filmu ' . $movie['title']) ?>"
-              width="448"
+              width="320"
               height="480"
               class="movie-poster"
               data-poster

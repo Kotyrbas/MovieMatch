@@ -14,13 +14,19 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 
 $user = require_login('index.php', true, 'Zaloguj się, aby pobierać indywidualne rekomendacje.');
 
+$rawLimit = isset($_GET['limit']) && is_string($_GET['limit']) ? trim($_GET['limit']) : '48';
+$limit = ctype_digit($rawLimit) ? max(1, min(50, (int) $rawLimit)) : 48;
+
 try {
     $pdo = get_db();
-    $recommendation = fetch_next_recommendation_for_user($pdo, $user['id']);
+    $recommendations = fetch_recommendations_for_user($pdo, $user['id'], $limit);
+    $rejectedCount = count_rejected_movies_for_user($pdo, $user['id']);
 
     json_response([
         'ok' => true,
-        'recommendation' => $recommendation,
+        'recommendations' => $recommendations,
+        'recommendation' => $recommendations[0] ?? null,
+        'rejected_count' => $rejectedCount,
     ]);
 } catch (PDOException $exception) {
     error_log('MovieMatch api/recommendation.php DB error: ' . $exception->getMessage());

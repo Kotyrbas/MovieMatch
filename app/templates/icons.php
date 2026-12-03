@@ -22,4 +22,5 @@ declare(strict_types=1);
   <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></symbol>
   <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   <symbol id="icon-filters" viewBox="0 0 24 24"><path d="M3 6h6m4 0h8M3 12h12m4 0h2M3 18h2m4 0h12"/><circle cx="11" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></symbol>
+  <symbol id="icon-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M18.5 3.5v3m-1.5-1.5h3M5.5 16.5v3m-1.5-1.5h3"/></symbol>
 </svg>

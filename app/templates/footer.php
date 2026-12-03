@@ -3,15 +3,15 @@ declare(strict_types=1);
 
 $activeNav = $activeNav ?? 'home';
 $catalogHref = $catalogHref ?? 'movies.php';
-$catalogFilterHref = $catalogFilterHref ?? 'movies.php#filters';
 $navPrefix = match ($activeNav) {
+    'recommendations' => 'recommendations',
     'movie' => 'movie',
     'movies' => 'catalog',
     'ranking' => 'ranking',
     default => 'app',
 };
 $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' ? 'location' : '');
-$isCatalogFilterDialogPage = $activeNav === 'movies';
+$discoverAriaCurrent = $activeNav === 'recommendations' ? 'location' : $moviesAriaCurrent;
 ?>
   </main>
 
@@ -23,7 +23,7 @@ $isCatalogFilterDialogPage = $activeNav === 'movies';
       type="button"
       class="mobile-link"
       popovertarget="<?= e($navPrefix) ?>-discover"
-      <?= $moviesAriaCurrent !== '' ? 'aria-current="' . e($moviesAriaCurrent) . '"' : '' ?>
+      <?= $discoverAriaCurrent !== '' ? 'aria-current="' . e($discoverAriaCurrent) . '"' : '' ?>
     >
       <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>Odkrywaj
     </button>
@@ -41,21 +41,15 @@ $isCatalogFilterDialogPage = $activeNav === 'movies';
   </nav>
 
   <nav id="<?= e($navPrefix) ?>-discover" popover aria-label="Odkrywaj" class="app-menu-panel app-mobile-panel">
+    <a href="recommendations.php" class="panel-action"<?= $activeNav === 'recommendations' ? ' aria-current="page"' : '' ?>>
+      <svg class="icon size-5" aria-hidden="true"><use href="#icon-sparkles"/></svg>Polecane
+    </a>
     <a href="<?= e($catalogHref) ?>" class="panel-action"<?= $moviesAriaCurrent !== '' ? ' aria-current="' . e($moviesAriaCurrent) . '"' : '' ?>>
       <svg class="icon size-5" aria-hidden="true"><use href="#icon-film"/></svg>Filmy
     </a>
     <button type="button" class="panel-action" aria-label="Seriale — niedostępne" disabled>
       <svg class="icon size-5" aria-hidden="true"><use href="#icon-series"/></svg>Seriale
     </button>
-    <?php if ($isCatalogFilterDialogPage): ?>
-      <button type="button" class="panel-action" aria-haspopup="dialog" aria-controls="catalog-filter-dialog" data-open-filters>
-        <svg class="icon size-5" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie
-      </button>
-    <?php else: ?>
-      <a href="<?= e($catalogFilterHref) ?>" class="panel-action">
-        <svg class="icon size-5" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie
-      </a>
-    <?php endif; ?>
   </nav>
 
   <nav id="<?= e($navPrefix) ?>-more" popover aria-label="Więcej" class="app-menu-panel app-mobile-panel">
