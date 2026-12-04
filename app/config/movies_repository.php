@@ -1516,3 +1516,70 @@ function delete_user_account(PDO $pdo, int $userId): bool
         throw $exception;
     }
 }
+
+/**
+ * Pobiera dostawców streamingowych dla danego filmu z tabeli movie_watch_providers.
+ * Wyniki są grupowane według typu (flatrate/rent/buy) i posortowane alfabetycznie.
+ * Zwraca null gdy tabela nie istnieje (przed uruchomieniem migracji 005).
+ *
+ * @return array{
+ *     flatrate: list<array{name: string, logo: string|null}>,
+ *     rent:     list<array{name: string, logo: string|null}>,
+ *     buy:      list<array{name: string, logo: string|null}>
+ * }|null
+ */
+function fetch_watch_providers(PDO $pdo, int $movieId): ?array
+{
+    if ($movieId <= 0) {
+        return null;
+    }
+
+    // Fail-safe: sprawdź czy tabele istnieją (bezpieczne przed migracją)
+    static $tableExists = null;
+    if ($tableExists === null) {
+        try {
+            $check = $pdo->query("SELECT 1 FROM movie_watch_providers LIMIT 0");
+            $tableExists = $check !== false;
+        } catch (PDOException) {
+            $tableExists = false;
+        }
+    }
+    if (!$tableExists) {
+        return null;
+    }
+
+    $stmt = $pdo->prepare('
+        SELECT
+            wp.provider_name,
+            wp.logo_path,
+            mwp.type
+        FROM movie_watch_providers mwp
+        INNER JOIN watch_providers wp ON wp.id = mwp.provider_id
+        WHERE mwp.movie_id = ?
+        ORDER BY mwp.type ASC, wp.provider_name ASC
+    ');
+    $stmt->execute([$movieId]);
+    $rows = $stmt->fetchAll();
+
+    $result = ['flatrate' => [], 'rent' => [], 'buy' => []];
+    foreach ($rows as $row) {
+        $type = (string) $row['type'];
+        if (!array_key_exists($type, $result)) {
+            continue;
+        }
+        $logoPath = $row['logo_path'] !== null ? trim((string) $row['logo_path']) : null;
+        $result[$type][] = [
+            'name' => (string) $row['provider_name'],
+            'logo' => $logoPath !== null && $logoPath !== ''
+                ? 'https://image.tmdb.org/t/p/original' . (str_starts_with($logoPath, '/') ? $logoPath : '/' . $logoPath)
+                : null,
+        ];
+    }
+
+    // Zwróć null gdy brak jakichkolwiek danych (film nie ma dostawców w PL)
+    if ($result['flatrate'] === [] && $result['rent'] === [] && $result['buy'] === []) {
+        return null;
+    }
+
+    return $result;
+}
