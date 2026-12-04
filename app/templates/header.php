@@ -6,7 +6,7 @@ declare(strict_types=1);
  *
  * Oczekiwane zmienne przed dołączeniem:
  * - string $pageTitle          (wymagane)
- * - string $activeNav          ('home' | 'recommendations' | 'movies' | 'movie' | 'ranking')
+ * - string $activeNav          ('home' | 'recommendations' | 'movies' | 'movie' | 'ranking' | 'account')
  * - string $searchQuery        (opcjonalne, domyślnie '')
  * - list<int> $searchGenreIds  (opcjonalne, aktywne gatunki przekazywane w wyszukiwarce)
  * - bool $searchOnlyUnrated    (opcjonalne, zachowanie filtra nieocenionych filmów w wyszukiwarce)
@@ -31,6 +31,7 @@ $navPrefix = match ($activeNav) {
     'movie' => 'movie',
     'movies' => 'catalog',
     'ranking' => 'ranking',
+    'account' => 'account',
     default => 'app',
 };
 $isMoviesSection = $activeNav === 'movies' || $activeNav === 'movie';
@@ -105,6 +106,7 @@ $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' 
           <a href="recommendations.php" class="panel-action"<?= $activeNav === 'recommendations' ? ' aria-current="page"' : '' ?>>Polecane dla Ciebie</a>
           <a href="ranking.php" class="panel-action"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>Moje recenzje</a>
           <a href="movies.php" class="panel-action"<?= $activeNav === 'movies' ? ' aria-current="page"' : '' ?>>Katalog filmów</a>
+          <a href="account.php" class="panel-action"<?= $activeNav === 'account' ? ' aria-current="page"' : '' ?>>Ustawienia konta</a>
           <form action="logout.php" method="post" class="mt-1 border-t border-line pt-1">
             <?= csrf_field() ?>
             <button type="submit" class="panel-action">Wyloguj się</button>
