@@ -853,14 +853,15 @@ function is_onboarding_completed(PDO $pdo, int $userId): bool
 }
 
 /**
- * Pobiera przykładowe znane filmy dla opcjonalnego kroku 2 ankiety startowej.
+ * Pobiera po $perGenreLimit (domyślnie 5) najpopularniejszych unikalnych filmów
+ * z każdego wybranego gatunku dla opcjonalnego kroku 2 ankiety startowej (np. 3 gatunki = 15 filmów).
  *
  * @param list<int> $genreIds
  * @return list<array<string, mixed>>
  */
-function fetch_onboarding_sample_movies(PDO $pdo, array $genreIds = [], int $limit = 6): array
+function fetch_onboarding_sample_movies(PDO $pdo, array $genreIds = [], int $perGenreLimit = 5): array
 {
-    $limit = max(1, min(12, $limit));
+    $perGenreLimit = max(1, min(10, $perGenreLimit));
     $cleanGenreIds = [];
     foreach ($genreIds as $gid) {
         $intId = (int) $gid;
@@ -883,13 +884,21 @@ function fetch_onboarding_sample_movies(PDO $pdo, array $genreIds = [], int $lim
             $genreNameStmt->bindValue($idx + 1, $gid, PDO::PARAM_INT);
         }
         $genreNameStmt->execute();
-        foreach ($genreNameStmt->fetchAll() as $gRow) {
-            $selectedGenreNames[] = translate_genre_pl((string) $gRow['name']);
-        }
 
-        // Pobierz najpopularniejsze (najbardziej rozpoznawalne) filmy osobno dla każdego wybranego gatunku,
-        // aby żaden pojedynczy gatunek (np. Dramat/Akcja) nie zdominował wszystkich pozycji w ankiecie.
-        $perGenreLimit = max(4, $limit);
+        $orderedGenres = [];
+        foreach ($genreNameStmt->fetchAll() as $gRow) {
+            $translated = translate_genre_pl((string) $gRow['name']);
+            $orderedGenres[] = [
+                'id' => (int) $gRow['id'],
+                'name' => $translated,
+            ];
+            $selectedGenreNames[] = $translated;
+        }
+        usort($orderedGenres, static fn(array $a, array $b): int => compare_polish_strings($a['name'], $b['name']));
+
+        // Zapas kandydatów na gatunek, aby mimo ewentualnych duplikatów między gatunkami
+        // każdy wybrany gatunek otrzymał pełne $perGenreLimit (5) unikalnych filmów.
+        $candidateLimit = min(100, $perGenreLimit * count($orderedGenres) + 5);
         $perGenreSql = "
             SELECT
                 m.id,
@@ -905,38 +914,25 @@ function fetch_onboarding_sample_movies(PDO $pdo, array $genreIds = [], int $lim
         ";
         $perGenreStmt = $pdo->prepare($perGenreSql);
 
-        $buckets = [];
-        foreach ($cleanGenreIds as $gid) {
-            $perGenreStmt->bindValue(1, $gid, PDO::PARAM_INT);
-            $perGenreStmt->bindValue(2, $perGenreLimit, PDO::PARAM_INT);
-            $perGenreStmt->execute();
-            $buckets[] = $perGenreStmt->fetchAll();
-        }
-
-        // Dobór round-robin: po 1 unikalnym filmie z każdego wybranego gatunku w każdej rundzie
         $pickedIds = [];
-        $bucketOffsets = array_fill(0, count($buckets), 0);
-        while (count($rows) < $limit) {
-            $addedInRound = false;
-            foreach ($buckets as $bIdx => $bucket) {
-                while ($bucketOffsets[$bIdx] < count($bucket)) {
-                    $candidate = $bucket[$bucketOffsets[$bIdx]];
-                    $bucketOffsets[$bIdx]++;
-                    $cid = (int) $candidate['id'];
-                    if (isset($pickedIds[$cid])) {
-                        continue;
-                    }
-                    $pickedIds[$cid] = true;
-                    $rows[] = $candidate;
-                    $addedInRound = true;
+        foreach ($orderedGenres as $genreInfo) {
+            $perGenreStmt->bindValue(1, $genreInfo['id'], PDO::PARAM_INT);
+            $perGenreStmt->bindValue(2, $candidateLimit, PDO::PARAM_INT);
+            $perGenreStmt->execute();
+
+            $addedForGenre = 0;
+            foreach ($perGenreStmt->fetchAll() as $candidate) {
+                $cid = (int) $candidate['id'];
+                if (isset($pickedIds[$cid])) {
+                    continue;
+                }
+                $pickedIds[$cid] = true;
+                $candidate['_picked_genre'] = $genreInfo['name'];
+                $rows[] = $candidate;
+                $addedForGenre++;
+                if ($addedForGenre >= $perGenreLimit) {
                     break;
                 }
-                if (count($rows) >= $limit) {
-                    break;
-                }
-            }
-            if (!$addedInRound) {
-                break;
             }
         }
     } else {
@@ -952,7 +948,7 @@ function fetch_onboarding_sample_movies(PDO $pdo, array $genreIds = [], int $lim
             LIMIT ?
         ";
         $stmt = $pdo->prepare($sql);
-        $stmt->bindValue(1, $limit, PDO::PARAM_INT);
+        $stmt->bindValue(1, $perGenreLimit, PDO::PARAM_INT);
         $stmt->execute();
         $rows = $stmt->fetchAll();
     }
@@ -969,14 +965,15 @@ function fetch_onboarding_sample_movies(PDO $pdo, array $genreIds = [], int $lim
     foreach ($rows as $row) {
         $id = (int) $row['id'];
         $genres = $genresByMovie[$id] ?? [];
+        $pickedGenre = isset($row['_picked_genre']) && is_string($row['_picked_genre']) ? $row['_picked_genre'] : null;
 
-        // Pokaż wybrane przez użytkownika gatunki jako pierwsze w linii metadanych karty ankiety
-        if ($selectedGenreNameSet !== [] && $genres !== []) {
-            usort($genres, static function (string $a, string $b) use ($selectedGenreNameSet): int {
-                $aSelected = isset($selectedGenreNameSet[$a]) ? 0 : 1;
-                $bSelected = isset($selectedGenreNameSet[$b]) ? 0 : 1;
-                if ($aSelected !== $bSelected) {
-                    return $aSelected <=> $bSelected;
+        // Pokaż gatunek z danej sekcji (a następnie inne wybrane gatunki) jako pierwsze w metadanych
+        if (($pickedGenre !== null || $selectedGenreNameSet !== []) && $genres !== []) {
+            usort($genres, static function (string $a, string $b) use ($pickedGenre, $selectedGenreNameSet): int {
+                $aRank = $a === $pickedGenre ? 0 : (isset($selectedGenreNameSet[$a]) ? 1 : 2);
+                $bRank = $b === $pickedGenre ? 0 : (isset($selectedGenreNameSet[$b]) ? 1 : 2);
+                if ($aRank !== $bRank) {
+                    return $aRank <=> $bRank;
                 }
                 return compare_polish_strings($a, $b);
             });
@@ -990,6 +987,7 @@ function fetch_onboarding_sample_movies(PDO $pdo, array $genreIds = [], int $lim
             'title' => (string) $row['title'],
             'meta' => format_movie_meta($year, $genres, $runtime),
             'poster' => build_poster_url($row['poster_path'] !== null ? (string) $row['poster_path'] : null),
+            'genre_name' => $pickedGenre,
         ];
     }
 
