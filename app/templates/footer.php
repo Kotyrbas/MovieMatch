@@ -3,15 +3,18 @@ declare(strict_types=1);
 
 $activeNav = $activeNav ?? 'home';
 $catalogHref = $catalogHref ?? 'movies.php';
+$user = $user ?? current_user();
 $navPrefix = match ($activeNav) {
     'recommendations' => 'recommendations',
     'movie' => 'movie',
     'movies' => 'catalog',
     'ranking' => 'ranking',
+    'account' => 'account',
     default => 'app',
 };
 $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' ? 'location' : '');
 $discoverAriaCurrent = $activeNav === 'recommendations' ? 'location' : $moviesAriaCurrent;
+$moreAriaCurrent = ($activeNav === 'ranking' || $activeNav === 'account') ? 'location' : '';
 ?>
   </main>
 
@@ -34,7 +37,7 @@ $discoverAriaCurrent = $activeNav === 'recommendations' ? 'location' : $moviesAr
       type="button"
       class="mobile-link"
       popovertarget="<?= e($navPrefix) ?>-more"
-      <?= $activeNav === 'ranking' ? 'aria-current="location"' : '' ?>
+      <?= $moreAriaCurrent !== '' ? 'aria-current="' . e($moreAriaCurrent) . '"' : '' ?>
     >
       <svg class="icon" aria-hidden="true"><use href="#icon-more"/></svg>Więcej
     </button>
@@ -56,6 +59,11 @@ $discoverAriaCurrent = $activeNav === 'recommendations' ? 'location' : $moviesAr
     <a href="ranking.php" class="panel-action"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>
       <svg class="icon size-5" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje
     </a>
+    <?php if ($user !== null): ?>
+      <a href="account.php" class="panel-action"<?= $activeNav === 'account' ? ' aria-current="page"' : '' ?>>
+        <svg class="icon size-5" aria-hidden="true"><use href="#icon-settings"/></svg>Ustawienia konta
+      </a>
+    <?php endif; ?>
   </nav>
 
   <?php if (!empty($afterFooterHtml) && is_string($afterFooterHtml)): ?>

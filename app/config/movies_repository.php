@@ -1436,3 +1436,85 @@ function reset_rejected_movies_for_user(PDO $pdo, int $userId): int
     $stmt->execute([$userId]);
     return $stmt->rowCount();
 }
+
+/**
+ * Pobiera dane konta zalogowanego użytkownika (do widoku ustawień konta i weryfikacji hasła).
+ *
+ * @return array{id: int, username: string, email: string, password_hash: string, rated_movies_count: int, created_at: string}|null
+ */
+function fetch_user_account_info(PDO $pdo, int $userId): ?array
+{
+    if ($userId <= 0) {
+        return null;
+    }
+
+    $stmt = $pdo->prepare('
+        SELECT
+            u.id,
+            u.username,
+            u.email,
+            u.password_hash,
+            (SELECT COUNT(*) FROM ratings r WHERE r.user_id = u.id) AS rated_movies_count,
+            u.created_at
+        FROM users u
+        WHERE u.id = ?
+        LIMIT 1
+    ');
+    $stmt->execute([$userId]);
+    $row = $stmt->fetch();
+
+    if ($row === false) {
+        return null;
+    }
+
+    return [
+        'id' => (int) $row['id'],
+        'username' => (string) $row['username'],
+        'email' => (string) $row['email'],
+        'password_hash' => (string) $row['password_hash'],
+        'rated_movies_count' => (int) $row['rated_movies_count'],
+        'created_at' => (string) $row['created_at'],
+    ];
+}
+
+/**
+ * Trwale usuwa konto użytkownika oraz wszystkie powiązane rekordy
+ * (oceny, odpowiedzi i gatunki ankiety, odrzucone propozycje, wektor ML) w jednej transakcji SQL.
+ * Działa bezpiecznie zarówno z ON DELETE CASCADE, jak i przy jawnych usunięciach.
+ */
+function delete_user_account(PDO $pdo, int $userId): bool
+{
+    if ($userId <= 0) {
+        return false;
+    }
+
+    $pdo->beginTransaction();
+
+    try {
+        $dependentTables = [
+            'ratings',
+            'user_onboarding_movie_responses',
+            'user_onboarding_genres',
+            'user_onboarding_surveys',
+            'user_rejected_movies',
+            'user_vectors',
+        ];
+
+        foreach ($dependentTables as $table) {
+            $stmt = $pdo->prepare("DELETE FROM {$table} WHERE user_id = ?");
+            $stmt->execute([$userId]);
+        }
+
+        $deleteUser = $pdo->prepare('DELETE FROM users WHERE id = ?');
+        $deleteUser->execute([$userId]);
+        $deleted = $deleteUser->rowCount() > 0;
+
+        $pdo->commit();
+        return $deleted;
+    } catch (Throwable $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $exception;
+    }
+}
