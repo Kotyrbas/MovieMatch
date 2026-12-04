@@ -22,9 +22,11 @@ from db import (
     save_user_vector,
 )
 from recommender import MovieRecommender
+from game import DailyGameEngine
 
 logger = logging.getLogger("moviematch.ml")
 _recommender: MovieRecommender | None = None
+_game_engine: DailyGameEngine | None = None
 
 
 def get_recommender() -> MovieRecommender:
@@ -33,17 +35,25 @@ def get_recommender() -> MovieRecommender:
     return _recommender
 
 
+def get_game_engine() -> DailyGameEngine:
+    if _game_engine is None:
+        raise HTTPException(status_code=503, detail="Silnik gry dziennej nie został jeszcze załadowany.")
+    return _game_engine
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    global _recommender
+    global _recommender, _game_engine
     _recommender = MovieRecommender(settings.embeddings_path)
+    _game_engine = DailyGameEngine(_recommender)
     yield
+    _game_engine = None
     _recommender = None
 
 
 app = FastAPI(
     title="MovieMatch ML Service",
-    version="1.0.0",
+    version="1.1.0",
     lifespan=lifespan,
 )
 
@@ -145,3 +155,57 @@ def recommend_for_user(
         "source": source,
         "items": items,
     }
+
+
+@app.get("/ml/game/rank")
+def game_rank(
+    target_movie_id: int = Query(..., ge=1),
+    guess_movie_id: int = Query(..., ge=1),
+) -> dict:
+    engine = get_game_engine()
+    try:
+        scored = engine.score_guess(target_movie_id, guess_movie_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"ok": True, **scored}
+
+
+@app.get("/ml/game/hint")
+def game_hint(
+    target_movie_id: int = Query(..., ge=1),
+    best_rank: int | None = Query(default=None, ge=1),
+    exclude_ids: str = Query(default=""),
+) -> dict:
+    engine = get_game_engine()
+    excluded: set[int] = set()
+    if exclude_ids.strip():
+        for part in exclude_ids.split(","):
+            part = part.strip()
+            if part.isdigit():
+                excluded.add(int(part))
+
+    try:
+        hint = engine.pick_hint(
+            target_movie_id=target_movie_id,
+            best_rank=best_rank,
+            exclude_movie_ids=excluded,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    if hint is None:
+        raise HTTPException(status_code=404, detail="Brak dostępnych podpowiedzi.")
+    return {"ok": True, **hint}
+
+
+@app.get("/ml/game/closest")
+def game_closest(
+    target_movie_id: int = Query(..., ge=1),
+    limit: int = Query(default=10, ge=1, le=30),
+) -> dict:
+    engine = get_game_engine()
+    try:
+        items = engine.get_closest_movies(target_movie_id, limit=limit)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"ok": True, "items": items}

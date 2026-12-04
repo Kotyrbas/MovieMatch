@@ -129,3 +129,113 @@ function ml_get_user_recommendations(int $userId, int $limit = 10): ?array
 
     return array_values($resp['items']);
 }
+
+/**
+ * Pyta mikroserwis ML o miejsce w rankingu bliskości wektorowej zgadywanego filmu względem filmu dnia.
+ *
+ * @return array{movie_id: int, rank: int, total: int, similarity: float, match_percent: int, is_exact: bool}|null
+ */
+function ml_game_rank(int $targetMovieId, int $guessMovieId): ?array
+{
+    if ($targetMovieId <= 0 || $guessMovieId <= 0) {
+        return null;
+    }
+
+    $query = http_build_query([
+        'target_movie_id' => $targetMovieId,
+        'guess_movie_id' => $guessMovieId,
+    ]);
+    $resp = ml_http_request('GET', '/ml/game/rank?' . $query);
+    if (!is_array($resp) || empty($resp['ok']) || !isset($resp['rank'], $resp['total'])) {
+        return null;
+    }
+
+    return [
+        'movie_id' => (int) ($resp['movie_id'] ?? $guessMovieId),
+        'rank' => (int) $resp['rank'],
+        'total' => (int) $resp['total'],
+        'similarity' => isset($resp['similarity']) ? (float) $resp['similarity'] : 0.0,
+        'match_percent' => isset($resp['match_percent']) ? (int) $resp['match_percent'] : 0,
+        'is_exact' => !empty($resp['is_exact']) || (int) $resp['rank'] === 1,
+    ];
+}
+
+/**
+ * Pobiera podpowiedź Contexto z mikroserwisu ML (film bliżej hasła dnia, nigdy samo hasło).
+ *
+ * @param list<int> $excludeMovieIds
+ * @return array{movie_id: int, rank: int, total: int, similarity: float, match_percent: int, is_exact: bool}|null
+ */
+function ml_game_hint(int $targetMovieId, ?int $bestRank = null, array $excludeMovieIds = []): ?array
+{
+    if ($targetMovieId <= 0) {
+        return null;
+    }
+
+    $params = ['target_movie_id' => $targetMovieId];
+    if ($bestRank !== null && $bestRank >= 1) {
+        $params['best_rank'] = $bestRank;
+    }
+
+    $cleanExclude = [];
+    foreach ($excludeMovieIds as $id) {
+        $intId = (int) $id;
+        if ($intId > 0) {
+            $cleanExclude[$intId] = $intId;
+        }
+    }
+    if ($cleanExclude !== []) {
+        $params['exclude_ids'] = implode(',', array_slice(array_values($cleanExclude), 0, 250));
+    }
+
+    $resp = ml_http_request('GET', '/ml/game/hint?' . http_build_query($params));
+    if (!is_array($resp) || empty($resp['ok']) || !isset($resp['movie_id'], $resp['rank'])) {
+        return null;
+    }
+
+    return [
+        'movie_id' => (int) $resp['movie_id'],
+        'rank' => (int) $resp['rank'],
+        'total' => (int) ($resp['total'] ?? 0),
+        'similarity' => isset($resp['similarity']) ? (float) $resp['similarity'] : 0.0,
+        'match_percent' => isset($resp['match_percent']) ? (int) $resp['match_percent'] : 0,
+        'is_exact' => false,
+    ];
+}
+
+/**
+ * Pobiera listę najbliższych filmów do hasła dnia (miejsca #2..#(limit+1)) po zakończeniu rozgrywki.
+ *
+ * @return list<array{movie_id: int, rank: int, similarity: float, match_percent: int}>|null
+ */
+function ml_game_closest(int $targetMovieId, int $limit = 10): ?array
+{
+    if ($targetMovieId <= 0) {
+        return null;
+    }
+
+    $limit = max(1, min(30, $limit));
+    $query = http_build_query([
+        'target_movie_id' => $targetMovieId,
+        'limit' => $limit,
+    ]);
+    $resp = ml_http_request('GET', '/ml/game/closest?' . $query);
+    if (!is_array($resp) || empty($resp['ok']) || !isset($resp['items']) || !is_array($resp['items'])) {
+        return null;
+    }
+
+    $items = [];
+    foreach ($resp['items'] as $item) {
+        if (!is_array($item) || !isset($item['movie_id'], $item['rank'])) {
+            continue;
+        }
+        $items[] = [
+            'movie_id' => (int) $item['movie_id'],
+            'rank' => (int) $item['rank'],
+            'similarity' => isset($item['similarity']) ? (float) $item['similarity'] : 0.0,
+            'match_percent' => isset($item['match_percent']) ? (int) $item['match_percent'] : 0,
+        ];
+    }
+
+    return $items;
+}
