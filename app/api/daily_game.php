@@ -24,7 +24,18 @@ try {
 
         if ($action === 'search') {
             $query = isset($_GET['q']) && is_string($_GET['q']) ? $_GET['q'] : '';
-            $movies = search_daily_game_movies($pdo, $query, 8);
+
+            // Odfiltruj już zgadnięte filmy przekazane przez frontend jako exclude[]=id
+            $excludeIds = [];
+            if (isset($_GET['exclude']) && is_array($_GET['exclude'])) {
+                foreach ($_GET['exclude'] as $rawId) {
+                    if (is_string($rawId) && ctype_digit($rawId) && (int) $rawId > 0) {
+                        $excludeIds[] = (int) $rawId;
+                    }
+                }
+            }
+
+            $movies = search_daily_game_movies($pdo, $query, 8, $excludeIds);
             json_response([
                 'ok' => true,
                 'movies' => $movies,

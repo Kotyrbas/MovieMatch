@@ -144,10 +144,12 @@ function get_or_create_daily_puzzle(PDO $pdo, ?string $date = null): array
 
 /**
  * Szybka wyszukiwarka filmów do pola zgadywania (priorytet na dopasowanie od początku tytułu i popularność).
+ * Uwzględnia warianty z/bez angielskiego rodzajnika (The/A/An): "Batman" znajdzie "The Batman" i odwrotnie.
  *
+ * @param list<int> $excludeIds Identyfikatory filmów do pominięcia (np. już zgadnięte).
  * @return list<array{id: int, title: string, release_year: ?int, poster: ?string}>
  */
-function search_daily_game_movies(PDO $pdo, string $query, int $limit = 8): array
+function search_daily_game_movies(PDO $pdo, string $query, int $limit = 8, array $excludeIds = []): array
 {
     $clean = utf8_substr(trim($query), 0, 120);
     if ($clean === '') {
@@ -155,23 +157,53 @@ function search_daily_game_movies(PDO $pdo, string $query, int $limit = 8): arra
     }
 
     $limit = max(1, min(15, $limit));
-    $escaped = escape_like($clean);
-    $contains = '%' . $escaped . '%';
-    $prefix = $escaped . '%';
+    // build_title_like_patterns() dostarczone przez movies_repository.php
+    $containsPatterns = build_title_like_patterns($clean);
 
-    $stmt = $pdo->prepare('
+    // Wzorce prefix do sortowania (priorytet dla dopasowania od początku)
+    $prefixPatterns = [];
+    foreach ($containsPatterns as $p) {
+        // zamień '%...%' → '...%' (usuń wiodący %)
+        $prefixPatterns[] = ltrim($p, '%');
+    }
+
+    $containsOr = implode(' OR ', array_fill(0, count($containsPatterns), 'title LIKE ?'));
+    $prefixOr   = implode(' OR ', array_fill(0, count($prefixPatterns), 'title LIKE ?'));
+
+    // Wykluczenie już zgadniętych
+    $excludeClause = '';
+    $cleanExclude = array_values(array_filter(array_map('intval', $excludeIds), static fn(int $id): bool => $id > 0));
+    if ($cleanExclude !== []) {
+        $excludePlaceholders = implode(', ', array_fill(0, count($cleanExclude), '?'));
+        $excludeClause = "AND id NOT IN ($excludePlaceholders)";
+    }
+
+    $sql = "
         SELECT id, title, release_year, poster_path
         FROM movies
-        WHERE title LIKE ?
+        WHERE ($containsOr)
+        $excludeClause
         ORDER BY
-            CASE WHEN title LIKE ? THEN 0 ELSE 1 END ASC,
+            CASE WHEN ($prefixOr) THEN 0 ELSE 1 END ASC,
             COALESCE(vote_count, 0) DESC,
             id ASC
         LIMIT ?
-    ');
-    $stmt->bindValue(1, $contains, PDO::PARAM_STR);
-    $stmt->bindValue(2, $prefix, PDO::PARAM_STR);
-    $stmt->bindValue(3, $limit, PDO::PARAM_INT);
+    ";
+
+    $stmt = $pdo->prepare($sql);
+    $paramIndex = 1;
+
+    foreach ($containsPatterns as $p) {
+        $stmt->bindValue($paramIndex++, $p, PDO::PARAM_STR);
+    }
+    foreach ($cleanExclude as $exId) {
+        $stmt->bindValue($paramIndex++, $exId, PDO::PARAM_INT);
+    }
+    foreach ($prefixPatterns as $p) {
+        $stmt->bindValue($paramIndex++, $p, PDO::PARAM_STR);
+    }
+
+    $stmt->bindValue($paramIndex, $limit, PDO::PARAM_INT);
     $stmt->execute();
 
     $movies = [];

@@ -354,6 +354,50 @@ function escape_like(string $value): string
 }
 
 /**
+ * Usuwa wiodący rodzajnik angielski (The/A/An) z tytułu.
+ * Np. "The Batman" → "Batman", "A Star Is Born" → "Star Is Born".
+ */
+function strip_title_article(string $title): string
+{
+    return preg_replace('/^(The|A|An)\s+/i', '', $title) ?? $title;
+}
+
+/**
+ * Buduje listę wzorców LIKE uwzględniającą warianty z/bez rodzajnika angielskiego.
+ * Np. "Batman" → ["%Batman%", "%The Batman%", "%A Batman%"]
+ *      "The Batman" → ["%The Batman%", "%Batman%"]
+ *
+ * @return list<string> wartości do użycia bezpośrednio w LIKE ?
+ */
+function build_title_like_patterns(string $query): array
+{
+    $variants = [$query];
+
+    $stripped = strip_title_article($query);
+    if ($stripped !== $query) {
+        $variants[] = $stripped;
+    }
+
+    if (preg_match('/^(The|A|An)\s+/i', $query) === 0) {
+        $variants[] = 'The ' . $query;
+        $variants[] = 'A ' . $query;
+    }
+
+    $patterns = [];
+    $seen = [];
+    foreach ($variants as $v) {
+        $esc = escape_like(trim($v));
+        if ($esc === '' || isset($seen[$esc])) {
+            continue;
+        }
+        $seen[$esc] = true;
+        $patterns[] = '%' . $esc . '%';
+    }
+
+    return $patterns;
+}
+
+/**
  * Pobiera mapę gatunków dla podanych identyfikatorów filmów (bez problemu N+1).
  *
  * @param list<int> $movieIds
@@ -417,7 +461,7 @@ function fetch_catalog_page(
     $pageSize = max(1, min(50, $pageSize));
     $cleanQuery = utf8_substr(trim($query), 0, 120);
     $hasQuery = $cleanQuery !== '';
-    $likePattern = '%' . escape_like($cleanQuery) . '%';
+    $titlePatterns = $hasQuery ? build_title_like_patterns($cleanQuery) : [];
 
     $cleanGenreIds = [];
     foreach ($genreIds as $gid) {
@@ -432,9 +476,12 @@ function fetch_catalog_page(
     $whereConditions = [];
     $whereParams = [];
 
-    if ($hasQuery) {
-        $whereConditions[] = 'm.title LIKE ?';
-        $whereParams[] = $likePattern;
+    if ($hasQuery && $titlePatterns !== []) {
+        $titleOr = implode(' OR ', array_fill(0, count($titlePatterns), 'm.title LIKE ?'));
+        $whereConditions[] = "($titleOr)";
+        foreach ($titlePatterns as $p) {
+            $whereParams[] = $p;
+        }
     }
 
     if ($hasGenres) {

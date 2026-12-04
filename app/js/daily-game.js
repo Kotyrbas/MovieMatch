@@ -490,6 +490,15 @@
       const url = new URL(apiUrl, location.href);
       url.searchParams.set("action", "search");
       url.searchParams.set("q", trimmed);
+
+      // Wyklucz już zgadnięte filmy z wyników wyszukiwania
+      const guessedIds = Array.isArray(state?.guesses)
+        ? state.guesses.map((g) => String(g.movie_id))
+        : [];
+      for (const id of guessedIds) {
+        url.searchParams.append("exclude[]", id);
+      }
+
       const response = await fetch(url, {
         headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
         signal: controller.signal,
