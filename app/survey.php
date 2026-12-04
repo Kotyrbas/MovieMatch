@@ -31,10 +31,10 @@ try {
     $genres = fetch_all_genres($pdo);
     $validGenreIds = array_map(static fn(array $genre): int => (int) $genre['id'], $genres);
 
-    // Opcjonalny podgląd przykładowych filmów dla kroku 2 (JSON)
+    // Opcjonalny podgląd przykładowych filmów dla kroku 2 (JSON — po 5 najpopularniejszych z każdego wybranego gatunku)
     if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['sample_movies']) && $_GET['sample_movies'] === '1') {
         $requestedGenres = normalize_genre_ids($_GET['genres'] ?? [], $validGenreIds);
-        $sampleMovies = fetch_onboarding_sample_movies($pdo, $requestedGenres, 6);
+        $sampleMovies = fetch_onboarding_sample_movies($pdo, $requestedGenres, 5);
         json_response([
             'ok' => true,
             'movies' => $sampleMovies,

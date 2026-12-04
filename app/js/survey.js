@@ -80,10 +80,23 @@
       if (!data || request.signal.aborted) return;
 
       const movies = new Map(data.movies.map((movie) => [movie.id, movie]));
+      let currentGenre = null;
       for (const movie of movies.values()) {
+        if (typeof movie.genre_name === "string" && movie.genre_name && movie.genre_name !== currentGenre) {
+          currentGenre = movie.genre_name;
+          const headingItem = document.createElement("li");
+          headingItem.className = "pt-2 first:pt-0";
+          const heading = document.createElement("p");
+          heading.className = "text-sm font-semibold text-accent";
+          heading.textContent = currentGenre;
+          headingItem.append(heading);
+          movieList.append(headingItem);
+        }
         movieList.append(createSurveyMovieOption(movie, movieAnswers));
       }
-      movieStatus.textContent = movies.size ? "" : "Brak przykładowych filmów dla wybranych gatunków.";
+      movieStatus.textContent = movies.size
+        ? `Wyświetlono ${movies.size} najpopularniejszych filmów z wybranych gatunków.`
+        : "Brak przykładowych filmów dla wybranych gatunków.";
     } catch {
       if (request.signal.aborted) return;
       movieStatus.textContent = "Nie udało się wczytać filmów. Możesz ponowić próbę lub zapisać same gatunki.";

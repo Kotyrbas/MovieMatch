@@ -803,6 +803,9 @@
   .pt-1 {
     padding-top: var(--spacing);
   }
+  .pt-2 {
+    padding-top: calc(var(--spacing) * 2);
+  }
   .pt-2\.5 {
     padding-top: calc(var(--spacing) * 2.5);
   }
@@ -1004,6 +1007,9 @@
   }
   .transition-none {
     transition-property: none;
+  }
+  .first\:pt-0:first-child {
+    padding-top: 0px;
   }
   .empty\:sr-only:empty {
     position: absolute;
