@@ -70,6 +70,15 @@ if ($rawId === null || (is_string($rawId) && trim($rawId) === '')) {
     }
 }
 
+$watchProviders = null;
+if ($movie !== null) {
+    try {
+        $watchProviders = fetch_watch_providers(get_db(), $movie['id']);
+    } catch (PDOException $exception) {
+        error_log('MovieMatch movie.php watch_providers error: ' . $exception->getMessage());
+    }
+}
+
 $isJsonRequest = wants_json() || (isset($_GET['format']) && $_GET['format'] === 'json');
 if ($isJsonRequest) {
     if ($movie === null) {
@@ -308,6 +317,51 @@ require __DIR__ . '/templates/header.php';
               Zaloguj się, aby wystawić lub zmienić ocenę tego filmu.
             </p>
           <?php endif; ?>
+
+          <?php if ($watchProviders !== null): ?>
+            <?php
+            $wpTypeLabels = [
+                'flatrate' => 'Streaming',
+                'rent'     => 'Wypożyczenie',
+                'buy'      => 'Zakup',
+            ];
+            ?>
+            <section id="movie-watch-providers" aria-labelledby="watch-providers-title" class="mt-4 lg:mt-6">
+              <h2 id="watch-providers-title" class="text-xs font-semibold tracking-tight text-muted">Gdzie obejrzeć</h2>
+              <div class="mt-3 grid gap-4">
+                <?php foreach (['flatrate', 'rent', 'buy'] as $wpType): ?>
+                  <?php if ($watchProviders[$wpType] !== []): ?>
+                    <div>
+                      <p class="mb-2 text-xs font-semibold text-muted"><?= e($wpTypeLabels[$wpType]) ?></p>
+                      <ul class="flex flex-wrap gap-2" aria-label="<?= e($wpTypeLabels[$wpType]) ?>">
+                        <?php foreach ($watchProviders[$wpType] as $provider): ?>
+                          <li>
+                            <?php if ($provider['logo'] !== null): ?>
+                              <img
+                                src="<?= e($provider['logo']) ?>"
+                                alt="<?= e($provider['name']) ?>"
+                                title="<?= e($provider['name']) ?>"
+                                width="44"
+                                height="44"
+                                loading="lazy"
+                                decoding="async"
+                                class="size-11 rounded-xl border border-line object-cover"
+                              >
+                            <?php else: ?>
+                              <span class="inline-flex h-11 items-center rounded-xl border border-line bg-raised px-3 text-xs font-semibold text-muted">
+                                <?= e($provider['name']) ?>
+                              </span>
+                            <?php endif; ?>
+                          </li>
+                        <?php endforeach; ?>
+                      </ul>
+                    </div>
+                  <?php endif; ?>
+                <?php endforeach; ?>
+              </div>
+            </section>
+          <?php endif; ?>
+
         </div>
       </article>
     <?php endif; ?>
