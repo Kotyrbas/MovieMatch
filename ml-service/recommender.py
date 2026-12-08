@@ -201,26 +201,127 @@ class MovieRecommender:
             )
         return items
 
+    def _movie_genres_pl(self, movie_idx: int, limit: int = 2) -> list[str]:
+        cols = np.flatnonzero(self.movie_genre_mask[movie_idx])
+        names: list[str] = []
+        for col in cols[:limit]:
+            eng_name = self.genre_names[int(col)]
+            names.append(GENRE_PL_MAP.get(eng_name, eng_name))
+        return names
+
+    def _build_group_reason(
+        self,
+        movie_idx: int,
+        has_profiles: bool,
+        member_pcts: list[int],
+        shared_genre_ids: list[int],
+    ) -> str:
+        if not has_profiles:
+            return "Popularny w katalogu (brak profili w grupie)"
+
+        matched_pl: list[str] = []
+        for gid in shared_genre_ids:
+            col = self.genre_id_to_col.get(gid)
+            if col is not None and self.movie_genre_mask[movie_idx, col] == 1:
+                eng_name = self.genre_names[col]
+                pl = GENRE_PL_MAP.get(eng_name, eng_name)
+                if pl not in matched_pl:
+                    matched_pl.append(pl)
+        if not matched_pl:
+            matched_pl = self._movie_genres_pl(movie_idx, limit=2)
+
+        genre_suffix = f" ({', '.join(matched_pl[:2])})" if matched_pl else ""
+        if len(member_pcts) >= 2 and min(member_pcts) >= 74 and (max(member_pcts) - min(member_pcts)) <= 12:
+            return f"Świetny kompromis dla całej grupy{genre_suffix}"
+        return f"Dopasowane wspólnie dla grupy{genre_suffix}"
+
     def recommend_for_group(
         self,
-        member_vectors: list[np.ndarray],
-        excluded_movie_ids: set[int],
+        member_vectors: dict[int, np.ndarray],
+        all_user_ids: list[int],
+        seen_by_movie: dict[int, list[tuple[int, float | None]]] | None = None,
+        disliked_movie_ids: set[int] | None = None,
+        excluded_movie_ids: set[int] | None = None,
+        exclude_seen_mode: str = "smart",
+        genre_ids: list[int] | None = None,
+        shared_genre_ids: list[int] | None = None,
         limit: int = 10,
-        mean_weight: float = 0.70,
-        min_weight: float = 0.30,
+        mean_weight: float = 0.55,
+        seen_penalty_max: float = 0.08,
     ) -> list[dict]:
-        """Rekomendacja grupowa (Average + Least Misery) — gotowa pod Sprint 3 (FR-10)."""
-        if not member_vectors:
-            return self.recommend_for_user(None, "popular", excluded_movie_ids, limit=limit)
+        """
+        Rekomendacja grupowa (Blended Average + Least Misery) — Sprint 3 (FR-10).
 
+        Tryby `exclude_seen_mode`:
+          - "smart" (domyślny): wyklucza filmy widziane przez WSZYSTKICH oraz słabo ocenione
+            przez kogokolwiek (`disliked_movie_ids`); filmom widzianym i polubionym przez
+            część osób daje lekką karę proporcjonalną do odsetka osób, które je widziały.
+          - "any": twardo wyklucza każdy film widziany przez KTÓRĄKOLWIEK osobę w grupie.
+          - "all": wyklucza tylko filmy widziane przez WSZYSTKICH (z lekką karą za obejrzane).
+
+        Parametry:
+          - member_vectors: mapa {user_id: znormalizowany wektor 403D} dla członków z profilem.
+          - all_user_ids: pełna lista unikalnych user_id w grupie (wraz z cold-start).
+          - seen_by_movie: mapa {movie_id: [(user_id, rating_or_none), ...]}.
+          - disliked_movie_ids: zbiór filmów źle ocenionych przez kogokolwiek (używany w trybie "smart").
+          - excluded_movie_ids: filmy odrzucone (np. w bieżącej sesji grupowej).
+          - genre_ids: opcjonalny filtr gatunków (OR — film ma co najmniej jeden z wybranych gatunków).
+          - mean_weight: waga średniej (0.0–1.0); waga minimum (Least Misery) = 1.0 - mean_weight.
+        """
         limit = max(1, min(50, int(limit)))
-        member_mat = np.stack(member_vectors, axis=0)  # (K, D)
-        all_cos = member_mat @ self.movie_matrix.T     # (K, N)
-        all_scores = COSINE_SCORE_WEIGHT * all_cos + QUALITY_SCORE_WEIGHT * self.norm_quality[None, :]
+        mode = exclude_seen_mode if exclude_seen_mode in ("smart", "any", "all") else "smart"
+        mean_w = float(min(1.0, max(0.0, mean_weight)))
+        min_w = 1.0 - mean_w
+        group_size = max(1, len(all_user_ids))
 
-        group_scores = mean_weight * np.mean(all_scores, axis=0) + min_weight * np.min(all_scores, axis=0)
+        seen_map = seen_by_movie or {}
+        disliked = disliked_movie_ids or set()
+        excluded = set(excluded_movie_ids or set())
+        shared_genres = shared_genre_ids or []
 
-        excluded_indices = [self.id_to_idx[mid] for mid in excluded_movie_ids if mid in self.id_to_idx]
+        profiled_ids = [uid for uid in all_user_ids if uid in member_vectors]
+        has_profiles = len(profiled_ids) > 0
+
+        if has_profiles:
+            member_mat = np.stack([member_vectors[uid] for uid in profiled_ids], axis=0)  # (K_prof, D)
+            all_cos = member_mat @ self.movie_matrix.T                                    # (K_prof, N)
+            all_scores = COSINE_SCORE_WEIGHT * all_cos + QUALITY_SCORE_WEIGHT * self.norm_quality[None, :]
+            mean_scores = np.mean(all_scores, axis=0)
+            min_scores = np.min(all_scores, axis=0)
+            group_scores = (mean_w * mean_scores + min_w * min_scores).astype(np.float32)
+        else:
+            all_scores = None
+            group_scores = self.norm_quality.copy()
+
+        # Opcjonalny filtr gatunków (np. „dziś chcemy tylko Komedię lub Sci-Fi”)
+        if genre_ids:
+            valid_cols = [self.genre_id_to_col[int(gid)] for gid in genre_ids if int(gid) in self.genre_id_to_col]
+            if not valid_cols:
+                return []
+            genre_mask = np.any(self.movie_genre_mask[:, valid_cols] == 1, axis=1)
+            group_scores[~genre_mask] = -np.inf
+
+        # Twarde wykluczenie odrzuconych filmów (oraz źle ocenionych w trybie "smart")
+        hard_exclude = set(excluded)
+        if mode == "smart":
+            hard_exclude.update(disliked)
+
+        # Obsługa filmów obejrzanych przez członków grupy
+        penalty_max = float(max(0.0, min(0.5, seen_penalty_max)))
+        for mid, viewers in seen_map.items():
+            idx = self.id_to_idx.get(mid)
+            if idx is None:
+                continue
+            seen_count = len(viewers)
+            if seen_count == 0:
+                continue
+            if mode == "any" or seen_count >= group_size:
+                hard_exclude.add(mid)
+            elif penalty_max > 0.0 and np.isfinite(group_scores[idx]):
+                # Lekka kara proporcjonalna do odsetka osób, które już widziały ten tytuł
+                group_scores[idx] -= penalty_max * (seen_count / group_size)
+
+        excluded_indices = [self.id_to_idx[mid] for mid in hard_exclude if mid in self.id_to_idx]
         if excluded_indices:
             group_scores[excluded_indices] = -np.inf
 
@@ -229,15 +330,55 @@ class MovieRecommender:
             return []
 
         k = min(limit, available)
-        top_idx = np.argpartition(group_scores, -k)[-k:]
-        top_idx = top_idx[np.argsort(group_scores[top_idx])[::-1]]
+        if k < self.num_movies:
+            top_idx = np.argpartition(group_scores, -k)[-k:]
+            top_idx = top_idx[np.argsort(group_scores[top_idx])[::-1]]
+        else:
+            top_idx = np.argsort(group_scores)[::-1][:k]
 
-        return [
-            {
-                "movie_id": int(self.movie_ids[int(i)]),
-                "match_percent": _score_to_match_percent(float(group_scores[int(i)])),
-                "reason": "Dopasowane wspólnie dla grupy",
-            }
-            for i in top_idx
-            if np.isfinite(group_scores[int(i)])
-        ]
+        items: list[dict] = []
+        for raw_idx in top_idx:
+            i = int(raw_idx)
+            score_val = float(group_scores[i])
+            if not np.isfinite(score_val):
+                continue
+
+            mid = int(self.movie_ids[i])
+            viewers = seen_map.get(mid, [])
+            seen_by_entries = [
+                {
+                    "user_id": int(uid),
+                    "rating": round(float(rating), 1) if rating is not None else None,
+                }
+                for uid, rating in viewers
+            ]
+
+            member_scores_map: dict[str, int] = {}
+            member_pcts: list[int] = []
+            if all_scores is not None:
+                for row_k, uid in enumerate(profiled_ids):
+                    pct = _score_to_match_percent(float(all_scores[row_k, i]))
+                    member_scores_map[str(uid)] = pct
+                    member_pcts.append(pct)
+                match_pct = _score_to_match_percent(score_val)
+                min_member_pct: int | None = min(member_pcts) if member_pcts else None
+                mean_member_pct: int | None = int(round(sum(member_pcts) / len(member_pcts))) if member_pcts else None
+            else:
+                match_pct = int(round(70.0 + float(max(0.0, score_val)) * 25.0))
+                min_member_pct = None
+                mean_member_pct = None
+
+            items.append(
+                {
+                    "movie_id": mid,
+                    "match_percent": match_pct,
+                    "min_member_match": min_member_pct,
+                    "mean_member_match": mean_member_pct,
+                    "member_scores": member_scores_map,
+                    "seen_by_user_ids": [entry["user_id"] for entry in seen_by_entries],
+                    "seen_by": seen_by_entries,
+                    "reason": self._build_group_reason(i, has_profiles, member_pcts, shared_genres),
+                }
+            )
+
+        return items

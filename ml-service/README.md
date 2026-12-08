@@ -4,12 +4,14 @@ Lekki mikroserwis rekomendacji (**Python 3.11 + FastAPI + `numpy`**), działają
 Przeglądarka **nigdy** nie łączy się z nim bezpośrednio — wszystkie wywołania idą z PHP (`app/config/ml_client.php`).
 
 ## Struktura modułu
-- `app.py` — API HTTP FastAPI (`/ml/health`, `/ml/users/{user_id}/recompute`, `/ml/users/{user_id}/recommend`)
-- `recommender.py` — czysty silnik wektorowy w `numpy` (zero PyTorcha w RAM; ~1–4 ms na zapytanie)
-- `db.py` — zapytania MariaDB przez `PyMySQL` (`ratings`, `user_onboarding_*`, `user_rejected_movies`, `user_vectors`)
+- `app.py` — API HTTP FastAPI (`/ml/health`, `/ml/users/{user_id}/recompute`, `/ml/users/{user_id}/recommend`, `/ml/groups/recommend`, `/ml/game/*`)
+- `recommender.py` — czysty silnik wektorowy w `numpy` (indywidualny + grupowy *Blended Average + Least Misery*; zero PyTorcha w RAM; ~1–10 ms na zapytanie)
+- `game.py` — silnik minigry dziennej typu Contexto (`/ml/game/rank`, `/ml/game/hint`, `/ml/game/closest`)
+- `db.py` — zapytania MariaDB przez `PyMySQL` (w tym wsadowe `IN (...)` dla grup; `ratings`, `user_onboarding_*`, `user_rejected_movies`, `user_vectors`)
 - `config.py` — konfiguracja z głównego pliku `.env` repozytorium (można nadpisać zmienną `ENV_FILE`)
 - `build_embeddings.py` — skrypt offline generujący macierz hybrydową **403D** (`data/embeddings.npz`, ~13 MB)
 - `show_recommendations.py` — narzędzie CLI do podglądu ładnej tabeli rekomendacji dla wybranego `user_id`
+- `show_group_recommendations.py` — narzędzie CLI do podglądu i porównania (`--compare`) rekomendacji grupowych dla listy `user_ids`
 
 > Szukasz instrukcji **jak wywoływać API z PHP / tunelu SSH**? Zobacz **[`docs/ML_API.md`](../docs/ML_API.md)**.
 
@@ -68,4 +70,6 @@ curl -s http://127.0.0.1:8001/ml/health
 ## Endpointy (szczegóły w [`docs/ML_API.md`](../docs/ML_API.md))
 - `GET /ml/health` — status serwisu i liczba załadowanych filmów
 - `POST /ml/users/{user_id}/recompute` — przelicza wektor użytkownika (z `ratings`, `user_onboarding_genres`, `user_onboarding_movie_responses`) i zapisuje do `user_vectors`
-- `GET /ml/users/{user_id}/recommend?limit=10` — zwraca top rekomendacje z wykluczeniem ocenionych, obejrzanych w ankiecie (`seen = 1`) oraz odrzuconych (`user_rejected_movies`)
+- `GET /ml/users/{user_id}/recommend?limit=10` — zwraca top rekomendacje indywidualne z wykluczeniem ocenionych, obejrzanych w ankiecie (`seen = 1`) oraz odrzuconych (`user_rejected_movies`)
+- `POST /ml/groups/recommend` — bezstanowe rekomendacje grupowe (FR-10, 1–50 użytkowników, *Blended Average + Least Misery*, tryby obejrzanych `smart` / `any` / `all`, zwraca `member_scores` i `seen_by`)
+- `GET /ml/game/rank`, `/ml/game/hint`, `/ml/game/closest` — pomocnicze endpointy ukrytej minigry dziennej (Contexto)
