@@ -9,11 +9,11 @@ Ten plik stanowi główne źródło prawdy technicznej dla każdego agenta AI (o
 **MovieMatch** to responsywna (*mobile-first*) aplikacja webowa do oceniania filmów (`1.0–10.0`, krok `0.1`) oraz dobierania filmów **indywidualnie** i **grupowo** z użyciem wektorów ML.
 
 Kluczowe dokumenty w repozytorium:
-- `docs/SPRINT_2_SPEC.md` — **bieżąca specyfikacja Sprintu 2** (SCRUM-19 FR-01, SCRUM-21 FR-09, SCRUM-14 FR-08, SCRUM-15 FR-11, migracja `004`, kontrakt HTTP PHP ↔ ML).
-- `docs/ML_API.md` — **poradnik użycia mikroserwisu ML dla zespołu PHP/Frontend** (endpointy, JSON, podwójny tunel SSH, gotowy wzorzec `ml_client.php`).
-- `docs/PLAN_DZIALANIA.md` — architektura, diagramy przepływu, aktualny schemat ERD (14 tabel), roadmapa 3 sprintów.
+- `docs/ML_API.md` — **poradnik użycia mikroserwisu ML dla zespołu PHP/Frontend** (endpointy indywidualne i grupowe `POST /ml/groups/recommend`, JSON, podwójny tunel SSH, gotowy wzorzec `ml_client.php`).
+- `docs/PLAN_DZIALANIA.md` — architektura, diagramy przepływu, aktualny schemat bazy danych, roadmapa 3 sprintów.
+- `docs/SPRINT_2_SPEC.md` — zrealizowana specyfikacja Sprintu 2 (SCRUM-19 FR-01, SCRUM-21 FR-09, SCRUM-14 FR-08, SCRUM-15 FR-11, migracja `004`, kontrakt HTTP PHP ↔ ML).
 - `docs/SPRINT_1_RAPORT.md` — podsumowanie zrealizowanego Sprintu 1 (FR-02, FR-03, FR-04).
-- `docs/HOMEPAGE.md`, `docs/REGISTRATION.md`, `docs/LOGIN.md`, `docs/MOVIE_RATING.md` — dokumentacja widoków i testów.
+- `docs/HOMEPAGE.md`, `docs/REGISTRATION.md`, `docs/LOGIN.md`, `docs/MOVIE_RATING.md`, `docs/ONBOARDING_SURVEY.md`, `docs/GENRE_FILTER.md`, `docs/MOVIE_RANKING.md`, `docs/PERSONAL_RECOMMENDATIONS.md` — dokumentacja widoków i testów.
 - `docs/atlas_moviematch/` — zaakceptowane makiety referencyjne UI (12 plansz PNG). Wszystkie nowe widoki mają być spójne wizualnie z tymi makietami.
 - `docs/GIT_TUTORIAL.md` — zasady pracy z Gitem i GitHubem dla zespołu.
 
@@ -42,17 +42,18 @@ MovieMatch/
 │   ├── css/
 │   │   ├── input.css        # Źródło Tailwind CSS v4 (tokeny motywu, komponenty)
 │   │   └── output.css       # Skompilowany CSS — TRZYMAMY W GICIE
-│   ├── js/                  # Logika UI (home-data.js, main.js, ocenianie, katalog)
+│   ├── js/                  # Logika UI (home-php.js, account-php.js, survey.js, ranking.js, ocenianie, katalog)
 │   ├── pages/               # Statyczne podstrony prototypu z etapu 1
-│   ├── config/              # db.php (PDO + .env), auth.php (sesje/CSRF), movies_repository.php, (Sprint 2) ml_client.php
+│   ├── api/                 # Endpointy JSON (recommendation.php, reject_movie.php, daily_game.php)
+│   ├── config/              # db.php (PDO + .env), auth.php (sesje/CSRF), movies_repository.php, ml_client.php
 │   ├── templates/           # header.php, footer.php, auth_header.php, auth_footer.php, icons.php
-│   └── *.php                # Widoki i endpointy aplikacji (index.php, movies.php, movie.php, rate_movie.php, ...)
+│   └── *.php                # Widoki aplikacji (index.php, recommendations.php, movies.php, movie.php, rate_movie.php, ranking.php, survey.php, account.php, ...)
 ├── database/
-│   ├── schema.sql           # Kompletny schemat bazy (14 tabel + triggery)
+│   ├── schema.sql           # Kompletny schemat bazy (19 tabel + triggery)
 │   ├── seed_sample.sql      # 30 przykładowych filmów do uruchomienia lokalnego
-│   └── migrations/          # Numerowane migracje SQL (002, 003, 004...)
-├── scripts/                 # Skrypty Pythona do synchronizacji danych z TMDB
-├── ml-service/              # Mikroserwis ML (Python/FastAPI — gotowy na main)
+│   └── migrations/          # Numerowane migracje SQL (002, 003, 004, 005, 006...)
+├── scripts/                 # Skrypty synchronizacji danych z TMDB (Python / PHP)
+├── ml-service/              # Mikroserwis ML (Python/FastAPI — indywidualny + grupowy)
 ├── docs/                    # Dokumentacja + makiety docs/atlas_moviematch/
 ├── .env.example             # Szablon konfiguracji (BEZ prawdziwych haseł)
 └── .gitignore               # Ignoruje m.in. .env, tools/, node_modules/, .venv/, ml-service/data/, ml-prototype/
@@ -96,7 +97,7 @@ Wszystkie widoki muszą być **mobile-first** (poprawne od `320px` w górę: dol
 
 Wszystkie tabele używają silnika `InnoDB` oraz `utf8mb4_unicode_ci`.
 
-### Istniejące tabele (stan aktualny — 14 tabel)
+### Istniejące tabele (stan aktualny — 19 tabel w `database/schema.sql`)
 - **`users`**: `id` (PK), `username` (UNIQUE), `email` (UNIQUE), `password_hash`, `is_active`, `rated_movies_count` (utrzymywane automatycznie przez triggery na `ratings`), `created_at`, `updated_at`.
 - **`movies`** (~8 243 filmy z TMDB): `id` (PK), `tmdb_id` (UNIQUE), `title` (INDEX `idx_movies_title`), `overview`, `release_year`, `runtime` (`SMALLINT UNSIGNED`, INDEX `idx_runtime`), `poster_path`, `vote_average` (INDEX), `vote_count` (INDEX), `weighted_rating` (DECIMAL(6,4), INDEX DESC), `original_language`, `director`, `genre_ids` *(surowy JSON z TMDB — do zapytań SQL używaj relacji `movie_genres` + `genres`)*.
   - **UWAGA:** kolumna `cast_members` została **usunięta** — obsada jest w tabelach `actors` i `movie_actors`.
@@ -112,10 +113,12 @@ Wszystkie tabele używają silnika `InnoDB` oraz `utf8mb4_unicode_ci`.
 - **`user_onboarding_movie_responses`**: `id` (PK), `survey_id` (FK), `user_id` (FK), `movie_id` (FK), `seen` (`TINYINT(1)`), `liked` (`TINYINT(1) NULL`), `UNIQUE (user_id, movie_id)`.
 - **`user_rejected_movies`**: `user_id` (FK), `movie_id` (FK), `rejected_at`, `PK (user_id, movie_id)`.
 - **`user_vectors`**: `user_id` (PK, FK → `users.id`), `vector` (`MEDIUMBLOB`), `vector_dim` (`SMALLINT UNSIGNED`, domyślnie `403`), `updated_at`.
+- **`watch_providers`** i **`movie_watch_providers`** *(migracja `005`)*: dostawcy streamingowi TMDB (region `PL`, `type ENUM('flatrate','rent','buy')`), połączeni przez `movies.id`.
+- **`daily_game_puzzles`**, **`daily_game_plays`**, **`daily_game_guesses`** *(migracja `006`)*: pomocnicze tabele ukrytej minigry dziennej (`app/gra.php` — **NIE dodawać linku w nawigacji ani na stronie głównej**).
 
 ### Krytyczne zasady SQL
 1. **Pułapka `JOIN`-ów:**
-   - `ratings`, `movie_genres`, `movie_actors`, `user_onboarding_movie_responses`, `user_rejected_movies` łączą się z `movies` przez **`movies.id`**.
+   - `ratings`, `movie_genres`, `movie_actors`, `movie_watch_providers`, `user_onboarding_movie_responses`, `user_rejected_movies` łączą się z `movies` przez **`movies.id`**.
    - `movie_keywords` łączy się z `movies` przez **`movies.tmdb_id`** (`movie_keywords.movie_tmdb_id = movies.tmdb_id`).
 2. **Dodawanie i edycja oceny (FR-04)** zawsze jednym zapytaniem upsert:
    ```sql
@@ -140,20 +143,20 @@ Wszystkie tabele używają silnika `InnoDB` oraz `utf8mb4_unicode_ci`.
    - Niezalogowany użytkownik (Gość) próbujący ocenić film lub wejść na chronioną stronę musi zostać zablokowany i przekierowany do `login.php` (lub otrzymać HTTP `401` dla wywołań `fetch()`).
    - Każdy formularz i endpoint `POST` musi weryfikować token CSRF (`csrf_field()` / `verify_csrf()`).
 5. **Walidacja ocen (FR-04):** sprawdzaj po stronie PHP zakres `1.0 <= $rating <= 10.0` i normalizuj do 1 miejsca po przecinku (`round($rating, 1)`).
-6. **Komunikacja PHP → ML (Sprint 2+):** wywołania cURL do `ML_SERVICE_URL` (`http://127.0.0.1:8001`) muszą mieć krótki timeout (ok. 2s) i tryb *fail-safe* — niedostępność serwisu ML nie może blokować zapisu ankiety, oceny ani usunięcia oceny, a rekomendacje mają fallback SQL (poradnik i gotowy wzorzec klienta w `docs/ML_API.md`, kontrakt w `docs/SPRINT_2_SPEC.md`).
+6. **Komunikacja PHP → ML (Sprint 2+):** wywołania cURL do `ML_SERVICE_URL` (`http://127.0.0.1:8001`) muszą mieć krótki timeout (ok. 2s) i tryb *fail-safe* — niedostępność serwisu ML nie może blokować zapisu ankiety, oceny ani usunięcia oceny, a rekomendacje indywidualne (`GET /ml/users/{id}/recommend`) i grupowe (`POST /ml/groups/recommend`) mają fallback SQL (pełny kontrakt i gotowy wzorzec klienta w `docs/ML_API.md`).
 7. **Rekomendacje w aplikacji PHP (`app/js/home-php.js`):** strona główna (`app/index.php`) wyświetla podgląd Top 4, a dedykowana podstrona `app/recommendations.php` („Polecane”) — pełną rozwijaną listę (do 48 pozycji z `GET app/api/recommendation.php?limit=...` oraz `POST app/api/reject_movie.php` z akcjami `reject`, `unreject`, `reset`). Katalog (`app/movies.php`) i sekcja „Najpopularniejsze filmy” (`app/index.php`) obsługują przełącznik „Tylko nieocenione” (`?unrated=1`). Plakaty TMDB używają pionowych proporcji `aspect-[2/3]` + `.movie-poster` (`object-cover`).
 
 ---
 
 ## 7. Granice zakresu (Plan 3-sprintowy)
 
-Nie implementuj funkcji z przyszłych sprintów ani odrzuconych wymagań, chyba że użytkownik wyraźnie o to poprosi. Szczegółowe wymagania i kontrakty dla bieżącego sprintu znajdują się w `docs/SPRINT_2_SPEC.md` oraz `docs/ML_API.md`.
+Nie implementuj funkcji z przyszłych sprintów ani odrzuconych wymagań, chyba że użytkownik wyraźnie o to poprosi. Szczegółowe kontrakty znajdują się w `docs/ML_API.md`, `docs/PLAN_DZIALANIA.md` oraz `docs/SPRINT_2_SPEC.md`.
 
 | Sprint | Wymagania w zakresie |
 | :--- | :--- |
 | **Sprint 1 (ukończony)** | **FR-02** Rejestracja, **FR-03** Logowanie + wylogowanie, **FR-04** Katalog/wyszukiwarka filmów + ocenianie (`1.0–10.0`, krok `0.1`), `app/config/`, `app/templates/`, `database/schema.sql` i `seed_sample.sql`. |
-| **Sprint 2 (aktualny: 29.11–04.12)** | **Zrealizowane:** Mikroserwis ML (`ml-service/`) + migracja `004` (`user_onboarding_*`, `user_rejected_movies`, `user_vectors`), **SCRUM-19 (FR-01)** Początkowa ankieta preferencji (`app/survey.php`), **SCRUM-21 (FR-09)** Filtrowanie katalogu po gatunkach + filtr „Tylko nieocenione” (`app/movies.php`, `app/index.php`), **SCRUM-14 (FR-08)** Ranking własnych ocen (`app/ranking.php`, `app/delete_rating.php`), **SCRUM-15 (FR-11)** Rekomendacje indywidualne (`app/index.php` podgląd Top 4, `app/recommendations.php` pełna lista, `app/api/recommendation.php`, `app/api/reject_movie.php`, `app/config/ml_client.php`). |
-| **Sprint 3** | **FR-07** Grupy stałe i tymczasowe (6h nieaktywności), **FR-06** Dołączanie linkiem 1-kliknięciem, **FR-13** Zarządzanie grupą przez admina, **FR-10** Rekomendacje grupowe (wspólny widok przez JS polling), **NFR** (HTTPS, codzienny backup `mysqldump`, 24h na cofnięcie usunięcia konta, wydajność `< 3s` dla 10 użytkowników). |
+| **Sprint 2 (ukończony)** | Mikroserwis ML (`ml-service/`) + migracja `004` (`user_onboarding_*`, `user_rejected_movies`, `user_vectors`), **SCRUM-19 (FR-01)** Początkowa ankieta preferencji (`app/survey.php`, po 5 filmów na wybrany gatunek), **SCRUM-21 (FR-09)** Filtrowanie katalogu po gatunkach + „Tylko nieocenione” (`app/movies.php`, `app/index.php`), **SCRUM-14 (FR-08)** Ranking własnych ocen (`app/ranking.php`, `app/delete_rating.php`), **SCRUM-15 (FR-11)** Rekomendacje indywidualne (`app/index.php` podgląd Top 4, `app/recommendations.php` pełna lista, `app/api/recommendation.php`, `app/api/reject_movie.php`, `app/config/ml_client.php`), plus `app/account.php` i migracja `005` (`watch_providers`). |
+| **Sprint 3 (aktualny)** | **Gotowe w ML:** bezstanowy silnik rekomendacji grupowych `POST /ml/groups/recommend` w `ml-service/` (nie wymaga nowych tabel SQL). **Do wdrożenia w PHP/UI/Infra:** **FR-07** Grupy stałe i tymczasowe (6h nieaktywności), **FR-06** Dołączanie linkiem 1-kliknięciem, **FR-13** Zarządzanie grupą przez admina, **FR-10** Rekomendacje grupowe (wspólny widok przez JS polling + wpięcie `ml_get_group_recommendations()`), **NFR** (HTTPS, codzienny backup `mysqldump`, 24h na cofnięcie usunięcia konta, wydajność `< 3s` dla 10 użytkowników). |
 | **v1.2 (Could Have — opcjonalnie)** | **FR-05** Znajomi (nazwa użytkownika / kod znajomego). |
 | **Won't Have (ZAKAZ)** | **FR-12** Koło fortuny — odrzucone z zakresu projektu. |
 

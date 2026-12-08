@@ -444,4 +444,5 @@ Otwórz w przeglądarce: **`http://127.0.0.1:8001/docs`** — można tam przetes
   - `seen = 1, liked = 1` → film wzmacnia profil **na plus** i jest wykluczany z rekomendacji (już obejrzany).
   - `seen = 1, liked = 0` → film odpycha profil **na minus** i jest wykluczany z rekomendacji.
   - `seen = 0, liked = NULL` → nie wpływa na wektor i **pozostaje** w puli możliwych rekomendacji.
+- **Testowanie nowej lokalnej wersji `ml-service/` przed wdrożeniem na serwer:** jeśli masz otwarty podwójny tunel SSH (`-L 8001:...`), port `8001` wskazuje na **serwerową** usługę `moviematch-ml` (nowe endpointy mogą zwrócić `404`). Aby przetestować lokalny kod przeciwko bazie z serwera, użyj flagi `--local` w CLI (`.venv/bin/python show_group_recommendations.py 1 2 3 --local --compare`) albo otwórz sam tunel do bazy (`ssh -L 3307:127.0.0.1:3306 <TWOJ_LOGIN>@<ADRES_SERWERA> -N`) i uruchom lokalnie `uvicorn`.
 - **Dodano nowe filmy do bazy `movies`:** trzeba raz uruchomić na serwerze `build_embeddings.py` i zrestartować usługę (`sudo systemctl restart moviematch-ml`) — szczegóły administracyjne w [`ml-service/README.md`](../ml-service/README.md).

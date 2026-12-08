@@ -6,12 +6,23 @@ Projekt realizowany iteracyjnie (3 sprinty) w ramach przedmiotu **Inżynieria op
 
 ---
 
-## Zakres zrealizowany — Sprint 1 (MVP)
+## Zakres zrealizowany
 
+### Sprint 1 (MVP — ukończony)
 - **FR-02 — Rejestracja konta** (`app/register.php`): walidacja formatu e-maila, długości i znaków nazwy użytkownika, minimalnej długości hasła (min. 8 znaków), sprawdzanie unikalności w MariaDB, hashowanie `password_hash()`, ochrona CSRF.
 - **FR-03 — Logowanie i wylogowanie** (`app/login.php`, `app/logout.php`): logowanie e-mailem lub nazwą użytkownika, `password_verify()`, `session_regenerate_id(true)`, ciasteczko sesyjne `HttpOnly` + `SameSite=Lax`, ogólny komunikat błędu.
-- **FR-04 — Katalog filmów i ocenianie** (`app/movies.php`, `app/movie.php`, `app/rate_movie.php`): paginowany katalog (~8 243 filmy z TMDB), wyszukiwanie po tytule, widok szczegółów (plakat, opis, gatunki, reżyser, obsada, czas trwania), wystawianie i edycja oceny `1,0–10,0` (krok `0,1`) jednym zapytaniem `INSERT ... ON DUPLICATE KEY UPDATE`, blokada oceniania dla Gościa (przekierowanie na `login.php` lub HTTP `401` dla `fetch()`).
+- **FR-04 — Katalog filmów i ocenianie** (`app/movies.php`, `app/movie.php`, `app/rate_movie.php`): paginowany katalog (~8 243 filmy z TMDB), wyszukiwanie po tytule, widok szczegółów (plakat `2:3`, opis, gatunki, reżyser, obsada, czas trwania), wystawianie i edycja oceny `1,0–10,0` (krok `0,1`) jednym zapytaniem `INSERT ... ON DUPLICATE KEY UPDATE`, blokada oceniania dla Gościa (przekierowanie na `login.php` lub HTTP `401` dla `fetch()`).
 - **Interfejs *mobile-first***: responsywny układ `320px–1920px` (dolny pasek nawigacji `< 1024px`, sidebar `>= 1024px`), ciemny motyw w **Tailwind CSS v4 (Standalone CLI)**, obsługa klawiatury i ARIA.
+
+### Sprint 2 (ukończony)
+- **FR-01 — Ankieta początkowa preferencji** (`app/survey.php`): wybór min. 3 ulubionych gatunków przy pierwszym logowaniu + opcjonalna ocena po 5 najpopularniejszych filmów z każdego wybranego gatunku.
+- **FR-09 — Filtrowanie katalogu po gatunkach** (`app/movies.php`, `app/index.php`): wielokrotny wybór gatunków oraz filtr „Tylko nieocenione” (`?unrated=1`).
+- **FR-08 — Ranking własnych ocen** (`app/ranking.php`, `app/delete_rating.php`): lista ocenionych filmów z sortowaniem, edycją i usuwaniem ocen.
+- **FR-11 — Rekomendacje indywidualne + mikroserwis ML** (`ml-service/`, `app/index.php` podgląd Top 4, `app/recommendations.php` pełna lista, `app/api/recommendation.php`, `app/api/reject_movie.php`): hybrydowy model wektorowy **403D** z ukrywaniem, cofaniem, resetem i fallbackiem SQL.
+- **Ustawienia konta** (`app/account.php`) oraz migracja dostawców streamingowych (`005_watch_providers.sql`).
+
+### Sprint 3 (w trakcie)
+- **Silnik ML rekomendacji grupowych (FR-10 — gotowy w `ml-service/`):** bezstanowy endpoint `POST /ml/groups/recommend` (*Blended Average + Least Misery*, tryby obejrzanych `smart` / `any` / `all`, zwraca dopasowanie per członek grupy oraz informację, kto już widział film). Warstwa PHP/UI grup (`FR-06`, `FR-07`, `FR-10`, `FR-13`) w trakcie realizacji.
 
 ---
 
@@ -98,6 +109,7 @@ Kluczowe adresy:
 - Katalog filmów (FR-04, FR-09 — wyszukiwarka, gatunki, „Tylko nieocenione”): `http://127.0.0.1:8000/movies.php`
 - Moje recenzje / Ranking ocen (FR-08): `http://127.0.0.1:8000/ranking.php`
 - Ankieta preferencji (FR-01): `http://127.0.0.1:8000/survey.php`
+- Ustawienia konta: `http://127.0.0.1:8000/account.php`
 - Rejestracja konta (FR-02): `http://127.0.0.1:8000/register.php`
 - Logowanie (FR-03): `http://127.0.0.1:8000/login.php`
 
@@ -128,12 +140,12 @@ for f in app/*.php app/config/*.php app/templates/*.php app/api/*.php; do php -l
 
 ## Dokumentacja projektu
 
-- **[Specyfikacja Sprintu 2 (aktualny)](docs/SPRINT_2_SPEC.md)** — zadania z Jiry (`SCRUM-19`, `SCRUM-21`, `SCRUM-14`, `SCRUM-15`), migracja `004` i kryteria akceptacji.
-- **[Jak korzystać z mikroserwisu ML (API)](docs/ML_API.md)** — poradnik integracji dla PHP/Frontendu, tunel SSH, przykłady `curl` i gotowy klient PHP.
-- **[Plan działania i architektura (3 sprinty)](docs/PLAN_DZIALANIA.md)** — diagramy przepływu, aktualny schemat ERD bazy danych (14 tabel), roadmapa.
+- **[Jak korzystać z mikroserwisu ML (API)](docs/ML_API.md)** — poradnik integracji dla PHP/Frontendu (rekomendacje indywidualne i grupowe `POST /ml/groups/recommend`), tunel SSH, przykłady `curl` i gotowy klient PHP.
+- **[Plan działania i architektura (3 sprinty)](docs/PLAN_DZIALANIA.md)** — diagramy przepływu, aktualny schemat bazy danych (19 tabel w `schema.sql`), roadmapa.
+- **[Specyfikacja Sprintu 2 (zrealizowany)](docs/SPRINT_2_SPEC.md)** — zadania z Jiry (`SCRUM-19`, `SCRUM-21`, `SCRUM-14`, `SCRUM-15`), migracja `004` i kryteria akceptacji.
 - **[Raport ze Sprintu 1 (Lab 8)](docs/SPRINT_1_RAPORT.md)** — Sprint Goal, Sprint Backlog, dowody weryfikacji i podsumowanie użycia AI.
 - **[Instrukcje dla agentów AI](AGENTS.md)** — kontrakt techniczny, design system i zasady bezpieczeństwa.
-- **[Mikroserwis ML — administracja i wdrożenie](ml-service/README.md)** — instalacja, generowanie wektorów i usługa `systemd`.
+- **[Mikroserwis ML — administracja i wdrożenie](ml-service/README.md)** — instalacja, generowanie wektorów, CLI porównawcze i usługa `systemd`.
 - **[Poradnik Git i GitHub dla zespołu](docs/GIT_TUTORIAL.md)**
 - Dokumentacja i wyniki testów widoków: [Strona główna](docs/HOMEPAGE.md) · [Rejestracja](docs/REGISTRATION.md) · [Logowanie](docs/LOGIN.md) · [Katalog i ocenianie (FR-04)](docs/MOVIE_RATING.md) · [Ankieta preferencji (FR-01)](docs/ONBOARDING_SURVEY.md) · [Filtrowanie gatunków (FR-09)](docs/GENRE_FILTER.md) · [Moje recenzje (FR-08)](docs/MOVIE_RANKING.md) · [Rekomendacje indywidualne (FR-11)](docs/PERSONAL_RECOMMENDATIONS.md)
 - Makiety referencyjne UI: [`docs/atlas_moviematch/`](docs/atlas_moviematch/)
