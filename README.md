@@ -93,8 +93,11 @@ php -S 127.0.0.1:8000 -t app
 Następnie otwórz w przeglądarce: **`http://127.0.0.1:8000/index.php`**
 
 Kluczowe adresy:
-- Strona główna: `http://127.0.0.1:8000/index.php`
-- Katalog filmów (30 tytułów / 2 strony w danych startowych): `http://127.0.0.1:8000/movies.php`
+- Strona główna (podgląd Top 4 polecanych + najpopularniejsze z filtrem „Tylko nieocenione”): `http://127.0.0.1:8000/index.php`
+- Polecane dla Ciebie (FR-11 — pełna lista rekomendacji ML): `http://127.0.0.1:8000/recommendations.php`
+- Katalog filmów (FR-04, FR-09 — wyszukiwarka, gatunki, „Tylko nieocenione”): `http://127.0.0.1:8000/movies.php`
+- Moje recenzje / Ranking ocen (FR-08): `http://127.0.0.1:8000/ranking.php`
+- Ankieta preferencji (FR-01): `http://127.0.0.1:8000/survey.php`
 - Rejestracja konta (FR-02): `http://127.0.0.1:8000/register.php`
 - Logowanie (FR-03): `http://127.0.0.1:8000/login.php`
 
@@ -118,7 +121,7 @@ W przypadku edycji stylów w `app/css/input.css` lub klas w szablonach użyj bin
 
 ### Weryfikacja składni PHP
 ```bash
-for f in app/*.php app/config/*.php app/templates/*.php; do php -l "$f"; done
+for f in app/*.php app/config/*.php app/templates/*.php app/api/*.php; do php -l "$f"; done
 ```
 
 ---
@@ -132,5 +135,5 @@ for f in app/*.php app/config/*.php app/templates/*.php; do php -l "$f"; done
 - **[Instrukcje dla agentów AI](AGENTS.md)** — kontrakt techniczny, design system i zasady bezpieczeństwa.
 - **[Mikroserwis ML — administracja i wdrożenie](ml-service/README.md)** — instalacja, generowanie wektorów i usługa `systemd`.
 - **[Poradnik Git i GitHub dla zespołu](docs/GIT_TUTORIAL.md)**
-- Dokumentacja i wyniki testów widoków: [Strona główna](docs/HOMEPAGE.md) · [Rejestracja](docs/REGISTRATION.md) · [Logowanie](docs/LOGIN.md) · [Katalog i ocenianie (FR-04)](docs/MOVIE_RATING.md)
+- Dokumentacja i wyniki testów widoków: [Strona główna](docs/HOMEPAGE.md) · [Rejestracja](docs/REGISTRATION.md) · [Logowanie](docs/LOGIN.md) · [Katalog i ocenianie (FR-04)](docs/MOVIE_RATING.md) · [Ankieta preferencji (FR-01)](docs/ONBOARDING_SURVEY.md) · [Filtrowanie gatunków (FR-09)](docs/GENRE_FILTER.md) · [Moje recenzje (FR-08)](docs/MOVIE_RANKING.md) · [Rekomendacje indywidualne (FR-11)](docs/PERSONAL_RECOMMENDATIONS.md)
 - Makiety referencyjne UI: [`docs/atlas_moviematch/`](docs/atlas_moviematch/)

@@ -50,3 +50,19 @@ Serwer odpowiada za uprawnienia, potwierdzenie odrzuceń i wykluczenie filmów o
 | Uruchomienie i konsola | Demonstracja działała przez lokalny HTTP i po otwarciu pliku. Konsola testowych widoków była czysta. Tailwind Standalone CLI 4.3.5 przebudował arkusz. |
 
 Odpowiedzi HTTP 401 i `recommendation: null` sprawdzono na poziomie adaptera przez podstawioną odpowiedź `fetch()`. Połączenie z rzeczywistą sesją PHP, MariaDB i ML pozostaje etapem integracji.
+
+---
+
+## Docelowe wdrożenie PHP (`index.php` + `recommendations.php`)
+
+W produkcyjnej aplikacji PHP rekomendacje indywidualne zostały rozszerzone z pojedynczej karty na **widok listy/siatki** (z wykorzystaniem tego samego silnika ML `ml-service/` zwracającego do 50 posortowanych propozycji w jednym zapytaniu):
+
+- **Strona główna ([app/index.php](../app/index.php)):**
+  - Dla zalogowanego użytkownika wyświetla zwarty **podgląd Top 4** najlepiej dopasowanych filmów (siatka `2` kolumny na telefonie, `3` na tablecie, `4` na desktopie; plakaty w pionowych proporcjach `2:3`) oraz przycisk **„Wszystkie polecane”** prowadzący do `recommendations.php`.
+  - Dla Gościa wyświetla wyróżniony popularny film z katalogu (plakat `2:3`) i przycisk „Załóż konto”.
+- **Podstrona „Polecane” ([app/recommendations.php](../app/recommendations.php)):**
+  - Dostępna z paska bocznego na desktopie, z mobilnego menu **„Odkrywaj”** oraz menu profilu; wymaga logowania (`require_login('recommendations.php')`).
+  - Wyświetla startowo **8 polecanych filmów** z przyciskiem **„Pokaż więcej polecanych (+8)”** (do 48 pozycji — użytkownik widzi zarówno poprzednie, jak i nowo doładowane propozycje) oraz **„Zwiń listę”**; stan rozwinięcia zapamiętywany jest w `sessionStorage` przy powrocie ze szczegółów filmu.
+- **Ukrywanie, cofanie i reset ([app/js/home-php.js](../app/js/home-php.js), [app/api/recommendation.php](../app/api/recommendation.php), [app/api/reject_movie.php](../app/api/reject_movie.php)):**
+  - Każda karta ma dyskretny przycisk **`✕`** („Nie interesuje mnie”), który zapisuje odrzucenie w `user_rejected_movies` (`action=reject`), wsuwa kolejny film z puli i wyświetla pasek **„Ukryto film … [Cofnij]”** (`action=unreject`).
+  - Gdy użytkownik odrzucił wcześniej filmy, w nagłówku dostępny jest przycisk **„Przywróć odrzucone (N)”** (`action=reset`).

@@ -39,26 +39,32 @@ if (!verify_csrf($csrfToken)) {
 }
 
 $action = isset($payload['action']) && is_string($payload['action']) ? trim($payload['action']) : 'reject';
+$rawLimit = $payload['limit'] ?? 48;
+$limit = (is_int($rawLimit) || (is_string($rawLimit) && ctype_digit($rawLimit)))
+    ? max(1, min(50, (int) $rawLimit))
+    : 48;
 
 try {
     $pdo = get_db();
 
     if ($action === 'reset') {
         $removedCount = reset_rejected_movies_for_user($pdo, $user['id']);
-
-        $response = [
-            'ok' => true,
-            'action' => 'reset',
-            'removed_count' => $removedCount,
-        ];
+        $recommendations = [];
 
         try {
-            $response['recommendation'] = fetch_next_recommendation_for_user($pdo, $user['id']);
+            $recommendations = fetch_recommendations_for_user($pdo, $user['id'], $limit);
         } catch (PDOException $nextException) {
             error_log('MovieMatch api/reject_movie.php next after reset error: ' . $nextException->getMessage());
         }
 
-        json_response($response);
+        json_response([
+            'ok' => true,
+            'action' => 'reset',
+            'removed_count' => $removedCount,
+            'rejected_count' => 0,
+            'recommendations' => $recommendations,
+            'recommendation' => $recommendations[0] ?? null,
+        ]);
     }
 
     $rawMovieId = $payload['movie_id'] ?? null;
@@ -71,6 +77,28 @@ try {
         ], 400);
     }
 
+    if ($action === 'unreject') {
+        unreject_movie_for_user($pdo, $user['id'], $movieId);
+        $recommendations = [];
+        $rejectedCount = 0;
+
+        try {
+            $recommendations = fetch_recommendations_for_user($pdo, $user['id'], $limit);
+            $rejectedCount = count_rejected_movies_for_user($pdo, $user['id']);
+        } catch (PDOException $nextException) {
+            error_log('MovieMatch api/reject_movie.php next after unreject error: ' . $nextException->getMessage());
+        }
+
+        json_response([
+            'ok' => true,
+            'action' => 'unreject',
+            'restored_movie_id' => $movieId,
+            'rejected_count' => $rejectedCount,
+            'recommendations' => $recommendations,
+            'recommendation' => $recommendations[0] ?? null,
+        ]);
+    }
+
     if (!movie_exists($pdo, $movieId)) {
         json_response([
             'ok' => false,
@@ -80,19 +108,23 @@ try {
 
     reject_movie_for_user($pdo, $user['id'], $movieId);
 
-    $response = [
-        'ok' => true,
-        'action' => 'reject',
-        'rejected_movie_id' => $movieId,
-    ];
-
+    $recommendations = [];
+    $rejectedCount = 0;
     try {
-        $response['recommendation'] = fetch_next_recommendation_for_user($pdo, $user['id']);
+        $recommendations = fetch_recommendations_for_user($pdo, $user['id'], $limit);
+        $rejectedCount = count_rejected_movies_for_user($pdo, $user['id']);
     } catch (PDOException $nextException) {
         error_log('MovieMatch api/reject_movie.php next after reject error: ' . $nextException->getMessage());
     }
 
-    json_response($response);
+    json_response([
+        'ok' => true,
+        'action' => 'reject',
+        'rejected_movie_id' => $movieId,
+        'rejected_count' => $rejectedCount,
+        'recommendations' => $recommendations,
+        'recommendation' => $recommendations[0] ?? null,
+    ]);
 } catch (PDOException $exception) {
     error_log('MovieMatch api/reject_movie.php DB error: ' . $exception->getMessage());
     json_response([

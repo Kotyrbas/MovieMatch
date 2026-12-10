@@ -126,8 +126,14 @@
       hover:bg-raised aria-selected:bg-selected aria-selected:text-focus;
   }
 
-  .movie-poster { @apply absolute inset-0 size-full object-contain; }
+  .movie-poster { @apply absolute inset-0 size-full object-cover object-center; }
   .movie-poster[data-poster-loading] { opacity: 0; }
+
+  .rec-dismiss-btn {
+    @apply absolute top-2 right-2 z-10 grid size-9 place-items-center rounded-full border border-ink/20
+      bg-page/80 text-ink backdrop-blur-xs hover:border-error/70 hover:bg-page hover:text-error
+      disabled:opacity-50;
+  }
 
   .app-profile-trigger {
     @apply col-start-2 row-start-1 grid size-11 place-items-center rounded-full border border-control/65
@@ -208,6 +214,25 @@
   }
 
   .auth-input[aria-invalid="true"] { @apply border-error; }
+
+  .survey-genre {
+    @apply grid min-h-11 min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-1
+      rounded-xl border border-control bg-surface px-2.5 py-2 text-sm font-semibold wrap-anywhere hover:bg-raised
+      md:min-h-12 md:text-base;
+  }
+
+  .survey-genre:has(input:checked) { @apply border-accent bg-accent text-on-accent; }
+  .survey-genre:has(input:focus-visible) { @apply outline-2 outline-offset-2 outline-focus; }
+  .survey-genre [data-genre-check] { visibility: hidden; }
+  .survey-genre:has(input:checked) [data-genre-check] { visibility: visible; }
+
+  .survey-choice {
+    @apply flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-control
+      bg-surface px-2.5 py-2 text-sm wrap-anywhere hover:bg-raised;
+  }
+
+  .survey-choice:has(input:checked) { @apply border-accent bg-selected text-focus; }
+  .survey-choice:has(input:focus-visible) { @apply outline-2 outline-offset-2 outline-focus; }
 
   .rating-dialog {
     @apply fixed inset-x-0 top-auto bottom-0 mx-auto mb-[max(0.625rem,env(safe-area-inset-bottom))]
@@ -313,5 +338,53 @@
 
   @media (width < 64rem) {
     [data-profile-panel]:not([data-current]) { display: none; }
+  }
+
+  .game-guess-row {
+    @apply relative flex min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-line bg-surface px-3 py-2.5;
+  }
+
+  .game-guess-row[data-tier="exact"] { @apply border-match/80; }
+  .game-guess-row[data-tier="hot"] { @apply border-match/45; }
+  .game-guess-row[data-tier="warm"] { border-color: rgb(245 197 107 / 42%); }
+  .game-guess-row[data-tier="cold"] { @apply border-error/35; }
+  .game-guess-row[data-latest="true"] { @apply ring-2 ring-accent/60; }
+
+  .game-heat-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--heat-width, 10%);
+    pointer-events: none;
+    border-radius: inherit;
+    transition: width 260ms ease-out;
+  }
+
+  .game-guess-row[data-tier="exact"] .game-heat-fill {
+    background: linear-gradient(90deg, rgb(184 165 255 / 32%), rgb(135 226 182 / 34%));
+  }
+  .game-guess-row[data-tier="hot"] .game-heat-fill {
+    background: linear-gradient(90deg, rgb(135 226 182 / 26%), rgb(135 226 182 / 14%));
+  }
+  .game-guess-row[data-tier="warm"] .game-heat-fill {
+    background: linear-gradient(90deg, rgb(245 197 107 / 24%), rgb(245 197 107 / 12%));
+  }
+  .game-guess-row[data-tier="cold"] .game-heat-fill {
+    background: linear-gradient(90deg, rgb(255 157 168 / 20%), rgb(255 157 168 / 10%));
+  }
+
+  .game-rank-badge {
+    @apply relative z-10 shrink-0 rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums;
+  }
+  .game-guess-row[data-tier="exact"] .game-rank-badge { @apply bg-match text-on-accent; }
+  .game-guess-row[data-tier="hot"] .game-rank-badge { @apply bg-match/20 text-match; }
+  .game-guess-row[data-tier="warm"] .game-rank-badge { background: rgb(245 197 107 / 18%); color: #f5c56b; }
+  .game-guess-row[data-tier="cold"] .game-rank-badge { @apply bg-error/15 text-error; }
+
+  .game-dropdown {
+    @apply absolute inset-x-0 top-full z-20 mt-1.5 max-h-80 overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface shadow-2xl;
+  }
+
+  .game-dropdown-option {
+    @apply flex min-h-12 w-full cursor-pointer items-center gap-3 px-3 py-2 text-left text-sm hover:bg-raised aria-selected:bg-selected aria-selected:text-focus;
   }
 }

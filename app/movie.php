@@ -25,6 +25,7 @@ if (isset($_GET['genres'])) {
     }
     $catalogGenreIds = array_values($catalogGenreIds);
 }
+$catalogOnlyUnrated = $user !== null && isset($_GET['unrated']) && $_GET['unrated'] === '1';
 
 $returnParts = [];
 if ($catalogQuery !== '') {
@@ -32,6 +33,9 @@ if ($catalogQuery !== '') {
 }
 foreach ($catalogGenreIds as $gid) {
     $returnParts[] = 'genres%5B%5D=' . rawurlencode((string) $gid);
+}
+if ($catalogOnlyUnrated) {
+    $returnParts[] = 'unrated=1';
 }
 if ($catalogPage > 1) {
     $returnParts[] = 'page=' . rawurlencode((string) $catalogPage);
@@ -66,6 +70,15 @@ if ($rawId === null || (is_string($rawId) && trim($rawId) === '')) {
     }
 }
 
+$watchProviders = null;
+if ($movie !== null) {
+    try {
+        $watchProviders = fetch_watch_providers(get_db(), $movie['id']);
+    } catch (PDOException $exception) {
+        error_log('MovieMatch movie.php watch_providers error: ' . $exception->getMessage());
+    }
+}
+
 $isJsonRequest = wants_json() || (isset($_GET['format']) && $_GET['format'] === 'json');
 if ($isJsonRequest) {
     if ($movie === null) {
@@ -94,8 +107,8 @@ $pageTitle = $movie !== null ? $movie['title'] . ' — MovieMatch' : 'Szczegół
 $activeNav = 'movie';
 $searchQuery = $catalogQuery;
 $searchGenreIds = $catalogGenreIds;
+$searchOnlyUnrated = $catalogOnlyUnrated;
 $catalogHref = $catalogReturnUrl;
-$catalogFilterHref = $catalogReturnUrl . '#filters';
 $mainId = 'movie-content';
 $extraScripts = ($movie !== null && $user !== null) ? ['js/movie-rating-php.js'] : [];
 
@@ -207,8 +220,8 @@ require __DIR__ . '/templates/header.php';
       $hasPoster = is_string($movie['poster']) && $movie['poster'] !== '';
       $userRating = $movie['user_rating'];
       ?>
-      <article id="movie-details" aria-labelledby="movie-title" class="mt-0.5 grid min-w-0 items-center gap-3.5 lg:mt-3.5 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)] lg:gap-9">
-        <div class="card-surface relative grid h-[13.1875rem] min-w-0 place-items-center overflow-hidden rounded-[0.9375rem] sm:h-72 lg:h-[30rem] lg:rounded-[1.125rem]">
+      <article id="movie-details" aria-labelledby="movie-title" class="mt-0.5 grid min-w-0 items-start gap-5 lg:mt-3.5 lg:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] lg:gap-9">
+        <div class="card-surface relative mx-auto grid aspect-[2/3] w-full max-w-[16rem] min-w-0 place-items-center overflow-hidden rounded-[0.9375rem] sm:max-w-[18rem] lg:mx-0 lg:max-w-none lg:rounded-[1.125rem]">
           <div id="movie-poster-fallback" class="grid justify-items-center gap-2 text-sm text-muted" data-poster-fallback<?= $hasPoster ? ' hidden' : '' ?>>
             <svg class="icon size-9 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
             Brak plakatu
@@ -218,7 +231,7 @@ require __DIR__ . '/templates/header.php';
               id="movie-poster"
               src="<?= e($movie['poster']) ?>"
               alt="<?= e('Plakat filmu ' . $movie['title']) ?>"
-              width="448"
+              width="320"
               height="480"
               class="movie-poster"
               data-poster
@@ -325,6 +338,51 @@ require __DIR__ . '/templates/header.php';
               Zaloguj się, aby wystawić lub zmienić ocenę tego filmu.
             </p>
           <?php endif; ?>
+
+          <?php if ($watchProviders !== null): ?>
+            <?php
+            $wpTypeLabels = [
+                'flatrate' => 'Streaming',
+                'rent'     => 'Wypożyczenie',
+                'buy'      => 'Zakup',
+            ];
+            ?>
+            <section id="movie-watch-providers" aria-labelledby="watch-providers-title" class="mt-4 lg:mt-6">
+              <h2 id="watch-providers-title" class="text-xs font-semibold tracking-tight text-muted">Gdzie obejrzeć</h2>
+              <div class="mt-3 grid gap-4">
+                <?php foreach (['flatrate', 'rent', 'buy'] as $wpType): ?>
+                  <?php if ($watchProviders[$wpType] !== []): ?>
+                    <div>
+                      <p class="mb-2 text-xs font-semibold text-muted"><?= e($wpTypeLabels[$wpType]) ?></p>
+                      <ul class="flex flex-wrap gap-2" aria-label="<?= e($wpTypeLabels[$wpType]) ?>">
+                        <?php foreach ($watchProviders[$wpType] as $provider): ?>
+                          <li>
+                            <?php if ($provider['logo'] !== null): ?>
+                              <img
+                                src="<?= e($provider['logo']) ?>"
+                                alt="<?= e($provider['name']) ?>"
+                                title="<?= e($provider['name']) ?>"
+                                width="44"
+                                height="44"
+                                loading="lazy"
+                                decoding="async"
+                                class="size-11 rounded-xl border border-line object-cover"
+                              >
+                            <?php else: ?>
+                              <span class="inline-flex h-11 items-center rounded-xl border border-line bg-raised px-3 text-xs font-semibold text-muted">
+                                <?= e($provider['name']) ?>
+                              </span>
+                            <?php endif; ?>
+                          </li>
+                        <?php endforeach; ?>
+                      </ul>
+                    </div>
+                  <?php endif; ?>
+                <?php endforeach; ?>
+              </div>
+            </section>
+          <?php endif; ?>
+
         </div>
       </article>
     <?php endif; ?>

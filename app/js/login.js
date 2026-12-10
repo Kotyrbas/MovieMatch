@@ -4,8 +4,18 @@ const password = document.querySelector("#login-password");
 const formStatus = document.querySelector("#login-status");
 const submitButton = form.querySelector('button[type="submit"]');
 const isPhpForm = form.dataset.phpForm === "true";
+const demoLoginLink = document.getElementById("demo-login-link");
 
 let isSubmitting = false;
+
+if (demoLoginLink) {
+  const updateDemoLink = () => {
+    demoLoginLink.href = hasCompletedDemoSurvey() ? "../index.html" : "./survey.html";
+  };
+  updateDemoLink();
+  window.addEventListener("pageshow", updateDemoLink);
+  window.addEventListener("storage", updateDemoLink);
+}
 
 function showFieldError(field, message) {
   const error = document.getElementById(field.getAttribute("aria-describedby"));

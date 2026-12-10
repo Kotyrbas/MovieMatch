@@ -8,6 +8,13 @@ const groupList = document.querySelector("#group-list");
 const groupStatus = document.querySelector("#group-status");
 const groupCard = document.querySelector("#group-card");
 
+if (location.hash === "#survey-completed") {
+  document.getElementById("survey-save-notice").hidden = false;
+  const homeUrl = new URL(location.href);
+  homeUrl.hash = "";
+  history.replaceState(history.state, "", homeUrl);
+}
+
 const desktopLayout = window.matchMedia("(width >= 64rem)");
 const profileToggle = document.querySelector("#profile-toggle");
 const profileMenu = document.querySelector("#profile-menu");

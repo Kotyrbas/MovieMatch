@@ -23,16 +23,18 @@
     genreOptions,
   );
   const currentQuery = typeof config.query === "string" ? config.query : "";
+  const onlyUnrated = config.onlyUnrated === true;
   const searchForm = document.querySelector("#catalog-search");
 
   function sameGenreIds(first, second) {
     return first.length === second.length && first.every((id, index) => id === second[index]);
   }
 
-  function buildCatalogUrl(genreIds) {
+  function buildCatalogUrl(genreIds, includeUnrated = onlyUnrated) {
     const params = new URLSearchParams();
     if (currentQuery) params.set("q", currentQuery);
     appendCatalogGenreParams(params, genreIds);
+    if (includeUnrated) params.set("unrated", "1");
     const search = params.toString();
     return search ? `movies.php?${search}` : "movies.php";
   }
@@ -40,15 +42,16 @@
   const filters = initializeCatalogFilters({
     genreOptions,
     quickGenreIds,
-    onChange(chosen) {
+    onChange(chosen, options = {}) {
       const nextGenreIds = normalizeCatalogGenreIds(
         Array.from(chosen, (id) => String(id)),
         genreOptions,
       );
-      if (sameGenreIds(nextGenreIds, initialSelected)) {
+      const nextOnlyUnrated = options.resetAll ? false : onlyUnrated;
+      if (sameGenreIds(nextGenreIds, initialSelected) && nextOnlyUnrated === onlyUnrated) {
         return;
       }
-      location.assign(buildCatalogUrl(nextGenreIds));
+      location.assign(buildCatalogUrl(nextGenreIds, nextOnlyUnrated));
     },
   });
 

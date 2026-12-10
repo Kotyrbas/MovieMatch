@@ -209,3 +209,120 @@ def load_user_vector(conn: pymysql.Connection, user_id: int, expected_dim: int) 
     if vec.shape[0] != expected_dim:
         return None
     return vec
+
+
+def fetch_users_profile_inputs_batch(
+    conn: pymysql.Connection,
+    user_ids: list[int],
+) -> dict[int, UserProfileInputs]:
+    """
+    Wsadowo pobiera dane wejściowe profili dla całej grupy (4 zapytania IN zamiast 4*K — brak N+1).
+    Zwraca mapę user_id -> UserProfileInputs dla każdego przekazanego ID.
+    """
+    unique_ids: list[int] = list(dict.fromkeys(int(uid) for uid in user_ids if int(uid) > 0))
+    result: dict[int, UserProfileInputs] = {
+        uid: UserProfileInputs(
+            user_id=uid,
+            ratings=[],
+            survey_genre_ids=[],
+            onboarding_movies=[],
+            rejected_movie_ids=[],
+        )
+        for uid in unique_ids
+    }
+    if not unique_ids:
+        return result
+
+    placeholders = ", ".join(["%s"] * len(unique_ids))
+    with conn.cursor() as cur:
+        cur.execute(
+            f"SELECT user_id, movie_id, rating FROM ratings WHERE user_id IN ({placeholders})",
+            unique_ids,
+        )
+        for r in cur.fetchall():
+            result[int(r["user_id"])].ratings.append((int(r["movie_id"]), float(r["rating"])))
+
+        cur.execute(
+            f"SELECT user_id, genre_id FROM user_onboarding_genres WHERE user_id IN ({placeholders})",
+            unique_ids,
+        )
+        for r in cur.fetchall():
+            result[int(r["user_id"])].survey_genre_ids.append(int(r["genre_id"]))
+
+        cur.execute(
+            f"""
+            SELECT user_id, movie_id, seen, liked
+            FROM user_onboarding_movie_responses
+            WHERE user_id IN ({placeholders})
+            """,
+            unique_ids,
+        )
+        for r in cur.fetchall():
+            seen = bool(r["seen"])
+            liked = None if r["liked"] is None else bool(r["liked"])
+            result[int(r["user_id"])].onboarding_movies.append((int(r["movie_id"]), seen, liked))
+
+        cur.execute(
+            f"SELECT user_id, movie_id FROM user_rejected_movies WHERE user_id IN ({placeholders})",
+            unique_ids,
+        )
+        for r in cur.fetchall():
+            result[int(r["user_id"])].rejected_movie_ids.append(int(r["movie_id"]))
+
+    return result
+
+
+def load_user_vectors_batch(
+    conn: pymysql.Connection,
+    user_ids: list[int],
+    expected_dim: int,
+) -> dict[int, np.ndarray]:
+    """Wsadowo wczytuje zapisane wektory użytkowników jednym zapytaniem IN."""
+    unique_ids: list[int] = list(dict.fromkeys(int(uid) for uid in user_ids if int(uid) > 0))
+    if not unique_ids:
+        return {}
+
+    placeholders = ", ".join(["%s"] * len(unique_ids))
+    vectors: dict[int, np.ndarray] = {}
+    with conn.cursor() as cur:
+        cur.execute(
+            f"SELECT user_id, vector, vector_dim FROM user_vectors WHERE user_id IN ({placeholders})",
+            unique_ids,
+        )
+        for row in cur.fetchall():
+            if int(row["vector_dim"]) != expected_dim:
+                continue
+            vec = np.frombuffer(row["vector"], dtype=np.float32).copy()
+            if vec.shape[0] != expected_dim:
+                continue
+            vectors[int(row["user_id"])] = vec
+
+    return vectors
+
+
+def save_user_vectors_batch(
+    conn: pymysql.Connection,
+    vectors: dict[int, np.ndarray],
+) -> None:
+    """Wsadowo zapisuje przeliczone wektory użytkowników w jednej transakcji."""
+    if not vectors:
+        return
+
+    rows: list[tuple[int, bytes, int]] = []
+    for uid, vector in vectors.items():
+        vec32 = np.asarray(vector, dtype=np.float32)
+        rows.append((int(uid), vec32.tobytes(), int(vec32.shape[0])))
+
+    with conn.cursor() as cur:
+        cur.executemany(
+            """
+            INSERT INTO user_vectors (user_id, vector, vector_dim)
+            VALUES (%s, %s, %s)
+            ON DUPLICATE KEY UPDATE
+                vector = VALUES(vector),
+                vector_dim = VALUES(vector_dim),
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            rows,
+        )
+    conn.commit()

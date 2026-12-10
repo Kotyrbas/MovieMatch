@@ -1,28 +1,6 @@
 const CATALOG_PAGE_SIZE = 20;
 const catalogAssetsBase = new URL("../", document.currentScript.src);
 
-// Identyfikatory demonstracyjne odpowiadają genres.id w database/seed_sample.sql.
-const catalogDemoGenres = [
-  { id: "1", name: "Akcja" },
-  { id: "3", name: "Animacja" },
-  { id: "6", name: "Dokumentalny" },
-  { id: "7", name: "Dramat" },
-  { id: "8", name: "Familijny" },
-  { id: "9", name: "Fantasy" },
-  { id: "16", name: "Film TV" },
-  { id: "10", name: "Historyczny" },
-  { id: "11", name: "Horror" },
-  { id: "4", name: "Komedia" },
-  { id: "5", name: "Kryminał" },
-  { id: "12", name: "Muzyczny" },
-  { id: "2", name: "Przygodowy" },
-  { id: "14", name: "Romans" },
-  { id: "15", name: "Sci-Fi" },
-  { id: "13", name: "Tajemnica" },
-  { id: "17", name: "Thriller" },
-  { id: "19", name: "Western" },
-  { id: "18", name: "Wojenny" },
-];
 const popularCatalogDemoGenreIds = ["17", "7", "4", "15", "1", "11", "3"];
 
 // Filmy ze strony głównej korzystają z tych samych identyfikatorów, metadanych i grafik.
