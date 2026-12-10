@@ -502,17 +502,15 @@ function find_valid_password_reset_by_email_and_code(PDO $pdo, string $rawEmail,
 
 /**
  * Sprawdza, czy hasło spełnia politykę bezpieczeństwa MovieMatch:
- * - min. 16 liter (w tym min. 2 duże litery),
- * - zawiera aktualny rok (np. 2026),
- * - min. 4 dodatkowe cyfry (poza aktualnym rokiem),
- * - min. 2 znaki specjalne (bez spacji),
+ * - min. 8 liter,
+ * - min. 1 cyfra,
+ * - min. 1 znak specjalny (bez spacji),
  * - maksymalnie 128 znaków.
  *
  * Zwraca komunikat błędu po polsku albo null, jeśli hasło jest poprawne.
  */
 function validate_strong_password(
     string $password,
-    ?string $currentYear = null,
     string $emptyMessage = 'Podaj hasło.'
 ): ?string {
     if ($password === '') {
@@ -523,32 +521,19 @@ function validate_strong_password(
         return 'Hasło jest zbyt długie (maksymalnie 128 znaków).';
     }
 
-    $year = $currentYear !== null && $currentYear !== '' ? $currentYear : date('Y');
     $lettersCount = preg_match_all('/\p{L}/u', $password);
-    $upperCount = preg_match_all('/\p{Lu}/u', $password);
-    $hasCurrentYear = str_contains($password, $year);
-
-    $withoutYear = $hasCurrentYear
-        ? (preg_replace('/' . preg_quote($year, '/') . '/', '', $password, 1) ?? $password)
-        : $password;
-    $extraDigitsCount = preg_match_all('/[0-9]/', $withoutYear);
+    $digitsCount = preg_match_all('/[0-9]/', $password);
     $specialCount = preg_match_all('/[^\p{L}\p{N}\s]/u', $password);
 
     $missing = [];
-    if ($lettersCount < 16) {
-        $missing[] = 'min. 16 liter';
+    if ($lettersCount < 8) {
+        $missing[] = 'min. 8 liter';
     }
-    if ($upperCount < 2) {
-        $missing[] = 'min. 2 duże litery';
+    if ($digitsCount < 1) {
+        $missing[] = 'min. 1 cyfrę';
     }
-    if ($extraDigitsCount < 4) {
-        $missing[] = 'min. 4 dodatkowe cyfry (poza rokiem ' . $year . ')';
-    }
-    if ($specialCount < 2) {
-        $missing[] = 'min. 2 znaki specjalne';
-    }
-    if (!$hasCurrentYear) {
-        $missing[] = 'aktualny rok (' . $year . ')';
+    if ($specialCount < 1) {
+        $missing[] = 'min. 1 znak specjalny';
     }
 
     if ($missing !== []) {
@@ -561,37 +546,26 @@ function validate_strong_password(
 /**
  * Renderuje listę wymagań hasła (aktualizowaną na żywo przez js/password-policy.js).
  */
-function render_password_requirements_html(string $inputId, ?string $currentYear = null): string
+function render_password_requirements_html(string $inputId): string
 {
-    $year = $currentYear !== null && $currentYear !== '' ? $currentYear : date('Y');
     $safeInputId = htmlspecialchars($inputId, ENT_QUOTES, 'UTF-8');
-    $safeYear = htmlspecialchars($year, ENT_QUOTES, 'UTF-8');
 
     return <<<HTML
 <ul
   class="mt-2.5 grid gap-1 rounded-xl border border-line/70 bg-page/50 px-3.5 py-2.5 text-xs leading-5 text-muted"
   data-password-checklist="{$safeInputId}"
-  data-current-year="{$safeYear}"
 >
   <li data-rule="letters" class="flex items-center justify-between gap-2">
-    <span><span data-rule-icon aria-hidden="true">•</span> Min. 16 liter</span>
-    <span data-rule-count class="font-mono text-[11px]">0/16</span>
-  </li>
-  <li data-rule="upper" class="flex items-center justify-between gap-2">
-    <span><span data-rule-icon aria-hidden="true">•</span> Min. 2 duże litery</span>
-    <span data-rule-count class="font-mono text-[11px]">0/2</span>
-  </li>
-  <li data-rule="year" class="flex items-center justify-between gap-2">
-    <span><span data-rule-icon aria-hidden="true">•</span> Aktualny rok ({$safeYear})</span>
-    <span data-rule-count class="font-mono text-[11px]">brak</span>
+    <span><span data-rule-icon aria-hidden="true">•</span> Min. 8 liter</span>
+    <span data-rule-count class="font-mono text-[11px]">0/8</span>
   </li>
   <li data-rule="digits" class="flex items-center justify-between gap-2">
-    <span><span data-rule-icon aria-hidden="true">•</span> Min. 4 dodatkowe cyfry (poza rokiem {$safeYear})</span>
-    <span data-rule-count class="font-mono text-[11px]">0/4</span>
+    <span><span data-rule-icon aria-hidden="true">•</span> Min. 1 cyfra</span>
+    <span data-rule-count class="font-mono text-[11px]">0/1</span>
   </li>
   <li data-rule="special" class="flex items-center justify-between gap-2">
-    <span><span data-rule-icon aria-hidden="true">•</span> Min. 2 znaki specjalne (np. ! @ # $ %)</span>
-    <span data-rule-count class="font-mono text-[11px]">0/2</span>
+    <span><span data-rule-icon aria-hidden="true">•</span> Min. 1 znak specjalny (np. ! @ # $ %)</span>
+    <span data-rule-count class="font-mono text-[11px]">0/1</span>
   </li>
 </ul>
 HTML;

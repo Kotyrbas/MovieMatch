@@ -178,7 +178,7 @@ require __DIR__ . '/templates/auth_header.php';
     <section aria-labelledby="register-title" class="card-surface auth-card">
       <h1 id="register-title" class="auth-title">Załóż konto</h1>
 
-      <form id="registration-form" action="register.php" method="post" data-php-form="true" data-current-year="<?= e(date('Y')) ?>" novalidate class="mt-7 grid gap-4 md:mt-8">
+      <form id="registration-form" action="register.php" method="post" data-php-form="true" novalidate class="mt-7 grid gap-4 md:mt-8">
         <?= csrf_field() ?>
 
         <div>
@@ -227,7 +227,7 @@ require __DIR__ . '/templates/auth_header.php';
             class="auth-input"
             name="password"
             type="password"
-            minlength="26"
+            minlength="10"
             maxlength="128"
             autocomplete="new-password"
             required
@@ -245,7 +245,7 @@ require __DIR__ . '/templates/auth_header.php';
             class="auth-input"
             name="password_confirm"
             type="password"
-            minlength="26"
+            minlength="10"
             maxlength="128"
             autocomplete="new-password"
             required

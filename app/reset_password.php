@@ -65,7 +65,7 @@ try {
                 }
             }
 
-            $passwordError = validate_strong_password($password, null, 'Podaj nowe hasło.');
+            $passwordError = validate_strong_password($password, 'Podaj nowe hasło.');
             if ($passwordError !== null) {
                 $errors['password'] = $passwordError;
             }
@@ -186,7 +186,7 @@ require __DIR__ . '/templates/auth_header.php';
               id="reset-password"
               name="password"
               type="password"
-              minlength="26"
+              minlength="10"
               maxlength="128"
               autocomplete="new-password"
               class="auth-input"
@@ -204,7 +204,7 @@ require __DIR__ . '/templates/auth_header.php';
               id="reset-password-confirm"
               name="password_confirm"
               type="password"
-              minlength="26"
+              minlength="10"
               maxlength="128"
               autocomplete="new-password"
               class="auth-input"
