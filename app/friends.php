@@ -26,7 +26,7 @@ try {
     }
 } catch (PDOException $exception) {
     error_log('MovieMatch friends.php DB error: ' . $exception->getMessage());
-    $loadError = 'Nie udało się wczytać listy znajomych. Sprawdź, czy uruchomiono migrację 005.';
+    $loadError = 'Nie udało się wczytać listy znajomych. Sprawdź, czy uruchomiono migrację 007.';
 }
 
 $flashNotice = get_flash('friends_notice');

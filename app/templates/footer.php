@@ -8,6 +8,7 @@ $navPrefix = match ($activeNav) {
     'recommendations' => 'recommendations',
     'movie' => 'movie',
     'movies' => 'catalog',
+    'game' => 'game',
     'ranking' => 'ranking',
     'reviews' => 'reviews',
     'groups' => 'groups',
@@ -16,7 +17,7 @@ $navPrefix = match ($activeNav) {
     default => 'app',
 };
 $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' ? 'location' : '');
-$discoverAriaCurrent = $activeNav === 'recommendations' ? 'location' : $moviesAriaCurrent;
+$discoverAriaCurrent = ($activeNav === 'recommendations' || $activeNav === 'game') ? 'location' : $moviesAriaCurrent;
 $moreAriaCurrent = ($activeNav === 'ranking' || $activeNav === 'account') ? 'location' : '';
 ?>
   </main>
@@ -52,6 +53,9 @@ $moreAriaCurrent = ($activeNav === 'ranking' || $activeNav === 'account') ? 'loc
     </a>
     <a href="<?= e($catalogHref) ?>" class="panel-action"<?= $moviesAriaCurrent !== '' ? ' aria-current="' . e($moviesAriaCurrent) . '"' : '' ?>>
       <svg class="icon size-5" aria-hidden="true"><use href="#icon-film"/></svg>Filmy
+    </a>
+    <a href="gra.php" class="panel-action"<?= $activeNav === 'game' ? ' aria-current="page"' : '' ?>>
+      <svg class="icon size-5" aria-hidden="true"><use href="#icon-game"/></svg>Film dnia
     </a>
     <button type="button" class="panel-action" aria-label="Seriale — niedostępne" disabled>
       <svg class="icon size-5" aria-hidden="true"><use href="#icon-series"/></svg>Seriale

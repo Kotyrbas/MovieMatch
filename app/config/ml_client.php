@@ -154,6 +154,13 @@ function ml_get_user_recommendations(int $userId, int $limit = 10): ?array
 }
 
 /**
+ * Pobiera rekomendacje grupowe (Average + Least Misery) dla listy użytkowników.
+ * Zwraca tablicę pozycji (może być pusta) lub null, gdy serwis nie odpowiada (wtedy fallback SQL).
+ *
+ * @param list<int> $userIds
+ * @param list<int> $excludedMovieIds
+ * @return list<array<string, mixed>>|null
+ */
 function ml_get_group_recommendations(array $userIds, array $excludedMovieIds = [], int $limit = 10): ?array
 {
     $cleanUserIds = [];

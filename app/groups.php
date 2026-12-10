@@ -16,7 +16,7 @@ try {
     $groups = fetch_user_groups($pdo, $user['id']);
 } catch (PDOException $exception) {
     error_log('MovieMatch groups.php DB error: ' . $exception->getMessage());
-    $loadError = 'Nie udało się wczytać grup. Sprawdź, czy uruchomiono migrację 005.';
+    $loadError = 'Nie udało się wczytać grup. Sprawdź, czy uruchomiono migrację 007.';
 }
 
 $flashNotice = get_flash('group_notice');

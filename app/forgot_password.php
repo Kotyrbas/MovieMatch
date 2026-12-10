@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         } catch (PDOException $exception) {
             error_log('MovieMatch forgot_password.php DB error: ' . $exception->getMessage());
-            $statusMessage = 'Nie udało się wysłać wiadomości. Sprawdź, czy uruchomiono migrację 006.';
+            $statusMessage = 'Nie udało się wysłać wiadomości. Sprawdź, czy uruchomiono migrację 008.';
             $statusTone = 'error';
         }
     }

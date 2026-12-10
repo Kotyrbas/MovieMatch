@@ -6,11 +6,12 @@ declare(strict_types=1);
  *
  * Oczekiwane zmienne przed dołączeniem:
  * - string $pageTitle          (wymagane)
- * - string $activeNav          ('home' | 'recommendations' | 'movies' | 'movie' | 'ranking' | 'reviews' | 'groups' | 'friends' | 'account')
+ * - string $activeNav          ('home' | 'recommendations' | 'movies' | 'movie' | 'game' | 'ranking' | 'reviews' | 'groups' | 'friends' | 'account')
  * - string $searchQuery        (opcjonalne, domyślnie '')
  * - list<int> $searchGenreIds  (opcjonalne, aktywne gatunki przekazywane w wyszukiwarce)
  * - bool $searchOnlyUnrated    (opcjonalne, zachowanie filtra nieocenionych filmów w wyszukiwarce)
  * - string $catalogHref        (opcjonalne, domyślnie 'movies.php')
+ * - string $catalogFilterHref  (opcjonalne, domyślnie 'movies.php#filters')
  * - string $mainId             (opcjonalne, domyślnie 'main-content')
  * - string $mainAttrs          (opcjonalne, dodatkowe atrybuty HTML na elemencie <main>)
  * - list<string> $extraScripts (opcjonalne, ścieżki względne względem app/, np. 'js/movie-rating-php.js')
@@ -22,6 +23,7 @@ $searchQuery = $searchQuery ?? '';
 $searchGenreIds = $searchGenreIds ?? [];
 $searchOnlyUnrated = (bool) ($searchOnlyUnrated ?? false);
 $catalogHref = $catalogHref ?? 'movies.php';
+$catalogFilterHref = $catalogFilterHref ?? 'movies.php#filters';
 $mainId = $mainId ?? 'main-content';
 $mainAttrs = $mainAttrs ?? '';
 $extraScripts = $extraScripts ?? [];
@@ -30,6 +32,7 @@ $navPrefix = match ($activeNav) {
     'recommendations' => 'recommendations',
     'movie' => 'movie',
     'movies' => 'catalog',
+    'game' => 'game',
     'ranking' => 'ranking',
     'reviews' => 'reviews',
     'groups' => 'groups',
@@ -39,6 +42,7 @@ $navPrefix = match ($activeNav) {
 };
 $isMoviesSection = $activeNav === 'movies' || $activeNav === 'movie';
 $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' ? 'location' : '');
+$isCatalogFilterDialogPage = $activeNav === 'movies';
 ?>
 <!doctype html>
 <html lang="pl" class="app-viewport">
@@ -158,6 +162,11 @@ $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' 
               <svg class="icon" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie
             </a>
           <?php endif; ?>
+        </li>
+        <li>
+          <a href="gra.php" class="side-link"<?= $activeNav === 'game' ? ' aria-current="page"' : '' ?>>
+            <svg class="icon" aria-hidden="true"><use href="#icon-game"/></svg>Film dnia
+          </a>
         </li>
         <li>
           <a href="groups.php" class="side-link"<?= $activeNav === 'groups' ? ' aria-current="page"' : '' ?>>

@@ -237,10 +237,6 @@ def recommend_for_group(payload: GroupRecommendRequest) -> dict:
                     survey_genre_ids=inputs.survey_genre_ids,
                     onboarding_movies=inputs.onboarding_movies,
                 )
-                    ratings=inputs.ratings,
-                    survey_genre_ids=inputs.survey_genre_ids,
-                    onboarding_movies=inputs.onboarding_movies,
-                )
                 if computed is not None:
                     member_vectors[uid] = computed
                     vectors_to_save[uid] = computed

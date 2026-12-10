@@ -1,4 +1,4 @@
--- Migracja 006: Weryfikacja adresu e-mail (kod XXXX-XXXX), przywracanie hasła
+-- Migracja 008: Weryfikacja adresu e-mail (kod XXXX-XXXX), przywracanie hasła
 -- oraz treść recenzji użytkownika w tabeli ratings ("Moje recenzje").
 -- Idempotentna — bezpieczna do uruchomienia zarówno na nowej, jak i istniejącej bazie.
 --
@@ -6,7 +6,7 @@
 -- dzięki czemu dostęp do aplikacji zostanie odcięty do momentu weryfikacji e-maila.
 --
 -- Uruchomienie:
---   mariadb moviematch < database/migrations/006_email_verification_reset_reviews.sql
+--   mariadb moviematch < database/migrations/008_email_verification_reset_reviews.sql
 
 -- 1. Kolumny weryfikacji adresu e-mail w tabeli users
 ALTER TABLE users

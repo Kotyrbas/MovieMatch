@@ -173,7 +173,7 @@ function issue_email_verification_code(PDO $pdo, int $userId, bool $respectCoold
     if (!users_has_email_verification_columns($pdo)) {
         return [
             'ok' => false,
-            'message' => 'Kolumny weryfikacji e-mail nie są jeszcze utworzone. Uruchom migrację 006.',
+            'message' => 'Kolumny weryfikacji e-mail nie są jeszcze utworzone. Uruchom migrację 008.',
         ];
     }
 
@@ -243,7 +243,7 @@ function issue_email_verification_code(PDO $pdo, int $userId, bool $respectCoold
 function verify_user_email_code(PDO $pdo, int $userId, string $rawCode): array
 {
     if (!users_has_email_verification_columns($pdo)) {
-        return ['ok' => false, 'message' => 'Brak kolumn weryfikacji e-mail (uruchom migrację 006).'];
+        return ['ok' => false, 'message' => 'Brak kolumn weryfikacji e-mail (uruchom migrację 008).'];
     }
 
     $code = normalize_verification_code($rawCode);

@@ -1,9 +1,9 @@
--- Migracja 005 (Sprint 3): Znajomi (FR-05), Grupy stałe i lobby tymczasowe (FR-06, FR-07),
+-- Migracja 007 (Sprint 3): Znajomi (FR-05), Grupy stałe i lobby tymczasowe (FR-06, FR-07),
 -- dobieranie grupowe (FR-10) oraz zarządzanie grupą z prośbami o dodanie użytkownika (FR-13).
 -- Idempotentna — bezpieczna do uruchomienia zarówno na nowej, jak i istniejącej bazie.
 --
 -- Uruchomienie:
---   mariadb moviematch < database/migrations/005_friends_groups_lobby.sql
+--   mariadb moviematch < database/migrations/007_friends_groups_lobby.sql
 
 -- 1. Relacje znajomości (FR-05)
 -- Znormalizowana para (user_low_id < user_high_id) gwarantuje brak duplikatów w obu kierunkach.
