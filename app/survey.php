@@ -60,14 +60,20 @@ try {
             }
             $movieId = (int) $movieIdStr;
             $choiceClean = trim($choice);
-            if ($choiceClean === 'liked') {
-                $parsedMovieResponses[$movieId] = ['seen' => 1, 'liked' => 1];
+            if ($choiceClean === 'very_liked') {
+                $parsedMovieResponses[$movieId] = ['seen' => 1, 'liked' => 1, 'reaction_score' => 2];
+                $movieResponsesInput[$movieId] = 'very_liked';
+            } elseif ($choiceClean === 'liked') {
+                $parsedMovieResponses[$movieId] = ['seen' => 1, 'liked' => 1, 'reaction_score' => 1];
                 $movieResponsesInput[$movieId] = 'liked';
             } elseif ($choiceClean === 'disliked') {
-                $parsedMovieResponses[$movieId] = ['seen' => 1, 'liked' => 0];
+                $parsedMovieResponses[$movieId] = ['seen' => 1, 'liked' => 0, 'reaction_score' => -1];
                 $movieResponsesInput[$movieId] = 'disliked';
-            } elseif ($choiceClean === 'unseen') {
-                $parsedMovieResponses[$movieId] = ['seen' => 0, 'liked' => null];
+            } elseif ($choiceClean === 'very_disliked') {
+                $parsedMovieResponses[$movieId] = ['seen' => 1, 'liked' => 0, 'reaction_score' => -2];
+                $movieResponsesInput[$movieId] = 'very_disliked';
+            } elseif ($choiceClean === 'unseen' || $choiceClean === 'no_opinion') {
+                $parsedMovieResponses[$movieId] = ['seen' => 0, 'liked' => null, 'reaction_score' => 0];
                 $movieResponsesInput[$movieId] = 'unseen';
             }
         }
@@ -90,16 +96,21 @@ try {
             // Fail-safe przeliczenie wektora użytkownika po COMMIT transakcji SQL
             ml_recompute_user($user['id']);
 
-            set_flash('survey_success', 'Preferencje zostały zapisane. Oto dopasowana propozycja dla Ciebie.');
+            $redirectAfterSurvey = isset($_SESSION['onboarding_next']) && is_string($_SESSION['onboarding_next'])
+                ? safe_redirect_target($_SESSION['onboarding_next'], 'index.php')
+                : 'index.php';
+            unset($_SESSION['onboarding_next']);
+
+            set_flash('survey_success', 'Preferencje zostały zapisane. Oto dopasowane propozycje dla Ciebie.');
 
             if (wants_json()) {
                 json_response([
                     'ok' => true,
-                    'redirect' => 'index.php',
+                    'redirect' => $redirectAfterSurvey,
                 ]);
             }
 
-            header('Location: index.php');
+            header('Location: ' . $redirectAfterSurvey);
             exit;
         }
     }
@@ -127,12 +138,15 @@ require __DIR__ . '/templates/auth_header.php';
         <a href="survey.php" class="action action-outline mt-4 w-full">Spróbuj ponownie</a>
       </section>
     <?php else: ?>
-      <form id="survey-form" action="survey.php" method="post">
+      <form id="survey-form" action="survey.php" method="post" data-user-id="<?= e((string) $user['id']) ?>">
         <?= csrf_field() ?>
 
         <section id="survey-genre-step" aria-labelledby="survey-title" class="card-surface auth-card">
-          <p class="mb-1.5 text-sm font-semibold text-accent">Krok 1 z 2</p>
-          <h1 id="survey-title" class="auth-title">Twoje ulubione gatunki</h1>
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-sm font-semibold text-accent">Krok 1 z 2</p>
+            <p class="text-xs text-muted">Konto: <strong class="text-ink"><?= e($user['username']) ?></strong></p>
+          </div>
+          <h1 id="survey-title" class="auth-title mt-1.5">Twoje ulubione gatunki</h1>
           <p id="survey-genre-instruction" class="mt-2 text-muted">Wybierz co najmniej 3 gatunki.</p>
           <p id="survey-counter" role="status" class="mt-1 text-sm font-semibold text-focus">Wybrano <?= e((string) $selectedCount) ?> z 3</p>
           <p id="survey-status" role="alert" class="mt-2 text-sm leading-5 <?= e($statusClass) ?> empty:sr-only"><?= e($statusMessage) ?></p>
@@ -183,6 +197,12 @@ require __DIR__ . '/templates/auth_header.php';
           </fieldset>
         </section>
       </form>
+      <div class="mt-4 flex justify-center">
+        <form action="logout.php" method="post">
+          <?= csrf_field() ?>
+          <button type="submit" class="text-sm text-muted underline underline-offset-4 hover:text-accent">Wyloguj się i dokończ później</button>
+        </form>
+      </div>
       <script src="js/movie-posters.js" defer></script>
       <script src="js/survey-movie-options.js" defer></script>
       <script src="js/survey.js" defer></script>

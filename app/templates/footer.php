@@ -57,14 +57,17 @@ $moreAriaCurrent = ($activeNav === 'ranking' || $activeNav === 'account') ? 'loc
     <a href="gra.php" class="panel-action"<?= $activeNav === 'game' ? ' aria-current="page"' : '' ?>>
       <svg class="icon size-5" aria-hidden="true"><use href="#icon-game"/></svg>Film dnia
     </a>
-    <button type="button" class="panel-action" aria-label="Seriale — niedostępne" disabled>
-      <svg class="icon size-5" aria-hidden="true"><use href="#icon-series"/></svg>Seriale
-    </button>
   </nav>
 
   <nav id="<?= e($navPrefix) ?>-more" popover aria-label="Więcej" class="app-menu-panel app-mobile-panel">
     <a href="friends.php" class="panel-action"<?= $activeNav === 'friends' ? ' aria-current="page"' : '' ?>>
-      <svg class="icon size-5" aria-hidden="true"><use href="#icon-user-plus"/></svg>Znajomi
+      <svg class="icon size-5" aria-hidden="true"><use href="#icon-user-plus"/></svg>
+      <span class="flex-1">Znajomi</span>
+      <?php if ($user !== null): ?>
+        <span class="rounded-full bg-match px-2 py-0.5 text-xs font-bold text-page" data-nav-friends-badge<?= ($notifFriendsCount ?? 0) <= 0 ? ' hidden' : '' ?>>
+          <?= e(($notifFriendsCount ?? 0) > 9 ? '9+' : (string) ($notifFriendsCount ?? 0)) ?>
+        </span>
+      <?php endif; ?>
     </a>
     <?php if ($user !== null): ?>
       <a href="account.php" class="panel-action"<?= $activeNav === 'account' ? ' aria-current="page"' : '' ?>>

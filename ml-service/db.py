@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterator
 
@@ -21,6 +21,7 @@ class UserProfileInputs:
     survey_genre_ids: list[int]
     onboarding_movies: list[tuple[int, bool, bool | None]]
     rejected_movie_ids: list[int]
+    onboarding_reaction_scores: dict[int, int] = field(default_factory=dict)
 
 
 def _connect() -> pymysql.Connection:
@@ -140,19 +141,36 @@ def fetch_user_profile_inputs(conn: pymysql.Connection, user_id: int) -> UserPro
         )
         survey_genre_ids = [int(r["genre_id"]) for r in cur.fetchall()]
 
-        cur.execute(
-            """
-            SELECT movie_id, seen, liked
-            FROM user_onboarding_movie_responses
-            WHERE user_id = %s
-            """,
-            (user_id,),
-        )
         onboarding_movies: list[tuple[int, bool, bool | None]] = []
+        onboarding_reaction_scores: dict[int, int] = {}
+        try:
+            cur.execute(
+                """
+                SELECT movie_id, seen, liked, reaction_score
+                FROM user_onboarding_movie_responses
+                WHERE user_id = %s
+                """,
+                (user_id,),
+            )
+            has_reaction_col = True
+        except pymysql.err.OperationalError:
+            cur.execute(
+                """
+                SELECT movie_id, seen, liked
+                FROM user_onboarding_movie_responses
+                WHERE user_id = %s
+                """,
+                (user_id,),
+            )
+            has_reaction_col = False
+
         for r in cur.fetchall():
+            mid = int(r["movie_id"])
             seen = bool(r["seen"])
             liked = None if r["liked"] is None else bool(r["liked"])
-            onboarding_movies.append((int(r["movie_id"]), seen, liked))
+            onboarding_movies.append((mid, seen, liked))
+            if has_reaction_col and r.get("reaction_score") is not None:
+                onboarding_reaction_scores[mid] = int(r["reaction_score"])
 
         cur.execute(
             "SELECT movie_id FROM user_rejected_movies WHERE user_id = %s",
@@ -166,6 +184,7 @@ def fetch_user_profile_inputs(conn: pymysql.Connection, user_id: int) -> UserPro
         survey_genre_ids=survey_genre_ids,
         onboarding_movies=onboarding_movies,
         rejected_movie_ids=rejected_movie_ids,
+        onboarding_reaction_scores=onboarding_reaction_scores,
     )
 
 
@@ -249,18 +268,35 @@ def fetch_users_profile_inputs_batch(
         for r in cur.fetchall():
             result[int(r["user_id"])].survey_genre_ids.append(int(r["genre_id"]))
 
-        cur.execute(
-            f"""
-            SELECT user_id, movie_id, seen, liked
-            FROM user_onboarding_movie_responses
-            WHERE user_id IN ({placeholders})
-            """,
-            unique_ids,
-        )
+        try:
+            cur.execute(
+                f"""
+                SELECT user_id, movie_id, seen, liked, reaction_score
+                FROM user_onboarding_movie_responses
+                WHERE user_id IN ({placeholders})
+                """,
+                unique_ids,
+            )
+            has_reaction_col = True
+        except pymysql.err.OperationalError:
+            cur.execute(
+                f"""
+                SELECT user_id, movie_id, seen, liked
+                FROM user_onboarding_movie_responses
+                WHERE user_id IN ({placeholders})
+                """,
+                unique_ids,
+            )
+            has_reaction_col = False
+
         for r in cur.fetchall():
+            uid = int(r["user_id"])
+            mid = int(r["movie_id"])
             seen = bool(r["seen"])
             liked = None if r["liked"] is None else bool(r["liked"])
-            result[int(r["user_id"])].onboarding_movies.append((int(r["movie_id"]), seen, liked))
+            result[uid].onboarding_movies.append((mid, seen, liked))
+            if has_reaction_col and r.get("reaction_score") is not None:
+                result[uid].onboarding_reaction_scores[mid] = int(r["reaction_score"])
 
         cur.execute(
             f"SELECT user_id, movie_id FROM user_rejected_movies WHERE user_id IN ({placeholders})",

@@ -133,6 +133,7 @@ def recompute_user_vector(user_id: int) -> dict:
             ratings=inputs.ratings,
             survey_genre_ids=inputs.survey_genre_ids,
             onboarding_movies=inputs.onboarding_movies,
+            onboarding_reaction_scores=inputs.onboarding_reaction_scores,
         )
         if user_vec is not None:
             save_user_vector(conn, user_id, user_vec)
@@ -175,6 +176,7 @@ def recommend_for_user(
                 ratings=inputs.ratings,
                 survey_genre_ids=inputs.survey_genre_ids,
                 onboarding_movies=inputs.onboarding_movies,
+                onboarding_reaction_scores=inputs.onboarding_reaction_scores,
             )
             if user_vec is not None:
                 save_user_vector(conn, user_id, user_vec)
@@ -236,6 +238,7 @@ def recommend_for_group(payload: GroupRecommendRequest) -> dict:
                     ratings=inputs.ratings,
                     survey_genre_ids=inputs.survey_genre_ids,
                     onboarding_movies=inputs.onboarding_movies,
+                    onboarding_reaction_scores=inputs.onboarding_reaction_scores,
                 )
                 if computed is not None:
                     member_vectors[uid] = computed

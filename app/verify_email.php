@@ -9,8 +9,18 @@ require_once __DIR__ . '/config/account_security.php';
 start_session();
 
 // Jeśli użytkownik jest już zalogowany i zweryfikowany, nie musi weryfikować konta ponownie.
-if (current_user() !== null) {
-    header('Location: index.php');
+$alreadyLoggedIn = current_user();
+if ($alreadyLoggedIn !== null) {
+    $redirectTarget = 'index.php';
+    try {
+        $pdoCheck = get_db();
+        if (!is_onboarding_completed($pdoCheck, $alreadyLoggedIn['id'])) {
+            $redirectTarget = 'survey.php';
+        }
+    } catch (PDOException $e) {
+        error_log('MovieMatch verify_email.php onboarding check error: ' . $e->getMessage());
+    }
+    header('Location: ' . $redirectTarget);
     exit;
 }
 
@@ -33,7 +43,8 @@ try {
             $pendingState = null;
         } elseif ($pendingState['is_verified']) {
             login_user($pendingState['id'], $pendingState['username']);
-            header('Location: index.php');
+            $redirectTarget = !is_onboarding_completed($pdo, $pendingState['id']) ? 'survey.php' : 'index.php';
+            header('Location: ' . $redirectTarget);
             exit;
         }
     }

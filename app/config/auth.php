@@ -162,6 +162,67 @@ function enforce_verified_session_user(int $userId): bool
 }
 
 /**
+ * Sprawdza raz na żądanie, czy zalogowany użytkownik ukończył początkową ankietę preferencji (FR-01).
+ * Jeśli użytkownik zamknął przeglądarkę po rejestracji/weryfikacji lub przeszedł na inną podstronę,
+ * przekierowuje go z powrotem do survey.php aż do ukończenia ankiety.
+ */
+function enforce_onboarding_survey_for_session_user(int $userId): void
+{
+    static $checkedUserId = null;
+
+    if ($checkedUserId === $userId) {
+        return;
+    }
+    $checkedUserId = $userId;
+
+    $scriptName = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+    $onboardingBypassScripts = [
+        'survey.php',
+        'logout.php',
+        'verify_email.php',
+        'login.php',
+        'register.php',
+        'forgot_password.php',
+        'reset_password.php',
+    ];
+
+    if (in_array($scriptName, $onboardingBypassScripts, true)) {
+        return;
+    }
+
+    $inApiDir = str_ends_with(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/'))), '/api');
+    if ($inApiDir || wants_json() || (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET')) {
+        return;
+    }
+
+    try {
+        require_once __DIR__ . '/db.php';
+        require_once __DIR__ . '/movies_repository.php';
+        $pdo = get_db();
+
+        if (is_onboarding_completed($pdo, $userId)) {
+            return;
+        }
+
+        $queryString = isset($_SERVER['QUERY_STRING']) && is_string($_SERVER['QUERY_STRING']) && $_SERVER['QUERY_STRING'] !== ''
+            ? '?' . $_SERVER['QUERY_STRING']
+            : '';
+        $requestedRelative = $scriptName . $queryString;
+        if ($scriptName !== '' && $scriptName !== 'index.php') {
+            $safeTarget = safe_redirect_target($requestedRelative, 'index.php');
+            if ($safeTarget !== 'index.php') {
+                $_SESSION['onboarding_next'] = $safeTarget;
+            }
+        }
+
+        header('Location: survey.php');
+        exit;
+    } catch (Throwable $exception) {
+        error_log('MovieMatch enforce_onboarding_survey_for_session_user error: ' . $exception->getMessage());
+    }
+}
+
+/**
  * Zwraca dane zalogowanego użytkownika albo null dla gościa.
  *
  * @return array{id: int, username: string}|null
@@ -178,6 +239,8 @@ function current_user(): ?array
     if (!enforce_verified_session_user($userId)) {
         return null;
     }
+
+    enforce_onboarding_survey_for_session_user($userId);
 
     return [
         'id' => $userId,

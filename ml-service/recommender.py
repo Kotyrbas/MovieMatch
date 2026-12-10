@@ -34,6 +34,12 @@ GENRE_PL_MAP: dict[str, str] = {
 
 SURVEY_GENRES_WEIGHT = 3.0
 ONBOARDING_MOVIE_WEIGHT = 2.5
+ONBOARDING_REACTION_WEIGHTS: dict[int, float] = {
+    2: 4.0,   # Bardzo mi się podobał
+    1: 2.0,   # Podobał mi się
+    -1: -2.0, # Nie podobał mi się
+    -2: -4.0, # Bardzo mi się nie podobał
+}
 RATING_NEUTRAL_POINT = 5.5
 COSINE_SCORE_WEIGHT = 0.85
 QUALITY_SCORE_WEIGHT = 0.15
@@ -80,6 +86,7 @@ class MovieRecommender:
         ratings: list[tuple[int, float]],
         survey_genre_ids: list[int],
         onboarding_movies: list[tuple[int, bool, bool | None]],
+        onboarding_reaction_scores: dict[int, int] | None = None,
     ) -> tuple[np.ndarray | None, str]:
         """
         Buduje znormalizowany wektor preferencji użytkownika na podstawie:
@@ -113,14 +120,19 @@ class MovieRecommender:
                 user_vec += weight * self.movie_matrix[idx]
             has_ratings = True
 
-        # 3. Odpowiedzi na filmy z ankiety onboardingowej (seen=1 i liked=1/0)
+        # 3. Odpowiedzi na filmy z ankiety onboardingowej (seen=1 i liked=1/0, z wagą wg reaction_score)
+        reaction_map = onboarding_reaction_scores or {}
         for movie_id, seen, liked in onboarding_movies:
             if not seen or liked is None or movie_id in rated_movie_ids:
                 continue
             idx = self.id_to_idx.get(movie_id)
             if idx is None:
                 continue
-            weight = ONBOARDING_MOVIE_WEIGHT if liked else -ONBOARDING_MOVIE_WEIGHT
+            reaction = reaction_map.get(movie_id)
+            if reaction in ONBOARDING_REACTION_WEIGHTS:
+                weight = ONBOARDING_REACTION_WEIGHTS[reaction]
+            else:
+                weight = ONBOARDING_MOVIE_WEIGHT if liked else -ONBOARDING_MOVIE_WEIGHT
             user_vec += weight * self.movie_matrix[idx]
             has_survey = True
 
