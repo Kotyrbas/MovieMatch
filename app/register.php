@@ -59,13 +59,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors['username'] = 'Nazwa użytkownika może zawierać tylko litery, cyfry oraz znaki . _ -';
         }
 
-        $passwordLength = utf8_strlen($password);
-        if ($password === '') {
-            $errors['password'] = 'Podaj hasło.';
-        } elseif ($passwordLength < 8) {
-            $errors['password'] = 'Hasło musi mieć co najmniej 8 znaków.';
-        } elseif ($passwordLength > 128) {
-            $errors['password'] = 'Hasło jest zbyt długie.';
+        $passwordError = validate_strong_password($password);
+        if ($passwordError !== null) {
+            $errors['password'] = $passwordError;
         }
 
         if ($confirmation === '') {
@@ -175,13 +171,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $pageTitle = 'Załóż konto — MovieMatch';
+$authExtraScripts = ['js/password-policy.js'];
 $authScript = 'js/register.js';
 require __DIR__ . '/templates/auth_header.php';
 ?>
     <section aria-labelledby="register-title" class="card-surface auth-card">
       <h1 id="register-title" class="auth-title">Załóż konto</h1>
 
-      <form id="registration-form" action="register.php" method="post" data-php-form="true" novalidate class="mt-7 grid gap-4 md:mt-8">
+      <form id="registration-form" action="register.php" method="post" data-php-form="true" data-current-year="<?= e(date('Y')) ?>" novalidate class="mt-7 grid gap-4 md:mt-8">
         <?= csrf_field() ?>
 
         <div>
@@ -230,7 +227,7 @@ require __DIR__ . '/templates/auth_header.php';
             class="auth-input"
             name="password"
             type="password"
-            minlength="8"
+            minlength="26"
             maxlength="128"
             autocomplete="new-password"
             required
@@ -238,6 +235,7 @@ require __DIR__ . '/templates/auth_header.php';
             <?= $errors['password'] !== '' ? 'aria-invalid="true"' : '' ?>
           >
           <p id="register-password-error" class="mt-1.5 text-sm leading-5 text-error"<?= $errors['password'] === '' ? ' hidden' : '' ?>><?= e($errors['password']) ?></p>
+          <?= render_password_requirements_html('register-password') ?>
         </div>
 
         <div>
@@ -247,7 +245,7 @@ require __DIR__ . '/templates/auth_header.php';
             class="auth-input"
             name="password_confirm"
             type="password"
-            minlength="8"
+            minlength="26"
             maxlength="128"
             autocomplete="new-password"
             required
