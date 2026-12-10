@@ -30,9 +30,10 @@ function resolve_mail_driver(): string
 }
 
 /**
- * Zapisuje wiadomość do lokalnej skrzynki wyjściowej (logs/mail_outbox.log poza katalogiem app/).
+ * Zapisuje wiadomość do lokalnej skrzynki wyjściowej (logs/mail_outbox.log poza katalogiem app/)
+ * oraz opcjonalnie podgląd HTML do logs/mail_preview_latest.html.
  */
-function log_outgoing_email(string $to, string $subject, string $body): bool
+function log_outgoing_email(string $to, string $subject, string $plainBody, ?string $htmlBody = null): bool
 {
     $logsDir = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'logs';
     if (!is_dir($logsDir)) {
@@ -41,14 +42,32 @@ function log_outgoing_email(string $to, string $subject, string $body): bool
 
     $logFile = $logsDir . DIRECTORY_SEPARATOR . 'mail_outbox.log';
     $entry = sprintf(
-        "========================================\nDate: %s\nTo: %s\nSubject: %s\n----------------------------------------\n%s\n\n",
+        "========================================\nDate: %s\nTo: %s\nSubject: %s\nFormat: %s\n----------------------------------------\n%s\n\n",
         date('Y-m-d H:i:s'),
         $to,
         $subject,
-        $body
+        $htmlBody !== null ? 'multipart/alternative (text + html)' : 'text/plain',
+        $plainBody
     );
 
     $written = @file_put_contents($logFile, $entry, FILE_APPEND | LOCK_EX);
+
+    if ($htmlBody !== null) {
+        $previewHtml = $htmlBody;
+        $logoPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'email-logo.png';
+        if (is_file($logoPath)) {
+            $logoRaw = @file_get_contents($logoPath);
+            if (is_string($logoRaw)) {
+                $previewHtml = str_replace(
+                    'cid:moviematch-logo',
+                    'data:image/png;base64,' . base64_encode($logoRaw),
+                    $previewHtml
+                );
+            }
+        }
+        @file_put_contents($logsDir . DIRECTORY_SEPARATOR . 'mail_preview_latest.html', $previewHtml, LOCK_EX);
+    }
+
     if ($written === false) {
         error_log("MovieMatch mail log fallback -> To: {$to} | Subject: {$subject}");
         return false;
@@ -64,6 +83,92 @@ function encode_mime_header_utf8(string $value): string
 {
     $clean = str_replace(["\r", "\n"], '', $value);
     return '=?UTF-8?B?' . base64_encode($clean) . '?=';
+}
+
+/**
+ * Buduje kompletną strukturę MIME (nagłówki Content-Type + ciało) dla wiadomości plain-text
+ * albo HTML + plain-text + opcjonalne załączniki inline (CID).
+ *
+ * @param list<array{cid: string, filename: string, mime: string, data: string}> $inlineAttachments
+ * @return array{content_headers: list<string>, body: string}
+ */
+function build_mime_message_parts(string $plainBody, ?string $htmlBody = null, array $inlineAttachments = []): array
+{
+    $normalizedPlain = str_replace(["\r\n", "\r"], "\n", $plainBody);
+    $crlfPlain = str_replace("\n", "\r\n", $normalizedPlain);
+
+    if ($htmlBody === null || trim($htmlBody) === '') {
+        return [
+            'content_headers' => [
+                'Content-Type: text/plain; charset=UTF-8',
+                'Content-Transfer-Encoding: base64',
+            ],
+            'body' => chunk_split(base64_encode($crlfPlain), 76, "\r\n"),
+        ];
+    }
+
+    $normalizedHtml = str_replace(["\r\n", "\r"], "\n", $htmlBody);
+    $crlfHtml = str_replace("\n", "\r\n", $normalizedHtml);
+
+    $altBoundary = 'mm_alt_' . bin2hex(random_bytes(12));
+    $altParts = [
+        '--' . $altBoundary,
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: base64',
+        '',
+        rtrim(chunk_split(base64_encode($crlfPlain), 76, "\r\n")),
+        '--' . $altBoundary,
+        'Content-Type: text/html; charset=UTF-8',
+        'Content-Transfer-Encoding: base64',
+        '',
+        rtrim(chunk_split(base64_encode($crlfHtml), 76, "\r\n")),
+        '--' . $altBoundary . '--',
+    ];
+    $altBody = implode("\r\n", $altParts) . "\r\n";
+
+    if ($inlineAttachments === []) {
+        return [
+            'content_headers' => [
+                'Content-Type: multipart/alternative; boundary="' . $altBoundary . '"',
+            ],
+            'body' => $altBody,
+        ];
+    }
+
+    $relBoundary = 'mm_rel_' . bin2hex(random_bytes(12));
+    $relParts = [
+        '--' . $relBoundary,
+        'Content-Type: multipart/alternative; boundary="' . $altBoundary . '"',
+        '',
+        rtrim($altBody, "\r\n"),
+    ];
+
+    foreach ($inlineAttachments as $attachment) {
+        $cid = preg_replace('/[^a-zA-Z0-9._@-]/', '', (string) ($attachment['cid'] ?? '')) ?: 'inline-asset';
+        $filename = preg_replace('/[^a-zA-Z0-9._-]/', '', (string) ($attachment['filename'] ?? 'asset.png')) ?: 'asset.png';
+        $mime = preg_replace('/[^a-zA-Z0-9\/.+-]/', '', (string) ($attachment['mime'] ?? 'application/octet-stream')) ?: 'application/octet-stream';
+        $data = (string) ($attachment['data'] ?? '');
+        if ($data === '') {
+            continue;
+        }
+
+        $relParts[] = '--' . $relBoundary;
+        $relParts[] = 'Content-Type: ' . $mime . '; name="' . $filename . '"';
+        $relParts[] = 'Content-Transfer-Encoding: base64';
+        $relParts[] = 'Content-ID: <' . $cid . '>';
+        $relParts[] = 'Content-Disposition: inline; filename="' . $filename . '"';
+        $relParts[] = '';
+        $relParts[] = rtrim(chunk_split(base64_encode($data), 76, "\r\n"));
+    }
+
+    $relParts[] = '--' . $relBoundary . '--';
+
+    return [
+        'content_headers' => [
+            'Content-Type: multipart/related; boundary="' . $relBoundary . '"',
+        ],
+        'body' => implode("\r\n", $relParts) . "\r\n",
+    ];
 }
 
 /**
@@ -104,14 +209,18 @@ function smtp_send_command($socket, string $command, array $expectedCodes): bool
 }
 
 /**
- * Wysyła prostą wiadomość tekstową przez SMTP (obsługa TLS/STARTTLS, SSL i AUTH LOGIN bez zależności zewnętrznych).
+ * Wysyła wiadomość przez SMTP (TLS/STARTTLS, SSL, AUTH LOGIN, MIME HTML + inline CID).
+ *
+ * @param list<array{cid: string, filename: string, mime: string, data: string}> $inlineAttachments
  */
 function send_email_via_smtp(
     string $to,
     string $subject,
-    string $body,
+    string $plainBody,
     string $fromAddress,
-    string $fromName
+    string $fromName,
+    ?string $htmlBody = null,
+    array $inlineAttachments = []
 ): bool {
     $host = trim(env_value('SMTP_HOST', ''));
     $port = (int) env_value('SMTP_PORT', '587');
@@ -185,22 +294,27 @@ function send_email_via_smtp(
             return false;
         }
 
-        $normalizedBody = str_replace(["\r\n", "\r"], "\n", $body);
-        $normalizedBody = preg_replace('/^\./m', '..', $normalizedBody) ?? $normalizedBody;
-        $crlfBody = str_replace("\n", "\r\n", $normalizedBody);
+        $mime = build_mime_message_parts($plainBody, $htmlBody, $inlineAttachments);
+        $fromDomain = str_contains($safeFrom, '@') ? substr(strrchr($safeFrom, '@'), 1) : 'moviematch.pl';
+        $messageId = '<' . bin2hex(random_bytes(16)) . '@' . $fromDomain . '>';
 
-        $headers = [
-            'Date: ' . date(DATE_RFC2822),
-            'From: ' . encode_mime_header_utf8($fromName) . ' <' . $safeFrom . '>',
-            'To: <' . $safeTo . '>',
-            'Subject: ' . encode_mime_header_utf8($subject),
-            'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'Content-Transfer-Encoding: 8bit',
-        ];
+        $headers = array_merge(
+            [
+                'Date: ' . date(DATE_RFC2822),
+                'Message-ID: ' . $messageId,
+                'From: ' . encode_mime_header_utf8($fromName) . ' <' . $safeFrom . '>',
+                'To: <' . $safeTo . '>',
+                'Subject: ' . encode_mime_header_utf8($subject),
+                'MIME-Version: 1.0',
+            ],
+            $mime['content_headers']
+        );
 
-        $message = implode("\r\n", $headers) . "\r\n\r\n" . $crlfBody . "\r\n.";
-        if (!smtp_send_command($socket, $message, [250])) {
+        // Dot-stuffing zgodnie z RFC 5321
+        $stuffedBody = preg_replace('/^\./m', '..', $mime['body']) ?? $mime['body'];
+        $rawData = implode("\r\n", $headers) . "\r\n\r\n" . rtrim($stuffedBody, "\r\n") . "\r\n.";
+
+        if (!smtp_send_command($socket, $rawData, [250])) {
             return false;
         }
 
@@ -213,41 +327,49 @@ function send_email_via_smtp(
 
 /**
  * Wysyła wiadomość e-mail zgodnie z konfiguracją .env (smtp / mail / log).
- * W razie awarii SMTP zapisuje wiadomość w lokalnym logu, aby nie zgubić kodu podczas testów.
+ * Obsługuje zarówno zwykły tekst, jak i elegancki szablon HTML + inline CID logo.
  *
+ * @param list<array{cid: string, filename: string, mime: string, data: string}> $inlineAttachments
  * @return array{ok: bool, driver: string, logged_fallback: bool}
  */
-function send_app_email(string $to, string $subject, string $body): array
-{
+function send_app_email(
+    string $to,
+    string $subject,
+    string $plainBody,
+    ?string $htmlBody = null,
+    array $inlineAttachments = []
+): array {
     $cleanTo = trim(str_replace(["\r", "\n"], '', $to));
     $fromAddress = trim(env_value('MAIL_FROM_ADDRESS', 'no-reply@moviematch.local'));
     $fromName = trim(env_value('MAIL_FROM_NAME', 'MovieMatch'));
     $driver = resolve_mail_driver();
 
     if ($driver === 'smtp') {
-        $sent = send_email_via_smtp($cleanTo, $subject, $body, $fromAddress, $fromName);
+        $sent = send_email_via_smtp($cleanTo, $subject, $plainBody, $fromAddress, $fromName, $htmlBody, $inlineAttachments);
         if ($sent) {
             return ['ok' => true, 'driver' => 'smtp', 'logged_fallback' => false];
         }
-        log_outgoing_email($cleanTo, $subject, $body);
+        log_outgoing_email($cleanTo, $subject, $plainBody, $htmlBody);
         return ['ok' => false, 'driver' => 'smtp', 'logged_fallback' => true];
     }
 
     if ($driver === 'mail' && function_exists('mail')) {
-        $headers = [
-            'From: ' . encode_mime_header_utf8($fromName) . ' <' . $fromAddress . '>',
-            'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'Content-Transfer-Encoding: 8bit',
-        ];
-        $sent = @mail($cleanTo, encode_mime_header_utf8($subject), $body, implode("\r\n", $headers));
+        $mime = build_mime_message_parts($plainBody, $htmlBody, $inlineAttachments);
+        $headers = array_merge(
+            [
+                'From: ' . encode_mime_header_utf8($fromName) . ' <' . $fromAddress . '>',
+                'MIME-Version: 1.0',
+            ],
+            $mime['content_headers']
+        );
+        $sent = @mail($cleanTo, encode_mime_header_utf8($subject), $mime['body'], implode("\r\n", $headers));
         if ($sent) {
             return ['ok' => true, 'driver' => 'mail', 'logged_fallback' => false];
         }
-        log_outgoing_email($cleanTo, $subject, $body);
+        log_outgoing_email($cleanTo, $subject, $plainBody, $htmlBody);
         return ['ok' => false, 'driver' => 'mail', 'logged_fallback' => true];
     }
 
-    log_outgoing_email($cleanTo, $subject, $body);
+    log_outgoing_email($cleanTo, $subject, $plainBody, $htmlBody);
     return ['ok' => true, 'driver' => 'log', 'logged_fallback' => false];
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/mailer.php';
+require_once __DIR__ . '/email_templates.php';
 
 const VERIFICATION_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const VERIFICATION_CODE_TTL_MINUTES = 30;
@@ -209,19 +210,28 @@ function issue_email_verification_code(PDO $pdo, int $userId, bool $respectCoold
     $verifyUrl = build_app_absolute_url('verify_email.php');
     $subject = 'MovieMatch — Kod weryfikacyjny adresu e-mail';
     $body = implode("\n", [
-        'Cześć ' . $state['username'] . '!',
+        'Cześć ' . $state['username'] . ',',
         '',
-        'Aby aktywować dostęp do swojego konta w MovieMatch, wpisz poniższy kod weryfikacyjny:',
+        'Wysłaliśmy kod weryfikacyjny wymagany do potwierdzenia adresu e-mail i odblokowania dostępu do Twojego konta w MovieMatch.',
         '',
         '    ' . $code,
         '',
         'Kod jest ważny przez ' . VERIFICATION_CODE_TTL_MINUTES . ' minut.',
         'Strona weryfikacji: ' . $verifyUrl,
         '',
-        'Jeśli to nie Ty zakładałeś/aś konto lub logowałeś/aś się w MovieMatch, zignoruj tę wiadomość.',
+        'Jeśli nie wykonywałeś/aś tej czynności, zignoruj tę wiadomość — bez wpisania kodu nikt nie uzyska dostępu do Twojego konta.',
     ]);
 
-    send_app_email($state['email'], $subject, $body);
+    $logoAttachments = get_moviematch_email_logo_attachments();
+    $htmlBody = build_email_verification_html(
+        $state['username'],
+        $code,
+        $verifyUrl,
+        VERIFICATION_CODE_TTL_MINUTES,
+        $logoAttachments !== []
+    );
+
+    send_app_email($state['email'], $subject, $body, $htmlBody, $logoAttachments);
 
     $result = [
         'ok' => true,
@@ -368,21 +378,30 @@ function create_password_reset_request(PDO $pdo, string $rawEmail): array
     $resetUrl = build_app_absolute_url('reset_password.php?token=' . rawurlencode($rawToken));
     $subject = 'MovieMatch — Przywracanie hasła';
     $body = implode("\n", [
-        'Cześć ' . (string) $userRow['username'] . '!',
+        'Cześć ' . (string) $userRow['username'] . ',',
         '',
-        'Otrzymaliśmy prośbę o ustawienie nowego hasła do Twojego konta w MovieMatch.',
+        'Otrzymaliśmy prośbę o zmianę hasła do Twojego konta MovieMatch.',
         '',
         'Kliknij poniższy link, aby ustawić nowe hasło:',
         $resetUrl,
         '',
-        'Możesz też wpisać ręcznie kod przywracania na stronie resetowania hasła:',
+        'Możesz też wpisać ręcznie jednorazowy kod na stronie resetowania hasła:',
         '    ' . $resetCode,
         '',
         'Link oraz kod są ważne przez ' . PASSWORD_RESET_TTL_MINUTES . ' minut i można ich użyć tylko raz.',
-        'Jeśli nie prosiłeś/aś o reset hasła, zignoruj tę wiadomość — Twoje obecne hasło pozostanie bez zmian.',
+        'Jeśli nie prosiłeś/aś o zresetowanie hasła, zignoruj tę wiadomość — Twoje obecne hasło pozostanie bez zmian.',
     ]);
 
-    send_app_email((string) $userRow['email'], $subject, $body);
+    $logoAttachments = get_moviematch_email_logo_attachments();
+    $htmlBody = build_password_reset_html(
+        (string) $userRow['username'],
+        $resetUrl,
+        $resetCode,
+        PASSWORD_RESET_TTL_MINUTES,
+        $logoAttachments !== []
+    );
+
+    send_app_email((string) $userRow['email'], $subject, $body, $htmlBody, $logoAttachments);
 
     $result = ['ok' => true, 'message' => $genericMessage];
     if (is_mail_dev_preview_enabled()) {
