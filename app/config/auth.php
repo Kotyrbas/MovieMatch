@@ -17,17 +17,74 @@ function is_https_request(): bool
     return isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443;
 }
 
+const SESSION_IDLE_TIMEOUT_SECONDS = 7200; // 2 godziny bezczynności
+
 /**
- * Bezpiecznie uruchamia sesję PHP z flagami HttpOnly i SameSite=Lax.
+ * Wysyła standardowe nagłówki bezpieczeństwa HTTP (OWASP).
+ */
+function send_security_headers(): void
+{
+    static $sent = false;
+    if ($sent || PHP_SAPI === 'cli' || headers_sent()) {
+        return;
+    }
+    $sent = true;
+
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: DENY');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+
+    if (is_https_request()) {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    }
+
+    $turnstileEnabled = function_exists('env_value')
+        && trim(env_value('TURNSTILE_SITE_KEY', '')) !== ''
+        && trim(env_value('TURNSTILE_SECRET_KEY', '')) !== '';
+
+    $scriptSrc = $turnstileEnabled
+        ? "'self' https://challenges.cloudflare.com"
+        : "'self'";
+    $frameSrc = $turnstileEnabled
+        ? "https://challenges.cloudflare.com"
+        : "'none'";
+    $connectSrc = $turnstileEnabled
+        ? "'self' https://challenges.cloudflare.com"
+        : "'self'";
+
+    $csp = implode('; ', [
+        "default-src 'self'",
+        "script-src {$scriptSrc}",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' https://image.tmdb.org data:",
+        "font-src 'self' data:",
+        "connect-src {$connectSrc}",
+        "frame-src {$frameSrc}",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ]);
+    header('Content-Security-Policy: ' . $csp);
+}
+
+/**
+ * Bezpiecznie uruchamia sesję PHP z flagami HttpOnly, SameSite=Lax, Secure (HTTPS)
+ * oraz automatycznym wygasaniem po bezczynności.
  */
 function start_session(): void
 {
+    send_security_headers();
+
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
     }
 
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
+    ini_set('session.cookie_httponly', '1');
+    ini_set('session.gc_maxlifetime', (string) SESSION_IDLE_TIMEOUT_SECONDS);
 
     session_set_cookie_params([
         'lifetime' => 0,
@@ -39,6 +96,22 @@ function start_session(): void
     ]);
 
     session_start();
+
+    $now = time();
+    if (
+        !empty($_SESSION['user_id'])
+        && isset($_SESSION['_last_activity'])
+        && is_int($_SESSION['_last_activity'])
+        && ($now - $_SESSION['_last_activity']) > SESSION_IDLE_TIMEOUT_SECONDS
+    ) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        $_SESSION['_flash'] = [
+            'login_notice' => 'Sesja wygasła z powodu bezczynności. Zaloguj się ponownie.',
+        ];
+    }
+
+    $_SESSION['_last_activity'] = $now;
 }
 
 /**

@@ -110,6 +110,7 @@ $searchGenreIds = $catalogGenreIds;
 $searchOnlyUnrated = $catalogOnlyUnrated;
 $catalogHref = $catalogReturnUrl;
 $mainId = 'movie-content';
+$cookieTrackedMovieId = $movie !== null ? (int) $movie['id'] : null;
 $extraScripts = ($movie !== null && $user !== null) ? ['js/movie-rating-php.js'] : [];
 
 $afterFooterHtml = '';

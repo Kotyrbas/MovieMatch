@@ -148,6 +148,10 @@ $searchGenreIds = $selectedGenreIds;
 $searchOnlyUnrated = $onlyUnrated;
 $catalogHref = 'movies.php';
 $mainId = 'catalog-content';
+if (isset($_GET['genres']) || isset($_GET['unrated'])) {
+    $cookieTrackedGenres = $selectedGenreIds;
+    $cookieTrackedOnlyUnrated = $onlyUnrated;
+}
 $extraScripts = ['js/catalog-filters.js', 'js/movies-php.js'];
 
 require __DIR__ . '/templates/header.php';

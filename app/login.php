@@ -5,6 +5,8 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
 require_once __DIR__ . '/config/account_security.php';
+require_once __DIR__ . '/config/rate_limiter.php';
+require_once __DIR__ . '/config/bot_protection.php';
 
 start_session();
 
@@ -35,6 +37,7 @@ $identifier = '';
 $errors = [
     'identifier' => '',
     'password' => '',
+    'captcha' => '',
 ];
 $statusMessage = '';
 $statusTone = 'muted';
@@ -62,122 +65,164 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'ok' => false,
                 'message' => $statusMessage,
                 'errors' => $errors,
+                'refresh_captcha' => true,
             ], 403);
         }
     } else {
-        if ($identifier === '') {
-            $errors['identifier'] = 'Podaj e-mail lub nazwę użytkownika.';
-        }
-        if ($password === '') {
-            $errors['password'] = 'Podaj hasło.';
-        }
+        $clientIp = get_client_ip();
+        $loginKey = $clientIp . '|' . utf8_strtolower($identifier);
+        $ipLimit = rate_limit_check('login_ip', $clientIp, 20, 900);
+        $accountLimit = $identifier !== ''
+            ? rate_limit_check('login_account', $loginKey, 5, 900)
+            : ['allowed' => true, 'retry_after' => 0];
 
-        $hasFieldErrors = $errors['identifier'] !== '' || $errors['password'] !== '';
-
-        if ($hasFieldErrors) {
-            $statusMessage = 'Sprawdź oznaczone pola.';
+        if (!$ipLimit['allowed'] || !$accountLimit['allowed']) {
+            $retryAfter = max($ipLimit['retry_after'], $accountLimit['retry_after']);
+            header('Retry-After: ' . $retryAfter);
+            $statusMessage = 'Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za ' . format_retry_after_pl($retryAfter) . '.';
             $statusTone = 'error';
             if (wants_json()) {
                 json_response([
                     'ok' => false,
                     'message' => $statusMessage,
                     'errors' => $errors,
-                ], 422);
+                    'refresh_captcha' => true,
+                ], 429);
             }
         } else {
-            try {
-                $pdo = get_db();
-                $stmt = $pdo->prepare('
-                    SELECT id, username, password_hash, is_active
-                    FROM users
-                    WHERE email = ? OR username = ?
-                    LIMIT 1
-                ');
-                $stmt->execute([$identifier, $identifier]);
-                $user = $stmt->fetch();
+            if ($identifier === '') {
+                $errors['identifier'] = 'Podaj e-mail lub nazwę użytkownika.';
+            }
+            if ($password === '') {
+                $errors['password'] = 'Podaj hasło.';
+            }
 
-                $isValidCredentials =
-                    $user !== false &&
-                    (int) $user['is_active'] === 1 &&
-                    password_verify($password, (string) $user['password_hash']);
+            $botCheck = verify_bot_protection('login', $_POST, 0);
+            if (!$botCheck['ok']) {
+                if ($botCheck['field'] === 'captcha') {
+                    $errors['captcha'] = $botCheck['error'];
+                } else {
+                    $statusMessage = $botCheck['error'];
+                }
+            }
 
-                if ($isValidCredentials) {
-                    $userId = (int) $user['id'];
+            $hasFieldErrors = $errors['identifier'] !== '' || $errors['password'] !== '' || $errors['captcha'] !== '' || !$botCheck['ok'];
 
-                    // Egzekwowanie weryfikacji adresu e-mail (również dla starych, niezweryfikowanych kont)
-                    if (users_has_email_verification_columns($pdo)) {
-                        $verState = fetch_user_verification_state($pdo, $userId);
-                        if ($verState !== null && !$verState['is_verified']) {
-                            set_pending_verification_user($userId, $nextTarget);
+            if ($hasFieldErrors) {
+                if ($statusMessage === '') {
+                    $statusMessage = 'Sprawdź oznaczone pola.';
+                }
+                $statusTone = 'error';
+                if (wants_json()) {
+                    json_response([
+                        'ok' => false,
+                        'message' => $statusMessage,
+                        'errors' => $errors,
+                        'refresh_captcha' => true,
+                    ], 422);
+                }
+            } else {
+                try {
+                    $pdo = get_db();
+                    $stmt = $pdo->prepare('
+                        SELECT id, username, password_hash, is_active
+                        FROM users
+                        WHERE email = ? OR username = ?
+                        LIMIT 1
+                    ');
+                    $stmt->execute([$identifier, $identifier]);
+                    $user = $stmt->fetch();
 
-                            if (!$verState['has_active_code']) {
-                                $issue = issue_email_verification_code($pdo, $userId, false);
-                                if (!empty($issue['dev_code'])) {
-                                    set_flash('verify_dev_code', (string) $issue['dev_code']);
+                    $isValidCredentials =
+                        $user !== false &&
+                        (int) $user['is_active'] === 1 &&
+                        password_verify($password, (string) $user['password_hash']);
+
+                    if ($isValidCredentials) {
+                        rate_limit_clear('login_account', $loginKey);
+                        $userId = (int) $user['id'];
+
+                        // Egzekwowanie weryfikacji adresu e-mail (również dla starych, niezweryfikowanych kont)
+                        if (users_has_email_verification_columns($pdo)) {
+                            $verState = fetch_user_verification_state($pdo, $userId);
+                            if ($verState !== null && !$verState['is_verified']) {
+                                set_pending_verification_user($userId, $nextTarget);
+
+                                if (!$verState['has_active_code']) {
+                                    $issue = issue_email_verification_code($pdo, $userId, false);
+                                    if (!empty($issue['dev_code'])) {
+                                        set_flash('verify_dev_code', (string) $issue['dev_code']);
+                                    }
+                                    $verifyNotice = 'Twoje konto wymaga weryfikacji adresu e-mail. Wysłaliśmy nowy kod (XXXX-XXXX) na adres '
+                                        . mask_email_address($verState['email']) . '.';
+                                } else {
+                                    $verifyNotice = 'Twoje konto wymaga weryfikacji adresu e-mail. Wpisz kod XXXX-XXXX wysłany na adres '
+                                        . mask_email_address($verState['email']) . ' lub wyślij nowy.';
                                 }
-                                $verifyNotice = 'Twoje konto wymaga weryfikacji adresu e-mail. Wysłaliśmy nowy kod (XXXX-XXXX) na adres '
-                                    . mask_email_address($verState['email']) . '.';
-                            } else {
-                                $verifyNotice = 'Twoje konto wymaga weryfikacji adresu e-mail. Wpisz kod XXXX-XXXX wysłany na adres '
-                                    . mask_email_address($verState['email']) . ' lub wyślij nowy.';
+
+                                set_flash('verify_notice', $verifyNotice);
+
+                                if (wants_json()) {
+                                    json_response([
+                                        'ok' => true,
+                                        'requires_verification' => true,
+                                        'message' => $verifyNotice,
+                                        'redirect' => 'verify_email.php',
+                                    ]);
+                                }
+
+                                header('Location: verify_email.php');
+                                exit;
                             }
-
-                            set_flash('verify_notice', $verifyNotice);
-
-                            if (wants_json()) {
-                                json_response([
-                                    'ok' => true,
-                                    'requires_verification' => true,
-                                    'message' => $verifyNotice,
-                                    'redirect' => 'verify_email.php',
-                                ]);
-                            }
-
-                            header('Location: verify_email.php');
-                            exit;
                         }
+
+                        login_user($userId, (string) $user['username']);
+
+                        $redirectTarget = $nextTarget;
+                        try {
+                            if (!is_onboarding_completed($pdo, $userId)) {
+                                $redirectTarget = 'survey.php';
+                            }
+                        } catch (PDOException $onboardingError) {
+                            error_log('MovieMatch login.php onboarding check error: ' . $onboardingError->getMessage());
+                        }
+
+                        if (wants_json()) {
+                            json_response([
+                                'ok' => true,
+                                'redirect' => $redirectTarget,
+                            ]);
+                        }
+
+                        header('Location: ' . $redirectTarget);
+                        exit;
                     }
 
-                    login_user($userId, (string) $user['username']);
+                    // Zlicz nieudaną próbę w rate limiterze
+                    rate_limit_hit('login_ip', $clientIp, 20, 900);
+                    rate_limit_hit('login_account', $loginKey, 5, 900);
 
-                    $redirectTarget = $nextTarget;
-                    try {
-                        if (!is_onboarding_completed($pdo, $userId)) {
-                            $redirectTarget = 'survey.php';
-                        }
-                    } catch (PDOException $onboardingError) {
-                        error_log('MovieMatch login.php onboarding check error: ' . $onboardingError->getMessage());
-                    }
-
+                    // Ogólny komunikat — nie zdradzamy, czy konto istnieje.
+                    $statusMessage = 'Nieprawidłowy login lub hasło.';
+                    $statusTone = 'error';
                     if (wants_json()) {
                         json_response([
-                            'ok' => true,
-                            'redirect' => $redirectTarget,
-                        ]);
+                            'ok' => false,
+                            'message' => $statusMessage,
+                            'refresh_captcha' => true,
+                        ], 401);
                     }
-
-                    header('Location: ' . $redirectTarget);
-                    exit;
-                }
-
-                // Ogólny komunikat — nie zdradzamy, czy konto istnieje.
-                $statusMessage = 'Nieprawidłowy login lub hasło.';
-                $statusTone = 'error';
-                if (wants_json()) {
-                    json_response([
-                        'ok' => false,
-                        'message' => $statusMessage,
-                    ], 401);
-                }
-            } catch (PDOException $exception) {
-                error_log('MovieMatch login.php DB error: ' . $exception->getMessage());
-                $statusMessage = 'Nie udało się zalogować. Spróbuj ponownie za chwilę.';
-                $statusTone = 'error';
-                if (wants_json()) {
-                    json_response([
-                        'ok' => false,
-                        'message' => $statusMessage,
-                    ], 500);
+                } catch (PDOException $exception) {
+                    error_log('MovieMatch login.php DB error: ' . $exception->getMessage());
+                    $statusMessage = 'Nie udało się zalogować. Spróbuj ponownie za chwilę.';
+                    $statusTone = 'error';
+                    if (wants_json()) {
+                        json_response([
+                            'ok' => false,
+                            'message' => $statusMessage,
+                            'refresh_captcha' => true,
+                        ], 500);
+                    }
                 }
             }
         }
@@ -191,6 +236,7 @@ $statusClass = match ($statusTone) {
 };
 
 $pageTitle = 'Zaloguj się — MovieMatch';
+$authExtraScripts = ['js/captcha.js'];
 $authScript = 'js/login.js';
 require __DIR__ . '/templates/auth_header.php';
 ?>
@@ -236,6 +282,8 @@ require __DIR__ . '/templates/auth_header.php';
           >
           <p id="login-password-error" class="mt-1.5 text-sm leading-5 text-error"<?= $errors['password'] === '' ? ' hidden' : '' ?>><?= e($errors['password']) ?></p>
         </div>
+
+        <?= render_bot_protection_widget('login', $errors['captcha']) ?>
 
         <button type="submit" class="action action-primary mt-8 w-full min-h-12 text-lg md:mt-4 md:min-h-14">Zaloguj się</button>
       </form>

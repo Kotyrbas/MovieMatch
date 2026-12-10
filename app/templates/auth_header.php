@@ -4,6 +4,7 @@ declare(strict_types=1);
 $pageTitle = $pageTitle ?? 'MovieMatch';
 $authScript = $authScript ?? '';
 $authExtraScripts = isset($authExtraScripts) && is_array($authExtraScripts) ? $authExtraScripts : [];
+require_once __DIR__ . '/../config/cookies.php';
 ?>
 <!doctype html>
 <html lang="pl" class="scroll-pb-4">
@@ -13,6 +14,10 @@ $authExtraScripts = isset($authExtraScripts) && is_array($authExtraScripts) ? $a
   <meta name="theme-color" content="#101116">
   <title><?= e($pageTitle) ?></title>
   <link rel="stylesheet" href="css/output.css">
+  <script src="js/cookies-consent.js" defer></script>
+  <?php if (function_exists('is_turnstile_enabled') && is_turnstile_enabled()): ?>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+  <?php endif; ?>
   <?php foreach ($authExtraScripts as $extraScript): ?>
     <?php if (is_string($extraScript) && $extraScript !== ''): ?>
       <script src="<?= e($extraScript) ?>" defer></script>
