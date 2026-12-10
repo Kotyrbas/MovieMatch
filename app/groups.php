@@ -9,11 +9,13 @@ start_session();
 $user = require_login('groups.php', false, 'Zaloguj się, aby korzystać z grup i lobby.');
 
 $groups = [];
+$incomingInvites = [];
 $loadError = null;
 
 try {
     $pdo = get_db();
     $groups = fetch_user_groups($pdo, $user['id']);
+    $incomingInvites = fetch_incoming_group_invitations($pdo, $user['id']);
 } catch (PDOException $exception) {
     error_log('MovieMatch groups.php DB error: ' . $exception->getMessage());
     $loadError = 'Nie udało się wczytać grup. Sprawdź, czy uruchomiono migrację 007.';
@@ -59,6 +61,58 @@ require __DIR__ . '/templates/header.php';
 
       <p id="groups-notice" role="status" class="mt-4 text-sm text-match empty:sr-only"><?= e($flashNotice ?? '') ?></p>
       <p id="groups-error" role="alert" class="mt-2 text-sm text-error empty:sr-only"><?= e($flashError ?? $loadError ?? '') ?></p>
+
+      <?php if ($incomingInvites !== []): ?>
+        <!-- Oczekujące zaproszenia do grup (wymagają potwierdzenia użytkownika) -->
+        <section aria-labelledby="incoming-group-invites-title" class="card-surface mt-5 rounded-2xl border-accent/60 p-4 sm:p-5 lg:mt-6">
+          <div class="flex items-center justify-between gap-2">
+            <h2 id="incoming-group-invites-title" class="text-lg font-bold lg:text-xl">Zaproszenia do grup</h2>
+            <span class="rounded-full bg-match px-2.5 py-0.5 text-xs font-bold text-page">
+              <?= e((string) count($incomingInvites)) ?>
+            </span>
+          </div>
+          <p class="mt-1 text-sm text-muted">
+            Potwierdź zaproszenie, aby dołączyć do grupy, albo je odrzuć.
+          </p>
+
+          <ul class="mt-3.5 grid gap-3 sm:grid-cols-2">
+            <?php foreach ($incomingInvites as $invite): ?>
+              <li class="flex flex-col justify-between gap-3 rounded-xl border border-line bg-raised/75 p-4">
+                <div class="flex items-start gap-3">
+                  <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-selected text-focus">
+                    <svg class="icon size-5" aria-hidden="true"><use href="#icon-group"/></svg>
+                  </span>
+                  <div class="min-w-0">
+                    <p class="font-bold leading-snug wrap-anywhere"><?= e($invite['group_name']) ?></p>
+                    <p class="mt-0.5 text-xs text-muted"><?= e($invite['summary']) ?></p>
+                    <p class="mt-1 text-xs text-muted">
+                      Zaprosił(a): <strong class="text-ink"><?= e($invite['invited_by_username']) ?></strong>
+                    </p>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <form action="api/group_actions.php" method="post">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="respond_group_invite">
+                    <input type="hidden" name="invitation_id" value="<?= e((string) $invite['id']) ?>">
+                    <input type="hidden" name="decision" value="accept">
+                    <input type="hidden" name="return_to" value="groups.php">
+                    <button type="submit" class="action action-primary min-h-10 w-full px-3 text-sm">Dołącz</button>
+                  </form>
+                  <form action="api/group_actions.php" method="post">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="respond_group_invite">
+                    <input type="hidden" name="invitation_id" value="<?= e((string) $invite['id']) ?>">
+                    <input type="hidden" name="decision" value="decline">
+                    <input type="hidden" name="return_to" value="groups.php">
+                    <button type="submit" class="action action-outline min-h-10 w-full px-3 text-sm">Odrzuć</button>
+                  </form>
+                </div>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+        </section>
+      <?php endif; ?>
 
       <!-- Dołącz kodem lub linkiem -->
       <section aria-labelledby="join-code-title" class="card-surface mt-5 rounded-2xl p-4 sm:p-5 lg:mt-6">

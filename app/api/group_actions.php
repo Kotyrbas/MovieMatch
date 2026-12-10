@@ -84,9 +84,25 @@ try {
             break;
 
         case 'add_member':
+        case 'invite_member':
             $targetUserId = isset($payload['target_user_id']) && is_numeric($payload['target_user_id']) ? (int) $payload['target_user_id'] : null;
             $identifier = isset($payload['identifier']) && is_string($payload['identifier']) ? $payload['identifier'] : '';
             $result = add_member_to_group_as_admin($pdo, $groupId, $user['id'], $targetUserId, $identifier);
+            $includeRoomState = true;
+            break;
+
+        case 'respond_group_invite':
+            $invitationId = isset($payload['invitation_id']) && is_numeric($payload['invitation_id']) ? (int) $payload['invitation_id'] : 0;
+            $decision = isset($payload['decision']) && is_string($payload['decision']) ? trim($payload['decision']) : '';
+            $result = respond_to_group_invitation($pdo, $user['id'], $invitationId, $decision);
+            if ($result['ok'] && $decision === 'accept' && isset($result['group_id'])) {
+                $redirectTarget = 'group.php?id=' . (int) $result['group_id'];
+            }
+            break;
+
+        case 'cancel_group_invite':
+            $invitationId = isset($payload['invitation_id']) && is_numeric($payload['invitation_id']) ? (int) $payload['invitation_id'] : 0;
+            $result = cancel_group_invitation($pdo, $groupId, $user['id'], $invitationId);
             $includeRoomState = true;
             break;
 

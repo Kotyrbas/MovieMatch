@@ -846,6 +846,12 @@
   .bg-page {
     background-color: var(--color-page);
   }
+  .bg-page\/25 {
+    background-color: color-mix(in srgb, #101116 25%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-page) 25%, transparent);
+    }
+  }
   .bg-page\/40 {
     background-color: color-mix(in srgb, #101116 40%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -883,6 +889,12 @@
     background-color: color-mix(in srgb, #20232e 70%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-raised) 70%, transparent);
+    }
+  }
+  .bg-raised\/75 {
+    background-color: color-mix(in srgb, #20232e 75%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-raised) 75%, transparent);
     }
   }
   .bg-raised\/80 {
