@@ -15,6 +15,7 @@ $surveySuccessFlash = get_flash('survey_success');
 $featuredMovie = null;
 $popularMovies = [];
 $userGroups = [];
+$incomingGroupInvites = [];
 $dbError = false;
 
 try {
@@ -33,6 +34,7 @@ try {
     if ($user !== null) {
         try {
             $userGroups = array_slice(fetch_user_groups($pdo, $user['id']), 0, 4);
+            $incomingGroupInvites = fetch_incoming_group_invitations($pdo, $user['id']);
         } catch (PDOException $groupsException) {
             error_log('MovieMatch index.php groups fetch error: ' . $groupsException->getMessage());
         }
@@ -299,6 +301,9 @@ require __DIR__ . '/templates/header.php';
             <a href="groups.php" class="action action-primary px-4 text-sm lg:px-5 lg:text-base">
               <svg class="icon size-5" aria-hidden="true"><use href="#icon-group"/></svg>
               Wszystkie grupy
+              <?php if ($incomingGroupInvites !== []): ?>
+                <span class="rounded-full bg-page/25 px-2 py-0.5 text-xs font-bold"><?= e((string) count($incomingGroupInvites)) ?></span>
+              <?php endif; ?>
             </a>
             <a href="friends.php" class="action action-outline px-4 text-sm lg:px-5 lg:text-base">
               <svg class="icon size-5" aria-hidden="true"><use href="#icon-user-plus"/></svg>
@@ -307,6 +312,18 @@ require __DIR__ . '/templates/header.php';
           </div>
         <?php endif; ?>
       </div>
+
+      <?php if ($user !== null && $incomingGroupInvites !== []): ?>
+        <div class="card-surface mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-accent/60 p-4">
+          <div class="min-w-0">
+            <p class="text-sm font-bold text-focus">Masz oczekujące zaproszenia do grup (<?= e((string) count($incomingGroupInvites)) ?>)</p>
+            <p class="mt-0.5 text-xs text-muted">
+              <?= e($incomingGroupInvites[0]['group_name']) ?> — zaprosił(a): <?= e($incomingGroupInvites[0]['invited_by_username']) ?>
+            </p>
+          </div>
+          <a href="groups.php" class="action action-primary min-h-10 px-4 text-sm">Zobacz zaproszenia</a>
+        </div>
+      <?php endif; ?>
 
       <?php if ($user === null): ?>
         <p class="mt-2 text-sm leading-5 text-muted lg:text-base">

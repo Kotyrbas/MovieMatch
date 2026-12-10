@@ -411,6 +411,208 @@ function fetch_group_membership(PDO $pdo, int $groupId, int $userId): ?array
 }
 
 /**
+ * Sprawdza raz na żądanie, czy tabela group_invitations istnieje (migracja 009).
+ */
+function group_invitations_table_exists(PDO $pdo): bool
+{
+    static $exists = null;
+    if ($exists !== null) {
+        return $exists;
+    }
+
+    $exists = false;
+    try {
+        $stmt = $pdo->query("SHOW TABLES LIKE 'group_invitations'");
+        $exists = $stmt->fetch() !== false;
+    } catch (PDOException $exception) {
+        error_log('MovieMatch group_invitations_table_exists error: ' . $exception->getMessage());
+    }
+
+    return $exists;
+}
+
+/**
+ * Pobiera oczekujące zaproszenia do grup dla zalogowanego użytkownika (wymagają jego akceptacji).
+ *
+ * @return list<array<string, mixed>>
+ */
+function fetch_incoming_group_invitations(PDO $pdo, int $userId): array
+{
+    if ($userId <= 0 || !group_invitations_table_exists($pdo)) {
+        return [];
+    }
+
+    purge_expired_temporary_groups($pdo);
+
+    $stmt = $pdo->prepare('
+        SELECT
+            gi.id AS invitation_id,
+            gi.created_at,
+            g.id AS group_id,
+            g.name AS group_name,
+            g.is_temporary,
+            GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), DATE_ADD(g.last_activity_at, INTERVAL 6 HOUR))) AS remaining_seconds,
+            u.username AS invited_by_username,
+            (SELECT COUNT(*) FROM group_members gm WHERE gm.group_id = g.id) AS member_count
+        FROM group_invitations gi
+        INNER JOIN watch_groups g ON g.id = gi.group_id
+        INNER JOIN users u ON u.id = gi.invited_by_user_id
+        WHERE gi.invited_user_id = ?
+          AND gi.status = \'pending\'
+          AND NOT EXISTS (
+              SELECT 1 FROM group_members gm2
+              WHERE gm2.group_id = g.id AND gm2.user_id = ?
+          )
+        ORDER BY gi.created_at DESC
+    ');
+    $stmt->execute([$userId, $userId]);
+
+    $invites = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $isTemporary = (int) $row['is_temporary'] === 1;
+        $memberCount = (int) $row['member_count'];
+        $remainingSeconds = (int) $row['remaining_seconds'];
+
+        $summaryParts = [
+            $isTemporary ? 'Lobby tymczasowe' : 'Grupa stała',
+            format_polish_member_count($memberCount),
+        ];
+        if ($isTemporary) {
+            $summaryParts[] = format_temporary_expiry_label($remainingSeconds);
+        }
+
+        $invites[] = [
+            'id' => (int) $row['invitation_id'],
+            'group_id' => (int) $row['group_id'],
+            'group_name' => (string) $row['group_name'],
+            'is_temporary' => $isTemporary,
+            'member_count' => $memberCount,
+            'summary' => implode(' · ', $summaryParts),
+            'invited_by_username' => (string) $row['invited_by_username'],
+            'created_at' => format_timestamp_iso($row['created_at'] !== null ? (string) $row['created_at'] : null),
+        ];
+    }
+
+    return $invites;
+}
+
+/**
+ * Zaproszony użytkownik potwierdza (akceptuje) lub odrzuca zaproszenie do grupy.
+ *
+ * @return array{ok: bool, message: string, group_id?: int, status?: int}
+ */
+function respond_to_group_invitation(PDO $pdo, int $userId, int $invitationId, string $decision): array
+{
+    if (!group_invitations_table_exists($pdo)) {
+        return ['ok' => false, 'message' => 'Brakuje tabeli zaproszeń. Uruchom migrację 009_group_invitations.sql.', 'status' => 500];
+    }
+
+    if ($invitationId <= 0 || ($decision !== 'accept' && $decision !== 'decline')) {
+        return ['ok' => false, 'message' => 'Nieprawidłowa akcja zaproszenia.', 'status' => 400];
+    }
+
+    purge_expired_temporary_groups($pdo);
+
+    $stmt = $pdo->prepare('
+        SELECT
+            gi.id,
+            gi.group_id,
+            gi.invited_user_id,
+            gi.status,
+            g.name AS group_name
+        FROM group_invitations gi
+        INNER JOIN watch_groups g ON g.id = gi.group_id
+        WHERE gi.id = ? AND gi.invited_user_id = ?
+        LIMIT 1
+    ');
+    $stmt->execute([$invitationId, $userId]);
+    $row = $stmt->fetch();
+
+    if ($row === false || $row['status'] !== 'pending') {
+        return ['ok' => false, 'message' => 'Zaproszenie nie istnieje, wygasło lub zostało już rozpatrzone.', 'status' => 404];
+    }
+
+    $groupId = (int) $row['group_id'];
+    $groupName = (string) $row['group_name'];
+
+    $pdo->beginTransaction();
+    try {
+        if ($decision === 'accept') {
+            $pdo->prepare('
+                INSERT IGNORE INTO group_members (group_id, user_id, role)
+                VALUES (?, ?, \'member\')
+            ')->execute([$groupId, $userId]);
+
+            $pdo->prepare('
+                UPDATE group_invitations
+                SET status = \'accepted\', responded_at = NOW()
+                WHERE group_id = ? AND invited_user_id = ? AND status = \'pending\'
+            ')->execute([$groupId, $userId]);
+
+            touch_watch_group($pdo, $groupId);
+            $pdo->commit();
+
+            return [
+                'ok' => true,
+                'message' => 'Zaakceptowano zaproszenie — dołączono do grupy "' . $groupName . '".',
+                'group_id' => $groupId,
+            ];
+        }
+
+        $pdo->prepare('
+            UPDATE group_invitations
+            SET status = \'declined\', responded_at = NOW()
+            WHERE id = ? AND invited_user_id = ?
+        ')->execute([$invitationId, $userId]);
+
+        touch_watch_group($pdo, $groupId);
+        $pdo->commit();
+
+        return [
+            'ok' => true,
+            'message' => 'Odrzucono zaproszenie do grupy "' . $groupName . '".',
+        ];
+    } catch (Throwable $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $exception;
+    }
+}
+
+/**
+ * Administrator anuluje wysłane, jeszcze niepotwierdzone zaproszenie do grupy.
+ *
+ * @return array{ok: bool, message: string, status?: int}
+ */
+function cancel_group_invitation(PDO $pdo, int $groupId, int $adminUserId, int $invitationId): array
+{
+    $membership = fetch_group_membership($pdo, $groupId, $adminUserId);
+    if ($membership === null) {
+        return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
+    }
+    if (!$membership['is_admin']) {
+        return ['ok' => false, 'message' => 'Tylko administrator grupy może anulować zaproszenia.', 'status' => 403];
+    }
+    if (!group_invitations_table_exists($pdo)) {
+        return ['ok' => false, 'message' => 'Brakuje tabeli zaproszeń (migracja 009).', 'status' => 500];
+    }
+
+    $del = $pdo->prepare('
+        DELETE FROM group_invitations
+        WHERE id = ? AND group_id = ? AND status = \'pending\'
+    ');
+    $del->execute([$invitationId, $groupId]);
+
+    if ($del->rowCount() === 0) {
+        return ['ok' => false, 'message' => 'Nie znaleziono oczekującego zaproszenia do anulowania.', 'status' => 404];
+    }
+
+    touch_watch_group($pdo, $groupId);
+    return ['ok' => true, 'message' => 'Anulowano zaproszenie do grupy.'];
+}
+
+/**
  * Dołącza zalogowanego użytkownika do grupy/lobby po losowym kodzie lub linku.
  *
  * @return array{ok: bool, message: string, group_id?: int, already_member?: bool, status?: int}
@@ -445,13 +647,22 @@ function join_group_by_code(PDO $pdo, int $userId, string $rawCode): array
         ');
         $insert->execute([$groupId, $userId]);
 
-        // Jeśli istniała oczekująca prośba o dodanie tego użytkownika, oznacz ją jako rozpatrzoną.
+        // Jeśli istniała oczekująca prośba lub zaproszenie dla tego użytkownika, oznacz je jako zrealizowane.
         $resolveReq = $pdo->prepare('
             UPDATE group_member_requests
             SET status = \'approved\', reviewed_at = NOW()
             WHERE group_id = ? AND target_user_id = ? AND status = \'pending\'
         ');
         $resolveReq->execute([$groupId, $userId]);
+
+        if (group_invitations_table_exists($pdo)) {
+            $resolveInv = $pdo->prepare('
+                UPDATE group_invitations
+                SET status = \'accepted\', responded_at = NOW()
+                WHERE group_id = ? AND invited_user_id = ? AND status = \'pending\'
+            ');
+            $resolveInv->execute([$groupId, $userId]);
+        }
 
         touch_watch_group($pdo, $groupId);
         $pdo->commit();
@@ -471,7 +682,8 @@ function join_group_by_code(PDO $pdo, int $userId, string $rawCode): array
 }
 
 /**
- * Administrator bezpośrednio dodaje użytkownika do grupy (po ID lub loginie/nazwie użytkownika).
+ * Administrator wysyła zaproszenie do grupy (po ID lub loginie/nazwie użytkownika).
+ * Zaproszona osoba musi potwierdzić zaproszenie, zanim dołączy do grupy.
  *
  * @return array{ok: bool, message: string, status?: int}
  */
@@ -487,7 +699,10 @@ function add_member_to_group_as_admin(
         return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
     }
     if (!$membership['is_admin']) {
-        return ['ok' => false, 'message' => 'Tylko administrator grupy może bezpośrednio dodawać użytkowników.', 'status' => 403];
+        return ['ok' => false, 'message' => 'Tylko administrator grupy może bezpośrednio zapraszać użytkowników.', 'status' => 403];
+    }
+    if (!group_invitations_table_exists($pdo)) {
+        return ['ok' => false, 'message' => 'Brakuje tabeli zaproszeń. Uruchom migrację 009_group_invitations.sql.', 'status' => 500];
     }
 
     $targetUser = null;
@@ -508,13 +723,28 @@ function add_member_to_group_as_admin(
         return ['ok' => false, 'message' => 'Użytkownik ' . $targetUser['username'] . ' należy już do tej grupy.', 'status' => 409];
     }
 
+    $dupInvStmt = $pdo->prepare('
+        SELECT id
+        FROM group_invitations
+        WHERE group_id = ? AND invited_user_id = ? AND status = \'pending\'
+        LIMIT 1
+    ');
+    $dupInvStmt->execute([$groupId, $targetId]);
+    if ($dupInvStmt->fetch() !== false) {
+        return [
+            'ok' => false,
+            'message' => 'Użytkownik ' . $targetUser['username'] . ' ma już wysłane zaproszenie i musi je potwierdzić.',
+            'status' => 409,
+        ];
+    }
+
     $pdo->beginTransaction();
     try {
-        $insert = $pdo->prepare('
-            INSERT INTO group_members (group_id, user_id, role)
-            VALUES (?, ?, \'member\')
+        $insertInv = $pdo->prepare('
+            INSERT INTO group_invitations (group_id, invited_user_id, invited_by_user_id, status)
+            VALUES (?, ?, ?, \'pending\')
         ');
-        $insert->execute([$groupId, $targetId]);
+        $insertInv->execute([$groupId, $targetId, $adminUserId]);
 
         $resolveReq = $pdo->prepare('
             UPDATE group_member_requests
@@ -534,7 +764,7 @@ function add_member_to_group_as_admin(
 
     return [
         'ok' => true,
-        'message' => 'Dodano użytkownika ' . $targetUser['username'] . ' do grupy.',
+        'message' => 'Wysłano zaproszenie do grupy dla użytkownika ' . $targetUser['username'] . ' (czeka na jego potwierdzenie).',
     ];
 }
 
@@ -640,6 +870,23 @@ function create_member_add_request(
     $targetId = $targetUser['id'];
     if (fetch_group_membership($pdo, $groupId, $targetId) !== null) {
         return ['ok' => false, 'message' => 'Użytkownik ' . $targetUser['username'] . ' należy już do tej grupy.', 'status' => 409];
+    }
+
+    if (group_invitations_table_exists($pdo)) {
+        $dupInvStmt = $pdo->prepare('
+            SELECT id
+            FROM group_invitations
+            WHERE group_id = ? AND invited_user_id = ? AND status = \'pending\'
+            LIMIT 1
+        ');
+        $dupInvStmt->execute([$groupId, $targetId]);
+        if ($dupInvStmt->fetch() !== false) {
+            return [
+                'ok' => false,
+                'message' => 'Użytkownik ' . $targetUser['username'] . ' ma już wysłane zaproszenie do tej grupy i czeka ono na jego potwierdzenie.',
+                'status' => 409,
+            ];
+        }
     }
 
     $dupStmt = $pdo->prepare('
@@ -755,11 +1002,27 @@ function review_member_add_request(
     $pdo->beginTransaction();
     try {
         if ($decision === 'approve') {
-            $addStmt = $pdo->prepare('
-                INSERT IGNORE INTO group_members (group_id, user_id, role)
-                VALUES (?, ?, \'member\')
-            ');
-            $addStmt->execute([$groupId, $targetId]);
+            if (!group_invitations_table_exists($pdo)) {
+                $pdo->rollBack();
+                return ['ok' => false, 'message' => 'Brakuje tabeli zaproszeń. Uruchom migrację 009_group_invitations.sql.', 'status' => 500];
+            }
+
+            $alreadyMember = fetch_group_membership($pdo, $groupId, $targetId) !== null;
+            if (!$alreadyMember) {
+                $existsInv = $pdo->prepare('
+                    SELECT id FROM group_invitations
+                    WHERE group_id = ? AND invited_user_id = ? AND status = \'pending\'
+                    LIMIT 1
+                ');
+                $existsInv->execute([$groupId, $targetId]);
+                if ($existsInv->fetch() === false) {
+                    $invStmt = $pdo->prepare('
+                        INSERT INTO group_invitations (group_id, invited_user_id, invited_by_user_id, status)
+                        VALUES (?, ?, ?, \'pending\')
+                    ');
+                    $invStmt->execute([$groupId, $targetId, $adminUserId]);
+                }
+            }
 
             $updateStmt = $pdo->prepare('
                 UPDATE group_member_requests
@@ -768,7 +1031,9 @@ function review_member_add_request(
             ');
             $updateStmt->execute([$adminUserId, $groupId, $targetId]);
 
-            $msg = 'Zaakceptowano prośbę — użytkownik ' . $targetUsername . ' został dodany do grupy.';
+            $msg = $alreadyMember
+                ? 'Użytkownik ' . $targetUsername . ' jest już w grupie — oznaczono prośbę jako rozpatrzoną.'
+                : 'Zaakceptowano prośbę — wysłano zaproszenie do grupy dla użytkownika ' . $targetUsername . ' (czeka na jego potwierdzenie).';
         } else {
             $updateStmt = $pdo->prepare('
                 UPDATE group_member_requests
@@ -1381,11 +1646,44 @@ function fetch_group_room_state(PDO $pdo, int $groupId, int $userId): ?array
         }
     }
 
-    // Znajomi zalogowanego użytkownika, którzy NIE są jeszcze w tej grupie (do szybkiego dodania / wysłania prośby)
+    // Oczekujące zaproszenia wysłane z tej grupy (do podglądu/anulowania przez administratora)
+    $pendingInvitations = [];
+    $pendingInvitedUserIdSet = [];
+    if (group_invitations_table_exists($pdo)) {
+        $invStmt = $pdo->prepare('
+            SELECT
+                gi.id,
+                gi.invited_user_id,
+                gi.created_at,
+                u_target.username AS invited_username,
+                u_by.username AS invited_by_username
+            FROM group_invitations gi
+            INNER JOIN users u_target ON u_target.id = gi.invited_user_id
+            INNER JOIN users u_by ON u_by.id = gi.invited_by_user_id
+            WHERE gi.group_id = ? AND gi.status = \'pending\'
+            ORDER BY gi.created_at DESC
+        ');
+        $invStmt->execute([$groupId]);
+        foreach ($invStmt->fetchAll() as $invRow) {
+            $invUid = (int) $invRow['invited_user_id'];
+            $pendingInvitedUserIdSet[$invUid] = true;
+            if ($membership['is_admin']) {
+                $pendingInvitations[] = [
+                    'id' => (int) $invRow['id'],
+                    'invited_user_id' => $invUid,
+                    'invited_username' => (string) $invRow['invited_username'],
+                    'invited_by_username' => (string) $invRow['invited_by_username'],
+                    'created_at' => format_timestamp_iso($invRow['created_at'] !== null ? (string) $invRow['created_at'] : null),
+                ];
+            }
+        }
+    }
+
+    // Znajomi zalogowanego użytkownika, którzy NIE są jeszcze w tej grupie ani nie mają oczekującego zaproszenia
     $allFriends = fetch_accepted_friends_simple($pdo, $userId);
     $invitableFriends = array_values(array_filter(
         $allFriends,
-        static fn(array $friend): bool => !isset($memberIdSet[$friend['id']])
+        static fn(array $friend): bool => !isset($memberIdSet[$friend['id']]) && !isset($pendingInvitedUserIdSet[$friend['id']])
     ));
 
     $memberCount = count($members);
@@ -1416,6 +1714,7 @@ function fetch_group_room_state(PDO $pdo, int $groupId, int $userId): ?array
         'current_movie' => $currentMovie,
         'members' => $members,
         'pending_requests' => $pendingRequests,
+        'pending_invitations' => $pendingInvitations,
         'my_requests' => $myRequests,
         'invitable_friends' => $invitableFriends,
     ];

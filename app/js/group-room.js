@@ -53,6 +53,9 @@
   const adminRequestsCount = document.querySelector("#admin-requests-count");
   const adminRequestsList = document.querySelector("#admin-requests-list");
 
+  const adminInvitationsWrapper = document.querySelector("#admin-invitations-wrapper");
+  const adminInvitationsList = document.querySelector("#admin-invitations-list");
+
   const invitableWrapper = document.querySelector("#invitable-friends-wrapper");
   const invitableList = document.querySelector("#invitable-friends-list");
 
@@ -283,7 +286,7 @@
         const approveBtn = document.createElement("button");
         approveBtn.type = "button";
         approveBtn.className = "action action-primary min-h-9 px-3 text-xs";
-        approveBtn.textContent = "Zaakceptuj i dodaj";
+        approveBtn.textContent = "Zaakceptuj i wyślij zaproszenie";
         approveBtn.addEventListener("click", () => {
           postGroupAction({
             action: "review_member_request",
@@ -325,13 +328,52 @@
         btn.append(createIcon("icon-plus", "icon size-3.5 text-accent"), String(friend.username || ""));
         btn.addEventListener("click", () => {
           postGroupAction({
-            action: isAdmin ? "add_member" : "request_add_member",
+            action: isAdmin ? "invite_member" : "request_add_member",
             group_id: groupId,
             target_user_id: friend.id,
           });
         });
         li.append(btn);
         invitableList.append(li);
+      }
+    }
+
+    // Wysłane zaproszenia oczekujące na potwierdzenie (dla administratora)
+    const pendingInvites = Array.isArray(state.pending_invitations) ? state.pending_invitations : [];
+    if (adminInvitationsWrapper && adminInvitationsList) {
+      adminInvitationsWrapper.hidden = !isAdmin || pendingInvites.length === 0;
+      adminInvitationsList.replaceChildren();
+
+      for (const inv of pendingInvites) {
+        const li = document.createElement("li");
+        li.className = "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/80 bg-page/50 px-3 py-2 text-xs";
+
+        const name = document.createElement("span");
+        name.className = "font-semibold text-ink wrap-anywhere";
+        name.textContent = String(inv.invited_username || "");
+
+        const right = document.createElement("div");
+        right.className = "flex items-center gap-2";
+
+        const status = document.createElement("span");
+        status.className = "text-accent";
+        status.textContent = "Oczekuje na potwierdzenie";
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "rounded-lg border border-line px-2 py-1 text-muted hover:text-ink";
+        cancelBtn.textContent = "Anuluj";
+        cancelBtn.addEventListener("click", () => {
+          postGroupAction({
+            action: "cancel_group_invite",
+            group_id: groupId,
+            invitation_id: inv.id,
+          });
+        });
+
+        right.append(status, cancelBtn);
+        li.append(name, right);
+        adminInvitationsList.append(li);
       }
     }
 
@@ -503,7 +545,7 @@
         setError("Podaj nazwę użytkownika lub login (e-mail).");
         return;
       }
-      const action = currentState?.group?.is_admin ? "add_member" : "request_add_member";
+      const action = currentState?.group?.is_admin ? "invite_member" : "request_add_member";
       const ok = await postGroupAction({ action, group_id: groupId, identifier });
       if (ok && memberIdentifierInput) {
         memberIdentifierInput.value = "";

@@ -51,6 +51,19 @@ CREATE TABLE IF NOT EXISTS watch_groups (
     CONSTRAINT fk_wg_picked_by FOREIGN KEY (current_movie_picked_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Uzupełnienie kolumn, jeśli tabela watch_groups istniała już wcześniej ze starszej wersji schematu
+ALTER TABLE watch_groups
+    ADD COLUMN IF NOT EXISTS invite_code VARCHAR(16) NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS is_temporary TINYINT(1) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS created_by INT DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS current_movie_id INT DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS current_match_percent TINYINT UNSIGNED DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS current_match_reason VARCHAR(255) DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS current_movie_picked_by INT DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS current_movie_updated_at TIMESTAMP NULL DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS state_version INT UNSIGNED NOT NULL DEFAULT 1,
+    ADD COLUMN IF NOT EXISTS last_activity_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
 -- 3. Członkowie grupy i rola administratora (FR-07, FR-13)
 CREATE TABLE IF NOT EXISTS group_members (
     group_id INT NOT NULL,
@@ -62,6 +75,10 @@ CREATE TABLE IF NOT EXISTS group_members (
     CONSTRAINT fk_gm_group FOREIGN KEY (group_id) REFERENCES watch_groups(id) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT fk_gm_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE group_members
+    ADD COLUMN IF NOT EXISTS role ENUM('admin', 'member') NOT NULL DEFAULT 'member',
+    ADD COLUMN IF NOT EXISTS joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 -- 4. Prośby członków grupy (niebędących administratorami) o dodanie innego użytkownika
 CREATE TABLE IF NOT EXISTS group_member_requests (

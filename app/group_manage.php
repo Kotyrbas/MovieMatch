@@ -48,6 +48,7 @@ $flashError = get_flash('group_error');
 $groupInfo = $roomState['group'] ?? null;
 $members = $roomState['members'] ?? [];
 $pendingRequests = $roomState['pending_requests'] ?? [];
+$pendingInvitations = $roomState['pending_invitations'] ?? [];
 $invitableFriends = $roomState['invitable_friends'] ?? [];
 $selfReturn = 'group_manage.php?id=' . $groupId;
 
@@ -168,7 +169,7 @@ require __DIR__ . '/templates/header.php';
                         <input type="hidden" name="request_id" value="<?= e((string) $req['id']) ?>">
                         <input type="hidden" name="decision" value="approve">
                         <input type="hidden" name="return_to" value="<?= e($selfReturn) ?>">
-                        <button type="submit" class="action action-primary min-h-10 px-3.5 text-sm">Zaakceptuj i dodaj</button>
+                        <button type="submit" class="action action-primary min-h-10 px-3.5 text-sm">Zaakceptuj i wyślij zaproszenie</button>
                       </form>
                       <form action="api/group_actions.php" method="post">
                         <?= csrf_field() ?>
@@ -186,12 +187,13 @@ require __DIR__ . '/templates/header.php';
             <?php endif; ?>
           </section>
 
-          <!-- 4. Dodawanie użytkowników bezpośrednio -->
+          <!-- 4. Zapraszanie użytkowników (wymaga ich potwierdzenia) -->
           <section aria-labelledby="manage-add-member-title" class="card-surface rounded-2xl p-4 sm:p-5">
-            <h2 id="manage-add-member-title" class="text-lg font-bold">Dodaj użytkownika do grupy</h2>
+            <h2 id="manage-add-member-title" class="text-lg font-bold">Zaproś użytkownika do grupy</h2>
+            <p class="mt-1 text-xs text-muted">Zaproszony użytkownik otrzyma zaproszenie w zakładce „Grupy” i dołączy po jego potwierdzeniu.</p>
             <form action="api/group_actions.php" method="post" class="mt-3 grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
               <?= csrf_field() ?>
-              <input type="hidden" name="action" value="add_member">
+              <input type="hidden" name="action" value="invite_member">
               <input type="hidden" name="group_id" value="<?= e((string) $groupInfo['id']) ?>">
               <input type="hidden" name="return_to" value="<?= e($selfReturn) ?>">
               <label for="manage-add-identifier" class="sr-only">Nazwa użytkownika lub login (e-mail)</label>
@@ -206,19 +208,19 @@ require __DIR__ . '/templates/header.php';
               >
               <button type="submit" class="action action-primary min-h-12 px-5">
                 <svg class="icon size-5" aria-hidden="true"><use href="#icon-user-plus"/></svg>
-                Dodaj do grupy
+                Wyślij zaproszenie
               </button>
             </form>
 
             <?php if ($invitableFriends !== []): ?>
               <div class="mt-4 border-t border-line/70 pt-3.5">
-                <p class="text-xs font-semibold text-muted">Dodaj z listy znajomych:</p>
+                <p class="text-xs font-semibold text-muted">Zaproś z listy znajomych:</p>
                 <ul class="mt-2 flex flex-wrap gap-2">
                   <?php foreach ($invitableFriends as $friend): ?>
                     <li>
                       <form action="api/group_actions.php" method="post">
                         <?= csrf_field() ?>
-                        <input type="hidden" name="action" value="add_member">
+                        <input type="hidden" name="action" value="invite_member">
                         <input type="hidden" name="group_id" value="<?= e((string) $groupInfo['id']) ?>">
                         <input type="hidden" name="target_user_id" value="<?= e((string) $friend['id']) ?>">
                         <input type="hidden" name="return_to" value="<?= e($selfReturn) ?>">
@@ -227,6 +229,30 @@ require __DIR__ . '/templates/header.php';
                           <?= e($friend['username']) ?>
                         </button>
                       </form>
+                    </li>
+                  <?php endforeach; ?>
+                </ul>
+              </div>
+            <?php endif; ?>
+
+            <?php if ($pendingInvitations !== []): ?>
+              <div class="mt-4 border-t border-line/70 pt-3.5">
+                <p class="text-xs font-semibold text-muted">Wysłane zaproszenia (oczekują na potwierdzenie):</p>
+                <ul class="mt-2 grid gap-2">
+                  <?php foreach ($pendingInvitations as $inv): ?>
+                    <li class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/80 bg-page/50 px-3.5 py-2.5 text-sm">
+                      <span class="font-semibold text-ink wrap-anywhere"><?= e($inv['invited_username']) ?></span>
+                      <div class="flex items-center gap-2.5">
+                        <span class="text-xs text-accent">Oczekuje na potwierdzenie</span>
+                        <form action="api/group_actions.php" method="post">
+                          <?= csrf_field() ?>
+                          <input type="hidden" name="action" value="cancel_group_invite">
+                          <input type="hidden" name="group_id" value="<?= e((string) $groupInfo['id']) ?>">
+                          <input type="hidden" name="invitation_id" value="<?= e((string) $inv['id']) ?>">
+                          <input type="hidden" name="return_to" value="<?= e($selfReturn) ?>">
+                          <button type="submit" class="action action-outline min-h-9 px-3 text-xs">Anuluj</button>
+                        </form>
+                      </div>
                     </li>
                   <?php endforeach; ?>
                 </ul>
