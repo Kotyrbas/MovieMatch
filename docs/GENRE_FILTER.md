@@ -36,3 +36,10 @@ W docelowym widoku `movies.php` zespół PHP przekazuje aktualne `genres.id`, po
 | Uruchomienie i konsola | Demonstracja działała przez lokalny HTTP i po otwarciu pliku. Konsola testowych widoków była czysta. Tailwind Standalone CLI 4.3.5 przebudował arkusz. |
 
 Testy dotyczyły wyłącznie frontendu demonstracyjnego. Zapytania do PHP i MariaDB pozostają do sprawdzenia podczas integracji.
+
+---
+
+## Docelowe wdrożenie PHP (`app/movies.php`)
+
+- Katalog produkcyjny w [`app/movies.php`](../app/movies.php) (wspierany przez [`app/js/movies-php.js`](../app/js/movies-php.js) i [`app/js/catalog-filters.js`](../app/js/catalog-filters.js)) obsługuje filtrowanie wielogatunkowe (`genres[]`), wyszukiwanie po tytule (`q`), paginację (`page`) oraz przełącznik **„Tylko nieocenione”** (`unrated=1`) dla zalogowanych użytkowników.
+- Przycisk **„Filtry”** i szybkie skróty gatunków są dostępne bezpośrednio na stronie katalogu `movies.php` (pozycja „Kategorie” została usunięta z lewego panelu nawigacji, aby nie dublować filtrów).
