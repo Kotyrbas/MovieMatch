@@ -11,7 +11,6 @@ declare(strict_types=1);
  * - list<int> $searchGenreIds  (opcjonalne, aktywne gatunki przekazywane w wyszukiwarce)
  * - bool $searchOnlyUnrated    (opcjonalne, zachowanie filtra nieocenionych filmów w wyszukiwarce)
  * - string $catalogHref        (opcjonalne, domyślnie 'movies.php')
- * - string $catalogFilterHref  (opcjonalne, domyślnie 'movies.php#filters')
  * - string $mainId             (opcjonalne, domyślnie 'main-content')
  * - string $mainAttrs          (opcjonalne, dodatkowe atrybuty HTML na elemencie <main>)
  * - list<string> $extraScripts (opcjonalne, ścieżki względne względem app/, np. 'js/movie-rating-php.js')
@@ -23,11 +22,39 @@ $searchQuery = $searchQuery ?? '';
 $searchGenreIds = $searchGenreIds ?? [];
 $searchOnlyUnrated = (bool) ($searchOnlyUnrated ?? false);
 $catalogHref = $catalogHref ?? 'movies.php';
-$catalogFilterHref = $catalogFilterHref ?? 'movies.php#filters';
 $mainId = $mainId ?? 'main-content';
 $mainAttrs = $mainAttrs ?? '';
 $extraScripts = $extraScripts ?? [];
 $user = current_user();
+
+$notificationsData = [
+    'total_count' => 0,
+    'friend_requests_count' => 0,
+    'group_invitations_count' => 0,
+    'group_member_requests_count' => 0,
+    'items' => [],
+];
+if ($user !== null) {
+    try {
+        require_once __DIR__ . '/../config/notifications_repository.php';
+        $notifPdo = get_db();
+        $notificationsData = fetch_user_notifications($notifPdo, $user['id']);
+    } catch (Throwable $notifException) {
+        error_log('MovieMatch header.php notifications error: ' . $notifException->getMessage());
+    }
+}
+$notifTotalCount = (int) $notificationsData['total_count'];
+$notifFriendsCount = (int) $notificationsData['friend_requests_count'];
+$notifGroupsCount = (int) $notificationsData['group_invitations_count'] + (int) $notificationsData['group_member_requests_count'];
+
+$notificationsConfigJson = $user !== null ? json_encode(
+    [
+        'csrfToken' => csrf_token(),
+        'initialData' => $notificationsData,
+    ],
+    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP
+) : null;
+
 $navPrefix = match ($activeNav) {
     'recommendations' => 'recommendations',
     'movie' => 'movie',
@@ -40,9 +67,7 @@ $navPrefix = match ($activeNav) {
     'account' => 'account',
     default => 'app',
 };
-$isMoviesSection = $activeNav === 'movies' || $activeNav === 'movie';
 $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' ? 'location' : '');
-$isCatalogFilterDialogPage = $activeNav === 'movies';
 
 require_once __DIR__ . '/../config/cookies.php';
 track_user_activity_cookie(
@@ -65,6 +90,9 @@ track_user_activity_cookie(
   <script src="js/movie-posters.js" defer></script>
   <script src="js/movie-search.js" defer></script>
   <script src="js/cookies-consent.js" defer></script>
+  <?php if ($user !== null): ?>
+    <script src="js/notifications.js" defer></script>
+  <?php endif; ?>
   <?php foreach ($extraScripts as $scriptPath): ?>
     <script src="<?= e($scriptPath) ?>" defer></script>
   <?php endforeach; ?>
@@ -104,14 +132,73 @@ track_user_activity_cookie(
       <?php endif; ?>
     </form>
 
-    <button
-      type="button"
-      popovertarget="<?= e($navPrefix) ?>-profile"
-      aria-label="<?= $user !== null ? e('Profil: ' . $user['username']) : 'Profil' ?>"
-      class="app-profile-trigger"
-    >
-      <svg class="icon" aria-hidden="true"><use href="#icon-profile"/></svg>
-    </button>
+    <div class="app-header-actions">
+      <?php if ($user !== null): ?>
+        <button
+          type="button"
+          popovertarget="<?= e($navPrefix) ?>-notifications"
+          aria-label="<?= $notifTotalCount > 0 ? e('Powiadomienia (' . $notifTotalCount . ' nowe)') : 'Powiadomienia' ?>"
+          class="app-notif-trigger"
+          data-notif-trigger
+        >
+          <svg class="icon" aria-hidden="true"><use href="#icon-bell"/></svg>
+          <span class="app-notif-badge" data-notif-badge<?= $notifTotalCount <= 0 ? ' hidden' : '' ?>>
+            <?= e($notifTotalCount > 9 ? '9+' : (string) $notifTotalCount) ?>
+          </span>
+        </button>
+      <?php endif; ?>
+
+      <button
+        type="button"
+        popovertarget="<?= e($navPrefix) ?>-profile"
+        aria-label="<?= $user !== null ? e('Profil: ' . $user['username']) : 'Profil' ?>"
+        class="app-profile-trigger"
+      >
+        <svg class="icon" aria-hidden="true"><use href="#icon-profile"/></svg>
+      </button>
+    </div>
+
+    <?php if ($user !== null): ?>
+      <nav
+        id="<?= e($navPrefix) ?>-notifications"
+        popover
+        aria-label="Powiadomienia"
+        class="app-menu-panel app-notif-popover app-notif-pointer"
+        data-notif-popover
+      >
+        <div class="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
+          <p class="text-sm font-bold text-ink">Powiadomienia</p>
+          <span class="rounded-full bg-match px-2 py-0.5 text-xs font-bold text-page" data-notif-badge<?= $notifTotalCount <= 0 ? ' hidden' : '' ?>>
+            <?= e($notifTotalCount > 9 ? '9+' : (string) $notifTotalCount) ?>
+          </span>
+        </div>
+
+        <p class="px-3 pt-2 text-xs empty:hidden" role="status" data-notif-status></p>
+
+        <div class="max-h-[min(24rem,60dvh)] overflow-y-auto p-2">
+          <p class="px-2 py-4 text-center text-sm text-muted" data-notif-empty<?= $notifTotalCount > 0 ? ' hidden' : '' ?>>
+            Brak nowych powiadomień.
+          </p>
+          <ul class="grid gap-2" data-notif-list<?= $notifTotalCount <= 0 ? ' hidden' : '' ?>>
+            <?php foreach ($notificationsData['items'] as $notif): ?>
+              <li class="rounded-xl border border-line bg-raised/70 p-3">
+                <p class="text-xs font-semibold text-accent"><?= e((string) $notif['title']) ?></p>
+                <p class="mt-0.5 text-sm leading-5 text-ink wrap-anywhere"><?= e((string) $notif['description']) ?></p>
+                <div class="mt-2.5 flex flex-wrap gap-2">
+                  <a href="<?= e((string) $notif['href']) ?>" class="action action-outline min-h-9 px-3 text-xs">Zobacz</a>
+                </div>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 border-t border-line pt-2">
+          <a href="friends.php" class="panel-action justify-center text-xs">Znajomi</a>
+          <a href="groups.php" class="panel-action justify-center text-xs">Grupy</a>
+        </div>
+      </nav>
+      <script id="app-notifications-config" type="application/json"><?= $notificationsConfigJson !== false ? $notificationsConfigJson : '{}' ?></script>
+    <?php endif; ?>
 
     <nav id="<?= e($navPrefix) ?>-profile" popover aria-label="Menu profilu" class="app-menu-panel app-profile-popover app-profile-pointer">
       <?php if ($user !== null): ?>
@@ -158,34 +245,30 @@ track_user_activity_cookie(
           </a>
         </li>
         <li>
-          <button type="button" class="side-link" aria-label="Seriale — niedostępne" disabled>
-            <svg class="icon" aria-hidden="true"><use href="#icon-series"/></svg>Seriale
-          </button>
-        </li>
-        <li>
-          <?php if ($isCatalogFilterDialogPage): ?>
-            <button type="button" class="side-link" aria-haspopup="dialog" aria-controls="catalog-filter-dialog" data-open-filters>
-              <svg class="icon" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie
-            </button>
-          <?php else: ?>
-            <a href="<?= e($catalogFilterHref) ?>" class="side-link">
-              <svg class="icon" aria-hidden="true"><use href="#icon-categories"/></svg>Kategorie
-            </a>
-          <?php endif; ?>
-        </li>
-        <li>
           <a href="gra.php" class="side-link"<?= $activeNav === 'game' ? ' aria-current="page"' : '' ?>>
             <svg class="icon" aria-hidden="true"><use href="#icon-game"/></svg>Film dnia
           </a>
         </li>
         <li>
           <a href="groups.php" class="side-link"<?= $activeNav === 'groups' ? ' aria-current="page"' : '' ?>>
-            <svg class="icon" aria-hidden="true"><use href="#icon-group"/></svg>Grupy
+            <svg class="icon" aria-hidden="true"><use href="#icon-group"/></svg>
+            <span class="flex-1">Grupy</span>
+            <?php if ($user !== null): ?>
+              <span class="rounded-full bg-match px-2 py-0.5 text-xs font-bold text-page" data-nav-groups-badge<?= $notifGroupsCount <= 0 ? ' hidden' : '' ?>>
+                <?= e($notifGroupsCount > 9 ? '9+' : (string) $notifGroupsCount) ?>
+              </span>
+            <?php endif; ?>
           </a>
         </li>
         <li>
           <a href="friends.php" class="side-link"<?= $activeNav === 'friends' ? ' aria-current="page"' : '' ?>>
-            <svg class="icon" aria-hidden="true"><use href="#icon-user-plus"/></svg>Znajomi
+            <svg class="icon" aria-hidden="true"><use href="#icon-user-plus"/></svg>
+            <span class="flex-1">Znajomi</span>
+            <?php if ($user !== null): ?>
+              <span class="rounded-full bg-match px-2 py-0.5 text-xs font-bold text-page" data-nav-friends-badge<?= $notifFriendsCount <= 0 ? ' hidden' : '' ?>>
+                <?= e($notifFriendsCount > 9 ? '9+' : (string) $notifFriendsCount) ?>
+              </span>
+            <?php endif; ?>
           </a>
         </li>
         <li class="mt-3 border-t border-line/60 pt-3">

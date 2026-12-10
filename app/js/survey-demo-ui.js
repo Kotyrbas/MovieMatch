@@ -24,9 +24,11 @@
   const emptyMovies = document.getElementById("survey-films-empty");
   const movieAnswers = new Map();
   const answerOptions = [
-    { value: "liked", seen: 1, liked: 1 },
-    { value: "disliked", seen: 1, liked: 0 },
-    { value: "unseen", seen: 0, liked: null },
+    { value: "very_liked", seen: 1, liked: 1, reaction_score: 2 },
+    { value: "liked", seen: 1, liked: 1, reaction_score: 1 },
+    { value: "disliked", seen: 1, liked: 0, reaction_score: -1 },
+    { value: "very_disliked", seen: 1, liked: 0, reaction_score: -2 },
+    { value: "unseen", seen: 0, liked: null, reaction_score: 0 },
   ];
   let saving = false;
   let failNextSave = demoMode === "survey-save-error";

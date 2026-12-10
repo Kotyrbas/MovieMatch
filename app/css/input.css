@@ -136,12 +136,23 @@
       disabled:opacity-50;
   }
 
-  .app-profile-trigger {
-    @apply col-start-2 row-start-1 grid size-11 place-items-center rounded-full border border-control/65
-      bg-[#2a2d3a] text-ink hover:bg-[#353849] lg:col-start-3 lg:mr-6 lg:size-[3.125rem];
+  .app-header-actions {
+    @apply col-start-2 row-start-1 flex items-center gap-2 lg:col-start-3 lg:mr-6 lg:gap-2.5;
   }
 
-  .app-profile-trigger .icon { @apply size-[1.625rem] lg:size-7; }
+  .app-profile-trigger,
+  .app-notif-trigger {
+    @apply relative grid size-11 place-items-center rounded-full border border-control/65
+      bg-[#2a2d3a] text-ink hover:bg-[#353849] lg:size-[3.125rem];
+  }
+
+  .app-profile-trigger .icon,
+  .app-notif-trigger .icon { @apply size-[1.5rem] lg:size-[1.625rem]; }
+
+  .app-notif-badge {
+    @apply pointer-events-none absolute -top-1 -right-1 grid min-w-5 place-items-center rounded-full
+      bg-match px-1 text-[0.6875rem] leading-5 font-bold text-page shadow-sm;
+  }
 
   .app-sidebar {
     @apply hidden border-r border-line/40 pt-[1.625rem] pr-[0.875rem] pl-[1.4375rem] lg:block;
@@ -177,6 +188,16 @@
   }
 
   .app-profile-pointer::before {
+    content: "";
+    @apply absolute -top-[6px] right-5 hidden size-3 rotate-45 border-t border-l border-control bg-surface lg:block;
+  }
+
+  .app-notif-popover {
+    @apply fixed top-[7.125rem] right-4 bottom-auto left-auto m-0 max-h-[calc(100dvh-8rem)]
+      w-[min(23rem,calc(100%-2rem))] shadow-xl lg:top-[5.375rem] lg:right-[5.25rem] lg:w-[23rem] lg:overflow-visible;
+  }
+
+  .app-notif-pointer::before {
     content: "";
     @apply absolute -top-[6px] right-5 hidden size-3 rotate-45 border-t border-l border-control bg-surface lg:block;
   }
@@ -229,10 +250,22 @@
 
   .survey-choice {
     @apply flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-control
-      bg-surface px-2.5 py-2 text-sm wrap-anywhere hover:bg-raised;
+      bg-surface px-2.5 py-2 text-sm font-medium wrap-anywhere transition-colors hover:bg-raised;
   }
 
   .survey-choice:has(input:checked) { @apply border-accent bg-selected text-focus; }
+  .survey-choice[data-tone="positive-strong"]:has(input:checked) {
+    @apply border-match bg-match/20 font-semibold text-match;
+  }
+  .survey-choice[data-tone="positive"]:has(input:checked) {
+    @apply border-match/75 bg-match/12 text-ink;
+  }
+  .survey-choice[data-tone="negative"]:has(input:checked) {
+    @apply border-error/70 bg-error/12 text-ink;
+  }
+  .survey-choice[data-tone="negative-strong"]:has(input:checked) {
+    @apply border-error bg-error/20 font-semibold text-error;
+  }
   .survey-choice:has(input:focus-visible) { @apply outline-2 outline-offset-2 outline-focus; }
 
   .rating-dialog {
@@ -325,16 +358,46 @@
   .panel-action[aria-current="location"] { @apply bg-selected text-focus; }
 
   .group-type-card {
-    @apply flex cursor-pointer flex-col rounded-xl border border-line bg-raised/70 p-3.5 text-left transition-colors hover:border-accent/70;
+    @apply flex cursor-pointer flex-col rounded-2xl border-2 border-line/80 bg-page/60 p-4 text-left
+      opacity-80 transition-all hover:border-accent/65 hover:bg-raised/80 hover:opacity-100;
   }
 
   .group-type-card:has(input:checked) {
-    @apply border-accent bg-selected;
+    @apply border-accent bg-selected opacity-100 ring-2 ring-accent/40 shadow-lg;
   }
 
   .group-type-card:has(input:focus-visible) {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
+  }
+
+  .group-type-icon {
+    @apply grid size-9 shrink-0 place-items-center rounded-xl bg-raised text-muted transition-colors;
+  }
+
+  .group-type-card:has(input:checked) .group-type-icon {
+    @apply bg-accent text-on-accent;
+  }
+
+  .group-type-radio {
+    @apply relative mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 border-control bg-page transition-colors;
+  }
+
+  .group-type-card:has(input:checked) .group-type-radio {
+    @apply border-accent bg-accent;
+  }
+
+  .group-type-card:has(input:checked) .group-type-radio::after {
+    content: "";
+    @apply size-2 rounded-full bg-on-accent;
+  }
+
+  .group-type-badge {
+    @apply hidden rounded-full bg-accent px-2.5 py-0.5 text-[0.7rem] font-bold text-on-accent;
+  }
+
+  .group-type-card:has(input:checked) .group-type-badge {
+    @apply inline-flex;
   }
 
   @media (width < 64rem) {

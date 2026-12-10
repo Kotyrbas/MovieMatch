@@ -47,3 +47,10 @@ Sprawdzenie sesji i CSRF, ograniczenie odczytu i zapisu do zalogowanego użytkow
 | Uruchomienie i konsola | Demonstracja działała przez lokalny HTTP i po otwarciu pliku. Konsola testowych widoków nie zgłosiła błędów. Tailwind Standalone CLI 4.3.5 przebudował arkusz. |
 
 Testy dotyczyły wyłącznie frontendu demonstracyjnego. Rzeczywista sesja, odczyt własnych ocen i zapis do bazy wymagają integracji z PHP i osobnych testów.
+
+---
+
+## Docelowe wdrożenie PHP (`app/ranking.php` i `app/my_reviews.php`)
+
+- **Ranking ocen ([`app/ranking.php`](../app/ranking.php) + [`app/js/ranking-php.js`](../app/js/ranking-php.js)):** chroniony widok z sortowaniem po ocenie/dacie, edycją oceny przez `rate_movie.php` i usuwaniem przez [`app/delete_rating.php`](../app/delete_rating.php) (każda zmiana wywołuje fail-safe przeliczenie wektora ML).
+- **Moje recenzje ([`app/my_reviews.php`](../app/my_reviews.php) + [`app/js/my-reviews.js`](../app/js/my-reviews.js)):** rozszerzony widok ocen wraz z opcjonalną treścią recenzji (`ratings.review_text`, migracja `008`), filtrem „Tylko z treścią recenzji” (`?with_text=1`) oraz statystykami użytkownika.

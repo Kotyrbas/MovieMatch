@@ -1114,13 +1114,35 @@ function fetch_onboarding_sample_movies(PDO $pdo, array $genreIds = [], int $per
 }
 
 /**
+ * Sprawdza raz na żądanie, czy tabela user_onboarding_movie_responses ma kolumnę reaction_score (migracja 010).
+ */
+function onboarding_responses_has_reaction_score_column(PDO $pdo): bool
+{
+    static $hasColumn = null;
+    if ($hasColumn !== null) {
+        return $hasColumn;
+    }
+
+    $hasColumn = false;
+    try {
+        $stmt = $pdo->query("SHOW COLUMNS FROM user_onboarding_movie_responses LIKE 'reaction_score'");
+        $hasColumn = $stmt->fetch() !== false;
+    } catch (PDOException $exception) {
+        error_log('MovieMatch onboarding_responses_has_reaction_score_column error: ' . $exception->getMessage());
+    }
+
+    return $hasColumn;
+}
+
+/**
  * Zapisuje ukończoną ankietę początkową w jednej transakcji SQL (FR-01).
  *
  * @param list<int> $genreIds Zwalidowane ID gatunków (min. 3).
- * @param array<int, array{seen: int, liked: ?int}> $movieResponses Mapa movie_id => ['seen' => 0|1, 'liked' => null|0|1].
+ * @param array<int, array{seen: int, liked: ?int, reaction_score?: ?int}> $movieResponses Mapa movie_id => ['seen' => 0|1, 'liked' => null|0|1, 'reaction_score' => null|-2|-1|0|1|2].
  */
 function save_onboarding_survey(PDO $pdo, int $userId, array $genreIds, array $movieResponses = []): void
 {
+    $hasReactionScore = onboarding_responses_has_reaction_score_column($pdo);
     $pdo->beginTransaction();
 
     try {
@@ -1163,10 +1185,15 @@ function save_onboarding_survey(PDO $pdo, int $userId, array $genreIds, array $m
                 $existingStmt->execute($candidateMovieIds);
                 $existingSet = array_flip(array_map('intval', $existingStmt->fetchAll(PDO::FETCH_COLUMN)));
 
-                $insertResponse = $pdo->prepare('
-                    INSERT INTO user_onboarding_movie_responses (survey_id, user_id, movie_id, seen, liked)
-                    VALUES (?, ?, ?, ?, ?)
-                ');
+                $insertResponse = $hasReactionScore
+                    ? $pdo->prepare('
+                        INSERT INTO user_onboarding_movie_responses (survey_id, user_id, movie_id, seen, liked, reaction_score)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    ')
+                    : $pdo->prepare('
+                        INSERT INTO user_onboarding_movie_responses (survey_id, user_id, movie_id, seen, liked)
+                        VALUES (?, ?, ?, ?, ?)
+                    ');
 
                 foreach ($movieResponses as $movieId => $response) {
                     $intMovieId = (int) $movieId;
@@ -1177,6 +1204,9 @@ function save_onboarding_survey(PDO $pdo, int $userId, array $genreIds, array $m
                     $liked = $seen === 1 && $response['liked'] !== null
                         ? (((int) $response['liked']) === 1 ? 1 : 0)
                         : null;
+                    $reactionScore = isset($response['reaction_score']) && is_numeric($response['reaction_score'])
+                        ? max(-2, min(2, (int) $response['reaction_score']))
+                        : ($seen === 0 ? 0 : ($liked === 1 ? 1 : ($liked === 0 ? -1 : 0)));
 
                     $insertResponse->bindValue(1, $surveyId, PDO::PARAM_INT);
                     $insertResponse->bindValue(2, $userId, PDO::PARAM_INT);
@@ -1186,6 +1216,9 @@ function save_onboarding_survey(PDO $pdo, int $userId, array $genreIds, array $m
                         $insertResponse->bindValue(5, null, PDO::PARAM_NULL);
                     } else {
                         $insertResponse->bindValue(5, $liked, PDO::PARAM_INT);
+                    }
+                    if ($hasReactionScore) {
+                        $insertResponse->bindValue(6, $reactionScore, PDO::PARAM_INT);
                     }
                     $insertResponse->execute();
                 }

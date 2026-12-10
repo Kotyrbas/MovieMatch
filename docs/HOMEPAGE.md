@@ -1,6 +1,22 @@
 # MovieMatch — strona główna
 
-## Opis
+## Aktualna wersja produkcyjna PHP (`app/index.php`)
+
+Docelowy ekran główny działa w [`app/index.php`](../app/index.php) na wspólnych szablonach [`app/templates/header.php`](../app/templates/header.php) oraz [`app/templates/footer.php`](../app/templates/footer.php):
+- **Rekomendacje indywidualne (`#home-recommendations`, [`app/js/home-php.js`](../app/js/home-php.js)):** dla zalogowanego użytkownika wyświetla podgląd **Top 4** najlepiej dopasowanych filmów (z możliwością odrzucenia, cofnięcia i resetu oraz linkiem do pełnej listy [`app/recommendations.php`](../app/recommendations.php)); dla gościa prezentuje wyróżniony popularny film i zachętę do rejestracji.
+- **Najpopularniejsze filmy (`#popular-movies`):** 4 popularne tytuły z katalogu MariaDB z przełącznikiem **„Tylko nieocenione”** (`?unrated=1`) dla zalogowanych użytkowników.
+- **Twoje grupy i lobby (`#groups`):** baner oczekujących zaproszeń do grup, podgląd do 4 aktywnych grup/lobby z bezpośrednim wejściem do pokoju oraz skróty do [`app/groups.php`](../app/groups.php) i [`app/friends.php`](../app/friends.php) (szczegóły w [GROUPS_AND_FRIENDS.md](GROUPS_AND_FRIENDS.md)).
+- **Nagłówek i uproszczona nawigacja:**
+  - Pasek górny zawiera logo, wspólną wyszukiwarkę z podpowiedziami na żywo (`movies.php`), **ikonę powiadomień (dzwonek z licznikiem i panelem popover)** dla zalogowanych użytkowników ([`app/js/notifications.js`](../app/js/notifications.js)) oraz menu profilu.
+  - Lewy sidebar (`>= 1024 px`) zawiera aktywne sekcje: **Start**, **Polecane**, **Filmy**, **Film dnia**, **Grupy** (z licznikiem zaproszeń/próśb) i **Znajomi** (z licznikiem zaproszeń). Nieaktywna pozycja **Seriale** oraz dublująca filtry pozycja **Kategorie** zostały usunięte z bocznej i mobilnej nawigacji (filtry gatunków pozostają bezpośrednio w katalogu `movies.php`).
+
+---
+
+## Wersja demonstracyjna prototypu (etap 1 — archiwum)
+
+Poniższy opis i wyniki testów dotyczą statycznego prototypu `app/index.html` z pierwszego etapu prac.
+
+### Opis
 
 Strona umożliwia przeglądanie przykładowych propozycji filmowych, wyszukiwanie tytułów i podgląd grup. Układ ma nawigację boczną na komputerze i dolny pasek na węższych ekranach.
 

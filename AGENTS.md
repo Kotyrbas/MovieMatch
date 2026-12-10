@@ -9,11 +9,13 @@ Ten plik stanowi główne źródło prawdy technicznej dla każdego agenta AI (o
 **MovieMatch** to responsywna (*mobile-first*) aplikacja webowa do oceniania filmów (`1.0–10.0`, krok `0.1`) oraz dobierania filmów **indywidualnie** i **grupowo** z użyciem wektorów ML.
 
 Kluczowe dokumenty w repozytorium:
-- `docs/SPRINT_2_SPEC.md` — **bieżąca specyfikacja Sprintu 2** (SCRUM-19 FR-01, SCRUM-21 FR-09, SCRUM-14 FR-08, SCRUM-15 FR-11, migracja `004`, kontrakt HTTP PHP ↔ ML).
-- `docs/ML_API.md` — **poradnik użycia mikroserwisu ML dla zespołu PHP/Frontend** (endpointy, JSON, podwójny tunel SSH, gotowy wzorzec `ml_client.php`).
-- `docs/PLAN_DZIALANIA.md` — architektura, diagramy przepływu, aktualny schemat ERD (14 tabel), roadmapa 3 sprintów.
-- `docs/SPRINT_1_RAPORT.md` — podsumowanie zrealizowanego Sprintu 1 (FR-02, FR-03, FR-04).
-- `docs/HOMEPAGE.md`, `docs/REGISTRATION.md`, `docs/LOGIN.md`, `docs/MOVIE_RATING.md` — dokumentacja widoków i testów.
+- `docs/PLAN_DZIALANIA.md` — architektura, diagramy przepływu, aktualny schemat ERD (26 tabel), historia migracji (`002–010`) i roadmapa 3 sprintów.
+- `docs/GROUPS_AND_FRIENDS.md` — dokumentacja Sprintu 3: grupy stałe i lobby 6h (`FR-07`), dołączanie kodem/linkiem (`FR-06`), zarządzanie i zaproszenia (`FR-13`), dobieranie listy 5 filmów z plakatami (`FR-10`), znajomi (`FR-05`) oraz system powiadomień.
+- `docs/ACCOUNT_AND_EXTRAS.md` — weryfikacja e-mail `XXXX-XXXX`, reset hasła, ustawienia konta, „Moje recenzje”, platformy streamingowe (`watch_providers`) i gra „Film dnia”.
+- `docs/ML_API.md` — poradnik użycia mikroserwisu ML dla zespołu PHP/Frontend (endpointy indywidualne i grupowe, JSON, podwójny tunel SSH, gotowy wzorzec `ml_client.php`).
+- `docs/SPRINT_2_SPEC.md` — specyfikacja Sprintu 2 (`SCRUM-19`, `SCRUM-21`, `SCRUM-14`, `SCRUM-15`, migracja `004`).
+- `docs/SPRINT_1_RAPORT.md` — podsumowanie zrealizowanego Sprintu 1 (`FR-02`, `FR-03`, `FR-04`).
+- `docs/HOMEPAGE.md`, `docs/REGISTRATION.md`, `docs/LOGIN.md`, `docs/MOVIE_RATING.md`, `docs/ONBOARDING_SURVEY.md`, `docs/GENRE_FILTER.md`, `docs/MOVIE_RANKING.md`, `docs/PERSONAL_RECOMMENDATIONS.md` — dokumentacja widoków i testów.
 - `docs/atlas_moviematch/` — zaakceptowane makiety referencyjne UI (12 plansz PNG). Wszystkie nowe widoki mają być spójne wizualnie z tymi makietami.
 - `docs/GIT_TUTORIAL.md` — zasady pracy z Gitem i GitHubem dla zespołu.
 
@@ -96,22 +98,19 @@ Wszystkie widoki muszą być **mobile-first** (poprawne od `320px` w górę: dol
 
 Wszystkie tabele używają silnika `InnoDB` oraz `utf8mb4_unicode_ci`.
 
-### Istniejące tabele (stan aktualny — 14 tabel)
-- **`users`**: `id` (PK), `username` (UNIQUE), `email` (UNIQUE), `password_hash`, `is_active`, `rated_movies_count` (utrzymywane automatycznie przez triggery na `ratings`), `created_at`, `updated_at`.
+### Istniejące tabele (stan aktualny — 26 tabel, migracje `002–010`)
+- **`users`**: `id` (PK), `username` (UNIQUE), `email` (UNIQUE), `password_hash`, `is_active`, `email_verified_at`, `email_verification_code_hash`, `email_verification_expires_at`, `email_verification_sent_at`, `rated_movies_count` (utrzymywane automatycznie przez triggery na `ratings`), `created_at`, `updated_at`.
+- **`password_reset_tokens`**: `id` (PK), `user_id` (FK → `users.id`), `token_hash` (UNIQUE), `code_hash`, `expires_at`, `used_at`, `created_at`.
 - **`movies`** (~8 243 filmy z TMDB): `id` (PK), `tmdb_id` (UNIQUE), `title` (INDEX `idx_movies_title`), `overview`, `release_year`, `runtime` (`SMALLINT UNSIGNED`, INDEX `idx_runtime`), `poster_path`, `vote_average` (INDEX), `vote_count` (INDEX), `weighted_rating` (DECIMAL(6,4), INDEX DESC), `original_language`, `director`, `genre_ids` *(surowy JSON z TMDB — do zapytań SQL używaj relacji `movie_genres` + `genres`)*.
   - **UWAGA:** kolumna `cast_members` została **usunięta** — obsada jest w tabelach `actors` i `movie_actors`.
-- **`ratings`**: `id` (PK), `user_id` (FK → `users.id` ON DELETE CASCADE), `movie_id` (FK → `movies.id` ON DELETE CASCADE), `rating` (`DECIMAL(3,1)`, `CHECK (rating >= 1.0 AND rating <= 10.0)`), `created_at`, `updated_at`, `UNIQUE KEY uq_user_movie (user_id, movie_id)`.
-- **`genres`**: `id` (PK), `tmdb_genre_id` (UNIQUE), `name`.
-- **`movie_genres`**: `movie_id`, `genre_id` (PK `(movie_id, genre_id)`).
-- **`actors`**: `id` (PK), `tmdb_person_id` (UNIQUE), `name` (INDEX).
-- **`movie_actors`**: `movie_id` (FK → `movies.id`), `actor_id` (FK → `actors.id`), `cast_order` (`TINYINT UNSIGNED`, `0` = główna rola).
-- **`keywords`**: `id` (PK), `tmdb_keyword_id` (UNIQUE), `name` (INDEX).
-- **`movie_keywords`**: `movie_tmdb_id`, `keyword_id` (PK `(movie_tmdb_id, keyword_id)`).
-- **`user_onboarding_surveys`**: `id` (PK), `user_id` (UNIQUE, FK → `users.id`), `is_completed`, `completed_at`, `created_at`, `updated_at`.
-- **`user_onboarding_genres`**: `id` (PK), `survey_id` (FK), `user_id` (FK), `genre_id` (FK), `UNIQUE (user_id, genre_id)`.
-- **`user_onboarding_movie_responses`**: `id` (PK), `survey_id` (FK), `user_id` (FK), `movie_id` (FK), `seen` (`TINYINT(1)`), `liked` (`TINYINT(1) NULL`), `UNIQUE (user_id, movie_id)`.
-- **`user_rejected_movies`**: `user_id` (FK), `movie_id` (FK), `rejected_at`, `PK (user_id, movie_id)`.
-- **`user_vectors`**: `user_id` (PK, FK → `users.id`), `vector` (`MEDIUMBLOB`), `vector_dim` (`SMALLINT UNSIGNED`, domyślnie `403`), `updated_at`.
+- **`ratings`**: `id` (PK), `user_id` (FK → `users.id` ON DELETE CASCADE), `movie_id` (FK → `movies.id` ON DELETE CASCADE), `rating` (`DECIMAL(3,1)`, `CHECK (rating >= 1.0 AND rating <= 10.0)`), `review_text` (`TEXT DEFAULT NULL`), `created_at`, `updated_at`, `UNIQUE KEY uq_user_movie (user_id, movie_id)`.
+- **`genres`**, **`movie_genres`**, **`actors`**, **`movie_actors`**, **`keywords`**, **`movie_keywords`** (`movie_tmdb_id` → `movies.tmdb_id`).
+- **`watch_providers`** & **`movie_watch_providers`** *(migracja 005)*: dostępność streamingowa (`flatrate`, `rent`, `buy`).
+- **`user_onboarding_surveys`**, **`user_onboarding_genres`**, **`user_onboarding_movie_responses`** (`seen`, `liked`, `reaction_score` `-2..+2` z migracji 010), **`user_rejected_movies`**, **`user_vectors`** (`MEDIUMBLOB`, 403D).
+- **`friendships`** *(migracja 007)*: relacje znajomości (`user_low_id`, `user_high_id`, `requester_id`, `addressee_id`, `status`).
+- **`watch_groups`** *(migracje 007, 010)*: grupy stałe i lobby tymczasowe (`name`, `invite_code`, `is_temporary`, `created_by`, `current_movie_id`, `current_match_percent`, `current_match_reason`, `current_movies_json`, `current_movie_picked_by`, `current_movie_updated_at`, `state_version`, `last_activity_at`).
+- **`group_members`**, **`group_member_requests`**, **`group_invitations`** *(migracja 009)*, **`group_rejected_movies`** (`rejected_by_user_id`).
+- **`daily_game_puzzles`**, **`daily_game_plays`**, **`daily_game_guesses`** *(migracja 006)*: codzienna gra „Film dnia”.
 
 ### Krytyczne zasady SQL
 1. **Pułapka `JOIN`-ów:**
@@ -152,9 +151,8 @@ Nie implementuj funkcji z przyszłych sprintów ani odrzuconych wymagań, chyba 
 | Sprint | Wymagania w zakresie |
 | :--- | :--- |
 | **Sprint 1 (ukończony)** | **FR-02** Rejestracja, **FR-03** Logowanie + wylogowanie, **FR-04** Katalog/wyszukiwarka filmów + ocenianie (`1.0–10.0`, krok `0.1`), `app/config/`, `app/templates/`, `database/schema.sql` i `seed_sample.sql`. |
-| **Sprint 2 (aktualny: 29.11–04.12)** | **Zrealizowane:** Mikroserwis ML (`ml-service/`) + migracja `004` (`user_onboarding_*`, `user_rejected_movies`, `user_vectors`), **SCRUM-19 (FR-01)** Początkowa ankieta preferencji (`app/survey.php`), **SCRUM-21 (FR-09)** Filtrowanie katalogu po gatunkach + filtr „Tylko nieocenione” (`app/movies.php`, `app/index.php`), **SCRUM-14 (FR-08)** Ranking własnych ocen (`app/ranking.php`, `app/delete_rating.php`), **SCRUM-15 (FR-11)** Rekomendacje indywidualne (`app/index.php` podgląd Top 4, `app/recommendations.php` pełna lista, `app/api/recommendation.php`, `app/api/reject_movie.php`, `app/config/ml_client.php`). |
-| **Sprint 3** | **FR-07** Grupy stałe i tymczasowe (6h nieaktywności), **FR-06** Dołączanie linkiem 1-kliknięciem, **FR-13** Zarządzanie grupą przez admina, **FR-10** Rekomendacje grupowe (wspólny widok przez JS polling), **NFR** (HTTPS, codzienny backup `mysqldump`, 24h na cofnięcie usunięcia konta, wydajność `< 3s` dla 10 użytkowników). |
-| **v1.2 (Could Have — opcjonalnie)** | **FR-05** Znajomi (nazwa użytkownika / kod znajomego). |
+| **Sprint 2 (ukończony)** | Mikroserwis ML (`ml-service/`) + migracja `004`, **FR-01** Ankieta preferencji (`app/survey.php`, rozszerzona o 5-stopniową skalę `reaction_score` i wymuszanie przez sesję w `auth.php`), **FR-09** Filtrowanie po gatunkach + „Tylko nieocenione” (`app/movies.php`, `app/index.php`), **FR-08** Ranking ocen i „Moje recenzje” (`app/ranking.php`, `app/my_reviews.php`, `app/delete_rating.php`), **FR-11** Rekomendacje indywidualne (`app/index.php`, `app/recommendations.php`), platformy VOD (`005`) oraz gra „Film dnia” (`app/gra.php`, `006`). |
+| **Sprint 3 (zaimplementowany)** | **FR-07** Grupy stałe i tymczasowe lobby 6h (`app/groups.php`, `app/group.php`), **FR-06** Dołączanie kodem i linkiem 1-kliknięciem (`app/join_group.php`), **FR-13** Zarządzanie grupą, prośby i zaproszenia z potwierdzeniem (`app/group_manage.php`, migracje `007`, `009`), **FR-10** Rekomendacje grupowe — lista 5 filmów z plakatami i pollingiem (`app/api/group_match.php`, `app/api/group_state.php`, migracja `010`), **FR-05** Znajomi (`app/friends.php`), **System powiadomień** (dzwonek w `header.php`, `app/api/notifications.php`, `app/js/notifications.js`), weryfikacja e-mail `XXXX-XXXX` i reset hasła (`008`), uproszczona nawigacja (bez *Seriale* i *Kategorie*). Do finalizacji operacyjnej na serwerze: deploy nowej wersji kodu + restart `moviematch-ml` + weryfikacja HTTPS/backupów. |
 | **Won't Have (ZAKAZ)** | **FR-12** Koło fortuny — odrzucone z zakresu projektu. |
 
 ---

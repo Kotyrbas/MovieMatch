@@ -278,28 +278,53 @@ require __DIR__ . '/templates/header.php';
         </div>
 
         <fieldset class="grid gap-2.5">
-          <legend class="mb-1 text-sm text-muted">Rodzaj pokoju</legend>
-          <div class="grid gap-2.5 sm:grid-cols-2">
+          <legend class="mb-1 text-sm font-semibold text-ink">Wybierz rodzaj pokoju</legend>
+          <div class="grid gap-3 sm:grid-cols-2">
             <label class="group-type-card">
               <input type="radio" name="is_temporary" value="0" checked class="sr-only">
-              <span class="font-semibold text-ink">Grupa stała</span>
-              <span class="mt-0.5 text-xs text-muted">Bez limitu czasu. Zostajesz administratorem i zarządzasz uczestnikami.</span>
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <span class="group-type-icon">
+                    <svg class="icon size-5" aria-hidden="true"><use href="#icon-group"/></svg>
+                  </span>
+                  <span class="text-base font-bold text-ink">Grupa stała</span>
+                </div>
+                <span class="group-type-radio" aria-hidden="true"></span>
+              </div>
+              <span class="mt-2.5 text-xs leading-5 text-muted">Zostaje na koncie bez limitu czasu. Jako administrator zarządzasz członkami i zaproszeniami.</span>
+              <div class="mt-3 flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span class="rounded-md border border-line/80 bg-page/70 px-2 py-0.5 text-[0.7rem] font-semibold text-muted">Bez limitu czasu</span>
+                <span class="group-type-badge" aria-hidden="true">Wybrano</span>
+              </div>
             </label>
+
             <label class="group-type-card">
               <input type="radio" name="is_temporary" value="1" class="sr-only">
-              <span class="font-semibold text-ink">Tymczasowe lobby</span>
-              <span class="mt-0.5 text-xs text-muted">Szybkie dołączanie kodem lub linkiem. Wygasa po 6 godz. nieaktywności.</span>
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <span class="group-type-icon">
+                    <svg class="icon size-5" aria-hidden="true"><use href="#icon-clock"/></svg>
+                  </span>
+                  <span class="text-base font-bold text-ink">Tymczasowe lobby</span>
+                </div>
+                <span class="group-type-radio" aria-hidden="true"></span>
+              </div>
+              <span class="mt-2.5 text-xs leading-5 text-muted">Szybki pokój na jeden wieczór. Znajomi dołączają kodem lub linkiem, a pokój znika sam.</span>
+              <div class="mt-3 flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span class="rounded-md border border-line/80 bg-page/70 px-2 py-0.5 text-[0.7rem] font-semibold text-muted">Wygasa po 6 godz.</span>
+                <span class="group-type-badge" aria-hidden="true">Wybrano</span>
+              </div>
             </label>
           </div>
         </fieldset>
 
-        <p id="create-group-hint" class="text-xs text-muted">
-          Po utworzeniu automatycznie otrzymasz losowy kod i link zaproszeniowy do udostępnienia znajomym.
+        <p id="create-group-hint" class="rounded-xl border border-line/70 bg-page/60 px-3.5 py-2.5 text-xs leading-5 text-muted">
+          Wybrano: <strong class="text-ink">Grupa stała</strong> — zostaje na koncie bez limitu czasu, a po utworzeniu dostaniesz też kod i link zaproszeniowy.
         </p>
 
         <div class="mt-1 grid grid-cols-2 gap-2.5">
           <button type="button" id="cancel-create-group-dialog" class="action action-outline min-h-12">Anuluj</button>
-          <button type="submit" class="action action-primary min-h-12">Utwórz grupę</button>
+          <button type="submit" id="submit-create-group-btn" class="action action-primary min-h-12">Utwórz grupę stałą</button>
         </div>
       </form>
     </dialog>

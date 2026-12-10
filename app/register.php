@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/movies_repository.php';
 require_once __DIR__ . '/config/account_security.php';
 require_once __DIR__ . '/config/email_validator.php';
 require_once __DIR__ . '/config/rate_limiter.php';
@@ -10,11 +11,21 @@ require_once __DIR__ . '/config/bot_protection.php';
 
 start_session();
 
-if (is_logged_in()) {
-    if (wants_json()) {
-        json_response(['ok' => true, 'redirect' => 'movies.php']);
+$existingUser = current_user();
+if ($existingUser !== null) {
+    $redirectTarget = 'movies.php';
+    try {
+        $pdoCheck = get_db();
+        if (!is_onboarding_completed($pdoCheck, $existingUser['id'])) {
+            $redirectTarget = 'survey.php';
+        }
+    } catch (PDOException $e) {
+        error_log('MovieMatch register.php onboarding check error: ' . $e->getMessage());
     }
-    header('Location: movies.php');
+    if (wants_json()) {
+        json_response(['ok' => true, 'redirect' => $redirectTarget]);
+    }
+    header('Location: ' . $redirectTarget);
     exit;
 }
 

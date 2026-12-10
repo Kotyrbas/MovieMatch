@@ -441,7 +441,8 @@ Otwórz w przeglądarce: **`http://127.0.0.1:8001/docs`** — można tam przetes
 - **Kolejność zapisu i `/recompute`:** Zawsze najpierw wykonaj `COMMIT` w MariaDB (zapis oceny/ankiety), a **dopiero potem** wywołaj `POST /ml/users/{id}/recompute`. W przeciwnym razie mikroserwis odczyta stare dane sprzed transakcji!
 - **Co jeśli PHP ma otwartą transakcję przy `reject_movie.php`?** Tak samo — najpierw zapisz odrzucenie w `user_rejected_movies` i zatwierdź zapis, dopiero potem poproś o kolejną rekomendację przez `GET /ml/users/{id}/recommend`.
 - **Jak działa ankieta z filmami (`user_onboarding_movie_responses`)?**
-  - `seen = 1, liked = 1` → film wzmacnia profil **na plus** i jest wykluczany z rekomendacji (już obejrzany).
-  - `seen = 1, liked = 0` → film odpycha profil **na minus** i jest wykluczany z rekomendacji.
-  - `seen = 0, liked = NULL` → nie wpływa na wektor i **pozostaje** w puli możliwych rekomendacji.
+  - `seen = 1, liked = 1` → film wzmacnia profil **na plus** i jest wykluczany z rekomendacji (już obejrzany). Od migracji `010` kolumna `reaction_score` różnicuje siłę wpływu: `2` (*Bardzo mi się podobał*) = waga `+4.0`, `1` (*Podobał mi się*) = waga `+2.0`.
+  - `seen = 1, liked = 0` → film odpycha profil **na minus** i jest wykluczany z rekomendacji. Od migracji `010`: `-1` (*Nie podobał mi się*) = waga `-2.0`, `-2` (*Bardzo mi się nie podobał*) = waga `-4.0`.
+  - `seen = 0, liked = NULL` (`reaction_score = 0`, *Nie oglądałem / nie mam zdania*) → nie wpływa na wektor i **pozostaje** w puli możliwych rekomendacji.
+  - Dla starszych rekordów z `reaction_score IS NULL` zachowywana jest domyślna waga `±2.5`.
 - **Dodano nowe filmy do bazy `movies`:** trzeba raz uruchomić na serwerze `build_embeddings.py` i zrestartować usługę (`sudo systemctl restart moviematch-ml`) — szczegóły administracyjne w [`ml-service/README.md`](../ml-service/README.md).

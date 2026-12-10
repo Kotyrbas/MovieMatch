@@ -53,7 +53,8 @@ if (!verify_csrf($csrfToken)) {
 }
 
 $rawMode = isset($payload['mode']) && is_string($payload['mode']) ? trim($payload['mode']) : 'next';
-$mode = in_array($rawMode, ['match', 'next', 'random', 'reset'], true) ? $rawMode : 'next';
+$mode = in_array($rawMode, ['match', 'next', 'random', 'reset', 'dismiss_one'], true) ? $rawMode : 'next';
+$dismissMovieId = isset($payload['movie_id']) && is_numeric($payload['movie_id']) ? (int) $payload['movie_id'] : null;
 
 if ($groupId <= 0) {
     $errMsg = 'Nieprawidłowy identyfikator grupy.';
@@ -67,7 +68,7 @@ if ($groupId <= 0) {
 
 try {
     $pdo = get_db();
-    $result = pick_group_movie($pdo, $groupId, $user['id'], $mode);
+    $result = pick_group_movie($pdo, $groupId, $user['id'], $mode, $dismissMovieId);
 
     if ($isJson) {
         if (!$result['ok']) {

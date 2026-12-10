@@ -40,7 +40,11 @@ $flashNotice = get_flash('group_notice');
 $flashError = get_flash('group_error');
 
 $groupInfo = $roomState['group'] ?? null;
-$currentMovie = $roomState['current_movie'] ?? null;
+$currentMovies = is_array($roomState['current_movies'] ?? null) ? $roomState['current_movies'] : [];
+if ($currentMovies === [] && !empty($roomState['current_movie'])) {
+    $currentMovies = [$roomState['current_movie']];
+}
+$pickedByUsername = $roomState['picked_by'] ?? ($currentMovies[0]['picked_by'] ?? null);
 $members = $roomState['members'] ?? [];
 $pendingRequests = $roomState['pending_requests'] ?? [];
 $pendingInvitations = $roomState['pending_invitations'] ?? [];
@@ -139,82 +143,128 @@ require __DIR__ . '/templates/header.php';
               </span>
             </div>
 
-            <!-- Karta dobranego filmu -->
-            <div id="group-movie-card"<?= $currentMovie === null ? ' hidden' : '' ?>>
-              <div class="relative grid aspect-[16/9] place-items-center overflow-hidden bg-raised">
-                <div
-                  id="group-movie-poster-fallback"
-                  class="grid justify-items-center gap-2 text-sm text-muted"
-                  <?= ($currentMovie !== null && !empty($currentMovie['poster'])) ? ' hidden' : '' ?>
-                >
-                  <svg class="icon size-10 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
-                  Brak plakatu
-                </div>
-                <img
-                  id="group-movie-poster"
-                  src="<?= ($currentMovie !== null && !empty($currentMovie['poster'])) ? e((string) $currentMovie['poster']) : '' ?>"
-                  alt=""
-                  width="640"
-                  height="360"
-                  class="movie-poster"
-                  <?= ($currentMovie !== null && !empty($currentMovie['poster'])) ? '' : ' hidden' ?>
-                >
-              </div>
-
-              <div class="p-4 sm:p-5 lg:p-6">
-                <p id="group-movie-match" class="text-sm font-semibold text-match lg:text-base">
-                  <?php if ($currentMovie !== null): ?>
-                    <?= e(!empty($currentMovie['match']) ? 'Wspólne dopasowanie · ' . $currentMovie['match'] : 'Wspólne dopasowanie') ?>
-                  <?php endif; ?>
-                </p>
-                <h3 id="group-movie-title" class="mt-1 text-2xl font-bold leading-tight tracking-tight wrap-anywhere lg:text-3xl">
-                  <?= $currentMovie !== null ? e((string) $currentMovie['title']) : '' ?>
-                </h3>
-                <p id="group-movie-meta" class="mt-1 text-sm text-muted lg:text-base">
-                  <?= $currentMovie !== null ? e((string) ($currentMovie['meta'] ?? '')) : '' ?>
-                </p>
-                <p id="group-movie-reason" class="mt-1 text-xs text-muted lg:text-sm">
-                  <?php if ($currentMovie !== null): ?>
-                    <?= e((string) ($currentMovie['reason'] ?? 'Dopasowane wspólnie dla grupy')) ?>
-                    <?php if (!empty($currentMovie['picked_by'])): ?>
-                      · Dobrał(a): <?= e((string) $currentMovie['picked_by']) ?>
+            <!-- Lista 5 dobranych filmów z plakatami -->
+            <div id="group-movie-card" class="p-4 sm:p-5"<?= $currentMovies === [] ? ' hidden' : '' ?>>
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3">
+                <p id="group-movies-subtitle" class="text-xs font-semibold text-muted sm:text-sm">
+                  <?php if ($currentMovies !== []): ?>
+                    <?= e('Top ' . count($currentMovies) . ' propozycji dla grupy') ?>
+                    <?php if (!empty($pickedByUsername)): ?>
+                      · Dobrał(a): <?= e((string) $pickedByUsername) ?>
                     <?php endif; ?>
                   <?php endif; ?>
                 </p>
+                <span id="group-rejected-counter" class="rounded-full bg-raised px-2.5 py-0.5 text-xs text-muted"<?= $groupInfo['rejected_count'] <= 0 ? ' hidden' : '' ?>>
+                  Odrzucone: <?= e((string) $groupInfo['rejected_count']) ?>
+                </span>
+              </div>
 
-                <div class="mt-5 grid gap-2.5 sm:grid-cols-2">
-                  <form action="api/group_match.php" method="post" data-group-match-form="next" class="contents">
-                    <?= csrf_field() ?>
-                    <input type="hidden" name="group_id" value="<?= e((string) $groupInfo['id']) ?>">
-                    <input type="hidden" name="mode" value="next">
-                    <button type="submit" id="btn-group-match-next" class="action action-primary min-h-12 w-full sm:col-span-2 lg:min-h-13">
-                      Dopasuj inny film
-                    </button>
-                  </form>
+              <ol id="group-movies-list" class="grid gap-3" aria-label="Proponowane filmy dla grupy">
+                <?php foreach ($currentMovies as $idx => $movie): ?>
+                  <?php
+                  $hasPoster = !empty($movie['poster']);
+                  $detailsUrl = (string) ($movie['details_url'] ?? ('movie.php?id=' . (int) $movie['id']));
+                  $rankNum = (int) ($movie['rank'] ?? ($idx + 1));
+                  ?>
+                  <li class="flex flex-col gap-3 rounded-xl border border-line bg-raised/70 p-3 sm:flex-row sm:items-center sm:gap-4">
+                    <div class="flex min-w-0 flex-1 items-start gap-3">
+                      <a
+                        href="<?= e($detailsUrl) ?>"
+                        class="relative grid aspect-[2/3] w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-page sm:w-20"
+                        tabindex="-1"
+                        aria-hidden="true"
+                      >
+                        <span class="px-1 text-center text-[0.65rem] text-muted" data-poster-fallback<?= $hasPoster ? ' hidden' : '' ?>>Brak plakatu</span>
+                        <?php if ($hasPoster): ?>
+                          <img
+                            src="<?= e((string) $movie['poster']) ?>"
+                            alt=""
+                            width="80"
+                            height="120"
+                            loading="lazy"
+                            decoding="async"
+                            class="movie-poster"
+                            data-poster
+                          >
+                        <?php endif; ?>
+                        <span class="absolute top-1 left-1 rounded-md bg-page/85 px-1.5 py-0.5 text-[0.6875rem] font-bold text-focus">#<?= e((string) $rankNum) ?></span>
+                      </a>
 
-                  <form action="api/group_match.php" method="post" data-group-match-form="random" class="contents">
-                    <?= csrf_field() ?>
-                    <input type="hidden" name="group_id" value="<?= e((string) $groupInfo['id']) ?>">
-                    <input type="hidden" name="mode" value="random">
-                    <button type="submit" id="btn-group-match-random" class="action action-outline min-h-11 w-full text-sm">
-                      <svg class="icon size-4" aria-hidden="true"><use href="#icon-shuffle"/></svg>
-                      Losuj z dopasowanych
-                    </button>
-                  </form>
+                      <div class="min-w-0 flex-1">
+                        <?php if (!empty($movie['match'])): ?>
+                          <p class="text-xs font-semibold text-match sm:text-sm"><?= e((string) $movie['match']) ?></p>
+                        <?php endif; ?>
+                        <h3 class="mt-0.5 text-base font-bold leading-snug wrap-anywhere sm:text-lg">
+                          <a href="<?= e($detailsUrl) ?>" class="hover:underline"><?= e((string) $movie['title']) ?></a>
+                        </h3>
+                        <?php if (!empty($movie['meta'])): ?>
+                          <p class="mt-0.5 text-xs text-muted sm:text-sm"><?= e((string) $movie['meta']) ?></p>
+                        <?php endif; ?>
+                        <?php if (!empty($movie['reason'])): ?>
+                          <p class="mt-1 text-xs text-muted/85"><?= e((string) $movie['reason']) ?></p>
+                        <?php endif; ?>
+                      </div>
+                    </div>
 
-                  <a
-                    id="group-movie-details-link"
-                    href="<?= $currentMovie !== null ? e((string) $currentMovie['details_url']) : '#' ?>"
+                    <div class="flex shrink-0 items-center gap-2 sm:flex-col sm:items-stretch">
+                      <a href="<?= e($detailsUrl) ?>" class="action action-outline min-h-9 flex-1 px-3 text-xs sm:flex-none">Szczegóły</a>
+                      <form action="api/group_match.php" method="post" data-group-dismiss-form="<?= e((string) (int) $movie['id']) ?>">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="group_id" value="<?= e((string) $groupInfo['id']) ?>">
+                        <input type="hidden" name="mode" value="dismiss_one">
+                        <input type="hidden" name="movie_id" value="<?= e((string) (int) $movie['id']) ?>">
+                        <button
+                          type="submit"
+                          class="action min-h-9 w-full border border-line bg-page/60 px-2.5 text-xs text-muted hover:border-error/70 hover:text-error"
+                          title="Odrzuć ten film i dobierz inny"
+                        >
+                          <svg class="icon size-3.5" aria-hidden="true"><use href="#icon-close"/></svg>
+                          Odrzuć
+                        </button>
+                      </form>
+                    </div>
+                  </li>
+                <?php endforeach; ?>
+              </ol>
+
+              <div class="mt-4 grid gap-2.5 border-t border-line/70 pt-4 sm:grid-cols-2">
+                <form action="api/group_match.php" method="post" data-group-match-form="next" class="contents">
+                  <?= csrf_field() ?>
+                  <input type="hidden" name="group_id" value="<?= e((string) $groupInfo['id']) ?>">
+                  <input type="hidden" name="mode" value="next">
+                  <button type="submit" id="btn-group-match-next" class="action action-primary min-h-12 w-full sm:col-span-2 lg:min-h-13">
+                    Dobierz 5 innych filmów
+                  </button>
+                </form>
+
+                <form action="api/group_match.php" method="post" data-group-match-form="random" class="contents">
+                  <?= csrf_field() ?>
+                  <input type="hidden" name="group_id" value="<?= e((string) $groupInfo['id']) ?>">
+                  <input type="hidden" name="mode" value="random">
+                  <button type="submit" id="btn-group-match-random" class="action action-outline min-h-11 w-full text-sm">
+                    <svg class="icon size-4" aria-hidden="true"><use href="#icon-shuffle"/></svg>
+                    Losuj 5 z dopasowanych
+                  </button>
+                </form>
+
+                <form action="api/group_match.php" method="post" data-group-match-form="reset" class="contents">
+                  <?= csrf_field() ?>
+                  <input type="hidden" name="group_id" value="<?= e((string) $groupInfo['id']) ?>">
+                  <input type="hidden" name="mode" value="reset">
+                  <button
+                    type="submit"
+                    id="btn-group-match-reset-inline"
                     class="action action-outline min-h-11 w-full text-sm"
+                    <?= $groupInfo['rejected_count'] <= 0 ? ' hidden' : '' ?>
                   >
-                    Pokaż szczegóły filmu
-                  </a>
-                </div>
+                    Resetuj odrzucone
+                  </button>
+                </form>
               </div>
             </div>
 
             <!-- Stan pusty / przed pierwszym doborem lub po wyczerpaniu puli -->
-            <div id="group-movie-empty" class="p-6 text-center sm:p-8"<?= $currentMovie !== null ? ' hidden' : '' ?>>
+            <div id="group-movie-empty" class="p-6 text-center sm:p-8"<?= $currentMovies !== [] ? ' hidden' : '' ?>>
               <span class="mx-auto grid size-14 place-items-center rounded-2xl bg-raised text-accent">
                 <svg class="icon size-8" aria-hidden="true"><use href="#icon-film"/></svg>
               </span>
@@ -223,8 +273,8 @@ require __DIR__ . '/templates/header.php';
               </h3>
               <p id="group-movie-empty-desc" class="mx-auto mt-1.5 max-w-md text-sm text-muted">
                 <?= $groupInfo['rejected_count'] > 0
-                    ? 'Zresetuj listę odrzuconych filmów w tej grupie, aby ponownie dobrać wspólny tytuł.'
-                    : 'Algorytm połączy preferencje wszystkich uczestników pokoju i wykluczy obejrzane już tytuły.' ?>
+                    ? 'Zresetuj listę odrzuconych filmów w tej grupie, aby ponownie dobrać listę 5 wspólnych tytułów.'
+                    : 'Algorytm połączy preferencje wszystkich uczestników pokoju i zaproponuje listę 5 najlepiej dopasowanych filmów.' ?>
               </p>
 
               <div class="mx-auto mt-5 grid max-w-sm gap-2.5">
@@ -238,7 +288,7 @@ require __DIR__ . '/templates/header.php';
                     class="action action-primary min-h-12 w-full"
                     <?= $groupInfo['rejected_count'] > 0 ? ' hidden' : '' ?>
                   >
-                    Dopasuj film dla grupy
+                    Dobierz 5 filmów dla grupy
                   </button>
                 </form>
 

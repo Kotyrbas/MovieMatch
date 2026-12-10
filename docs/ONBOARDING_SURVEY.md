@@ -4,11 +4,11 @@ Po pierwszym logowaniu ankieta SCRUM‑19 prowadzi do wyboru ulubionych gatunkó
 
 ## Ankieta w aplikacji PHP
 
-1. Zaloguj się na konto z nieukończoną ankietą. [login.php](../app/login.php) przekieruje do [survey.php](../app/survey.php). Gość otwierający ankietę trafia do logowania. Po zakończeniu ankiety logowanie prowadzi na Start lub pod zwalidowany adres `next`, a ponowne wejście na ankietę prowadzi na Start.
-2. Wybierz co najmniej trzy gatunki. PHP podaje lokalne identyfikatory `genres.id` i polskie nazwy posortowane alfabetycznie. Formularz ma token CSRF. Przy wyłączonym JavaScripcie można zapisać same gatunki.
-3. „Dalej” wywołuje `GET survey.php?sample_movies=1&genres[]=...`. Backend wybiera maksymalnie sześć unikalnych filmów należących do co najmniej jednego wybranego gatunku. Kolejność to liczba głosów malejąco, następnie ocena ważona (z oceną średnią jako wartością zapasową) malejąco i identyfikator rosnąco. Za dobór odpowiada [repozytorium filmów](../app/config/movies_repository.php).
-4. [survey.js](../app/js/survey.js) wysyła do `survey.php` formularz z `csrf_token`, `genre_ids[]` i opcjonalnymi `movie_responses[movie_id]`. Wartości to `liked`, `disliked` i `unseen`. Można zmienić odpowiedzi, je usunąć albo zapisać same gatunki. Błąd wczytania listy pozwala ponowić próbę lub zapisać gatunki.
-5. PHP waliduje gatunki i zapisuje wybory oraz stan ankiety w jednej transakcji. Po zapisie wywołuje przeliczenie wektora przez usługę ML z krótkim limitem czasu. Awaria ML nie cofa zapisu. Start wyświetla jednorazowe potwierdzenie. [Migracja 004](../database/migrations/004_sprint2_ml_and_onboarding.sql) · [Kontrakt ML](ML_API.md)
+1. Po rejestracji, weryfikacji adresu e-mail ([verify_email.php](../app/verify_email.php)) lub logowaniu ([login.php](../app/login.php)) na konto z nieukończoną ankietą użytkownik trafia do [survey.php](../app/survey.php). Dodatkowo `enforce_onboarding_survey_for_session_user()` w [auth.php](../app/config/auth.php) pilnuje ukończenia ankiety na wszystkich podstronach — zamknięcie przeglądarki lub ręczne wpisanie innego adresu nie pomija ankiety (docelowy adres jest zapamiętywany w `$_SESSION['onboarding_next']`). Gość otwierający ankietę trafia do logowania, a konto z ukończoną ankietą wraca na Start.
+2. Wybierz co najmniej trzy gatunki. PHP podaje lokalne identyfikatory `genres.id` i polskie nazwy posortowane alfabetycznie. Formularz ma token CSRF, a [survey.js](../app/js/survey.js) zapisuje robocze wybory w `localStorage` (`moviematch:surveyDraft:<userId>`), dzięki czemu powrót po zamknięciu karty odtwarza zaznaczenia. Na dole widoku dostępna jest też opcja wylogowania. Przy wyłączonym JavaScripcie można zapisać same gatunki.
+3. „Dalej” wywołuje `GET survey.php?sample_movies=1&genres[]=...`. Backend wybiera po **5 najpopularniejszych unikalnych filmów** z każdego wybranego gatunku (np. 3 gatunki = 15 filmów), grupowanych pod nazwą gatunku. Kolejność to liczba głosów malejąco, następnie ocena ważona (z oceną średnią jako wartością zapasową) malejąco i identyfikator rosnąco. Za dobór odpowiada [repozytorium filmów](../app/config/movies_repository.php).
+4. [survey.js](../app/js/survey.js) i [survey-movie-options.js](../app/js/survey-movie-options.js) udostępniają **5-stopniową skalę opinii** przy każdym filmie (`movie_responses[movie_id]`): `very_liked` (*Bardzo mi się podobał*), `liked` (*Podobał mi się*), `disliked` (*Nie podobał mi się*), `very_disliked` (*Bardzo mi się nie podobał*) oraz `unseen` (*Nie oglądałem / nie mam zdania*). Można zmienić odpowiedzi, je usunąć albo zapisać same gatunki.
+5. PHP waliduje gatunki i zapisuje wybory, stan ankiety oraz kolumnę `reaction_score` (`-2..+2`) w jednej transakcji. Po zapisie wywołuje przeliczenie wektora przez usługę ML z krótkim limitem czasu (wagi ML: `+4.0 / +2.0 / -2.0 / -4.0`, z zachowaniem wstecznej zgodności `seen` / `liked`). Awaria ML nie cofa zapisu. [Migracja 004](../database/migrations/004_sprint2_ml_and_onboarding.sql) · [Migracja 010](../database/migrations/010_survey_scale_and_group_list.sql) · [Kontrakt ML](ML_API.md)
 
 ## Uruchomienie demonstracji
 
@@ -37,12 +37,14 @@ py -m http.server 8000 --bind 127.0.0.1 --directory app
 - [movie-genres.js](../app/js/movie-genres.js) udostępnia demonstracyjnej ankiecie i katalogowi 19 gatunków. [survey-movies.js](../app/js/survey-movies.js) zawiera 30 filmów z [danych startowych](../database/seed_sample.sql), z oryginalnymi `movies.id` i relacjami `movie_genres`. Demo pokazuje filmy pasujące do co najmniej jednego wybranego gatunku w kolejności danych startowych.
 - `localStorage` zapisuje pod kluczem `moviematch:demo-survey` znacznik `is_completed`, datę `completed_at`, listę `genre_ids` i `movie_responses`.
 
-| Odpowiedź | `seen` | `liked` |
-| --- | ---: | ---: |
-| Podobał mi się | `1` | `1` |
-| Nie podobał mi się | `1` | `0` |
-| Nie oglądałem | `0` | `null` |
-| Pominięta odpowiedź | — | — |
+| Odpowiedź | Wartość formularza | `seen` | `liked` | `reaction_score` | Waga ML |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Bardzo mi się podobał | `very_liked` | `1` | `1` | `2` | `+4.0` |
+| Podobał mi się | `liked` | `1` | `1` | `1` | `+2.0` |
+| Nie podobał mi się | `disliked` | `1` | `0` | `-1` | `-2.0` |
+| Bardzo mi się nie podobał | `very_disliked` | `1` | `0` | `-2` | `-4.0` |
+| Nie oglądałem / nie mam zdania | `unseen` | `0` | `null` | `0` | `0` *(nie wyklucza)* |
+| Pominięta odpowiedź | — | — | — | — | — |
 
 Zapis obejmuje tylko udzielone odpowiedzi z identyfikatorem `movie_id`. Oceny liczbowe pozostają częścią [FR‑04](MOVIE_RATING.md).
 
