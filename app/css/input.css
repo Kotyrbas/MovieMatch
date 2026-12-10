@@ -2,6 +2,7 @@
 @source "../index.html";
 @source "../*.php";
 @source "../templates";
+@source "../config";
 @source "../pages";
 @source "../js";
 

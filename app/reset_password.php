@@ -65,13 +65,9 @@ try {
                 }
             }
 
-            $passwordLen = utf8_strlen($password);
-            if ($password === '') {
-                $errors['password'] = 'Podaj nowe hasło.';
-            } elseif ($passwordLen < 8) {
-                $errors['password'] = 'Hasło musi mieć co najmniej 8 znaków.';
-            } elseif ($passwordLen > 128) {
-                $errors['password'] = 'Hasło jest zbyt długie.';
+            $passwordError = validate_strong_password($password, null, 'Podaj nowe hasło.');
+            if ($passwordError !== null) {
+                $errors['password'] = $passwordError;
             }
 
             if ($confirmation === '') {
@@ -114,6 +110,7 @@ $statusClass = match ($statusTone) {
 };
 
 $pageTitle = 'Ustaw nowe hasło — MovieMatch';
+$authExtraScripts = ['js/password-policy.js'];
 $authScript = 'js/verify-code.js';
 require __DIR__ . '/templates/auth_header.php';
 ?>
@@ -189,7 +186,7 @@ require __DIR__ . '/templates/auth_header.php';
               id="reset-password"
               name="password"
               type="password"
-              minlength="8"
+              minlength="26"
               maxlength="128"
               autocomplete="new-password"
               class="auth-input"
@@ -198,6 +195,7 @@ require __DIR__ . '/templates/auth_header.php';
               <?= $errors['password'] !== '' ? 'aria-invalid="true"' : '' ?>
             >
             <p id="reset-password-error" class="mt-1.5 text-sm leading-5 text-error"<?= $errors['password'] === '' ? ' hidden' : '' ?>><?= e($errors['password']) ?></p>
+            <?= render_password_requirements_html('reset-password') ?>
           </div>
 
           <div>
@@ -206,7 +204,7 @@ require __DIR__ . '/templates/auth_header.php';
               id="reset-password-confirm"
               name="password_confirm"
               type="password"
-              minlength="8"
+              minlength="26"
               maxlength="128"
               autocomplete="new-password"
               class="auth-input"

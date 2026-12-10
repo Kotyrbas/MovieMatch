@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 $pageTitle = $pageTitle ?? 'MovieMatch';
 $authScript = $authScript ?? '';
+$authExtraScripts = isset($authExtraScripts) && is_array($authExtraScripts) ? $authExtraScripts : [];
 ?>
 <!doctype html>
 <html lang="pl" class="scroll-pb-4">
@@ -12,6 +13,11 @@ $authScript = $authScript ?? '';
   <meta name="theme-color" content="#101116">
   <title><?= e($pageTitle) ?></title>
   <link rel="stylesheet" href="css/output.css">
+  <?php foreach ($authExtraScripts as $extraScript): ?>
+    <?php if (is_string($extraScript) && $extraScript !== ''): ?>
+      <script src="<?= e($extraScript) ?>" defer></script>
+    <?php endif; ?>
+  <?php endforeach; ?>
   <?php if ($authScript !== ''): ?>
     <script src="<?= e($authScript) ?>" defer></script>
   <?php endif; ?>

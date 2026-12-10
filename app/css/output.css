@@ -380,6 +380,9 @@
   .hidden {
     display: none;
   }
+  .inline {
+    display: inline;
+  }
   .inline-flex {
     display: inline-flex;
   }
@@ -1152,6 +1155,9 @@
   }
   .text-\[1\.1875rem\] {
     font-size: 1.1875rem;
+  }
+  .text-\[11px\] {
+    font-size: 11px;
   }
   .text-\[clamp\(0\.9375rem\,4\.45vw\,1\.125rem\)\] {
     font-size: clamp(0.9375rem, 4.45vw, 1.125rem);

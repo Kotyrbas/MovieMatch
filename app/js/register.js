@@ -25,7 +25,14 @@ function validationMessage(field) {
     }
   } else if (field === password) {
     if (password.validity.valueMissing) return "Podaj hasło.";
-    if (isPhpForm && password.value.length < 8) return "Hasło musi mieć co najmniej 8 znaków.";
+    if (isPhpForm && window.MovieMatchPasswordPolicy) {
+      return window.MovieMatchPasswordPolicy.errorMessage(
+        password.value,
+        form.dataset.currentYear,
+        "Podaj hasło."
+      );
+    }
+    if (isPhpForm && password.value.length < 26) return "Hasło nie spełnia wymagań bezpieczeństwa.";
   } else if (field === confirmation) {
     if (confirmation.validity.valueMissing) return "Powtórz hasło.";
     if (confirmation.value !== password.value) return "Hasła muszą być identyczne.";
