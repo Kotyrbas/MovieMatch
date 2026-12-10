@@ -10,6 +10,82 @@ require_once __DIR__ . '/ml_client.php';
 const TEMP_GROUP_TTL_HOURS = 6;
 const GROUP_INVITE_CODE_LENGTH = 8;
 const GROUP_INVITE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const GROUP_MATCH_LIST_SIZE = 5;
+
+/**
+ * Sprawdza raz na żądanie, czy tabela watch_groups ma kolumnę current_movies_json (migracja 010).
+ */
+function watch_groups_has_movies_json_column(PDO $pdo): bool
+{
+    static $hasColumn = null;
+    if ($hasColumn !== null) {
+        return $hasColumn;
+    }
+
+    $hasColumn = false;
+    try {
+        $stmt = $pdo->query("SHOW COLUMNS FROM watch_groups LIKE 'current_movies_json'");
+        $hasColumn = $stmt->fetch() !== false;
+    } catch (PDOException $exception) {
+        error_log('MovieMatch watch_groups_has_movies_json_column error: ' . $exception->getMessage());
+    }
+
+    return $hasColumn;
+}
+
+/**
+ * Parsuje zapisaną listę proponowanych filmów grupy z kolumny current_movies_json
+ * (z fallbackiem na pojedynczy current_movie_id dla zgodności wstecznej).
+ *
+ * @return list<array{movie_id: int, match_percent: ?int, reason: ?string}>
+ */
+function parse_group_current_movies_raw(
+    ?string $json,
+    ?int $fallbackMovieId = null,
+    ?int $fallbackMatchPercent = null,
+    ?string $fallbackReason = null
+): array {
+    $items = [];
+    $seenIds = [];
+
+    if ($json !== null && trim($json) !== '') {
+        $decoded = json_decode($json, true);
+        if (is_array($decoded)) {
+            foreach ($decoded as $entry) {
+                if (!is_array($entry) || !isset($entry['movie_id']) || !is_numeric($entry['movie_id'])) {
+                    continue;
+                }
+                $mid = (int) $entry['movie_id'];
+                if ($mid <= 0 || isset($seenIds[$mid])) {
+                    continue;
+                }
+                $seenIds[$mid] = true;
+                $items[] = [
+                    'movie_id' => $mid,
+                    'match_percent' => isset($entry['match_percent']) && is_numeric($entry['match_percent'])
+                        ? max(0, min(100, (int) round((float) $entry['match_percent'])))
+                        : null,
+                    'reason' => isset($entry['reason']) && is_string($entry['reason']) && trim($entry['reason']) !== ''
+                        ? utf8_substr(trim($entry['reason']), 0, 255)
+                        : null,
+                ];
+                if (count($items) >= GROUP_MATCH_LIST_SIZE) {
+                    break;
+                }
+            }
+        }
+    }
+
+    if ($items === [] && $fallbackMovieId !== null && $fallbackMovieId > 0) {
+        $items[] = [
+            'movie_id' => $fallbackMovieId,
+            'match_percent' => $fallbackMatchPercent,
+            'reason' => $fallbackReason,
+        ];
+    }
+
+    return $items;
+}
 
 /**
  * Usuwa wygasłe grupy tymczasowe (nieaktywne dłużej niż 6 godzin).
@@ -363,7 +439,10 @@ function fetch_group_membership(PDO $pdo, int $groupId, int $userId): ?array
 
     purge_expired_temporary_groups($pdo);
 
-    $stmt = $pdo->prepare('
+    $hasMoviesJson = watch_groups_has_movies_json_column($pdo);
+    $selectMoviesJson = $hasMoviesJson ? 'g.current_movies_json,' : 'NULL AS current_movies_json,';
+
+    $stmt = $pdo->prepare("
         SELECT
             g.id,
             g.name,
@@ -373,6 +452,7 @@ function fetch_group_membership(PDO $pdo, int $groupId, int $userId): ?array
             g.current_movie_id,
             g.current_match_percent,
             g.current_match_reason,
+            $selectMoviesJson
             g.current_movie_picked_by,
             g.current_movie_updated_at,
             g.state_version,
@@ -383,7 +463,7 @@ function fetch_group_membership(PDO $pdo, int $groupId, int $userId): ?array
         INNER JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = ?
         WHERE g.id = ?
         LIMIT 1
-    ');
+    ");
     $stmt->execute([$userId, $groupId]);
     $row = $stmt->fetch();
 
@@ -391,15 +471,26 @@ function fetch_group_membership(PDO $pdo, int $groupId, int $userId): ?array
         return null;
     }
 
+    $currentMovieId = $row['current_movie_id'] !== null ? (int) $row['current_movie_id'] : null;
+    $currentMatchPercent = $row['current_match_percent'] !== null ? (int) $row['current_match_percent'] : null;
+    $currentMatchReason = $row['current_match_reason'] !== null ? (string) $row['current_match_reason'] : null;
+    $currentMoviesRaw = parse_group_current_movies_raw(
+        $row['current_movies_json'] !== null ? (string) $row['current_movies_json'] : null,
+        $currentMovieId,
+        $currentMatchPercent,
+        $currentMatchReason
+    );
+
     return [
         'id' => (int) $row['id'],
         'name' => (string) $row['name'],
         'invite_code' => (string) $row['invite_code'],
         'is_temporary' => (int) $row['is_temporary'] === 1,
         'created_by' => (int) $row['created_by'],
-        'current_movie_id' => $row['current_movie_id'] !== null ? (int) $row['current_movie_id'] : null,
-        'current_match_percent' => $row['current_match_percent'] !== null ? (int) $row['current_match_percent'] : null,
-        'current_match_reason' => $row['current_match_reason'] !== null ? (string) $row['current_match_reason'] : null,
+        'current_movie_id' => $currentMovieId,
+        'current_match_percent' => $currentMatchPercent,
+        'current_match_reason' => $currentMatchReason,
+        'current_movies_raw' => $currentMoviesRaw,
         'current_movie_picked_by' => $row['current_movie_picked_by'] !== null ? (int) $row['current_movie_picked_by'] : null,
         'current_movie_updated_at' => $row['current_movie_updated_at'] !== null ? (string) $row['current_movie_updated_at'] : null,
         'state_version' => (int) $row['state_version'],
@@ -1389,41 +1480,60 @@ function fetch_fallback_sql_group_recommendations(
 }
 
 /**
- * Wybiera i zapisuje kolejny wspólny film dla grupy/lobby (FR-10).
+ * Wybiera i zapisuje listę 5 wspólnych filmów dla grupy/lobby (FR-10).
  * Tryby:
- * - 'match' / 'next': jeśli istnieje aktywny film, odrzuca go i wybiera najlepszy kolejny z ML (lub fallback SQL),
- * - 'random': odrzuca bieżący (jeśli jest) i losuje z puli top 20 dopasowań grupowych,
- * - 'reset': czyści odrzucone filmy w tej grupie i dobiera od nowa.
+ * - 'match' / 'next': odrzuca aktualną listę (jeśli istnieje) i dobiera 5 kolejnych najlepszych z ML (lub fallback SQL),
+ * - 'random': odrzuca aktualną listę (jeśli istnieje) i losuje 5 filmów z puli top 25 dopasowań grupowych,
+ * - 'dismiss_one': odrzuca pojedynczy wskazany film ($dismissMovieId) i dobiera 1 zastępczy, aby utrzymać listę 5 filmów,
+ * - 'reset': czyści odrzucone filmy w tej grupie i dobiera nową listę 5 propozycji od nowa.
  *
  * @return array{ok: bool, message: string, exhausted?: bool, state?: array<string, mixed>, status?: int}
  */
-function pick_group_movie(PDO $pdo, int $groupId, int $userId, string $mode = 'next'): array
-{
+function pick_group_movie(
+    PDO $pdo,
+    int $groupId,
+    int $userId,
+    string $mode = 'next',
+    ?int $dismissMovieId = null
+): array {
     $membership = fetch_group_membership($pdo, $groupId, $userId);
     if ($membership === null) {
         return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
     }
 
+    $hasMoviesJson = watch_groups_has_movies_json_column($pdo);
+    $currentMoviesRaw = is_array($membership['current_movies_raw'] ?? null) ? $membership['current_movies_raw'] : [];
+    $keptMovies = [];
+
     if ($mode === 'reset') {
         $pdo->prepare('DELETE FROM group_rejected_movies WHERE group_id = ?')->execute([$groupId]);
+        $resetSql = $hasMoviesJson
+            ? 'UPDATE watch_groups SET current_movie_id = NULL, current_match_percent = NULL, current_match_reason = NULL, current_movies_json = NULL, current_movie_picked_by = NULL, current_movie_updated_at = NULL, state_version = state_version + 1, last_activity_at = NOW() WHERE id = ?'
+            : 'UPDATE watch_groups SET current_movie_id = NULL, current_match_percent = NULL, current_match_reason = NULL, current_movie_picked_by = NULL, current_movie_updated_at = NULL, state_version = state_version + 1, last_activity_at = NOW() WHERE id = ?';
+        $pdo->prepare($resetSql)->execute([$groupId]);
+        $currentMoviesRaw = [];
+    } elseif ($mode === 'dismiss_one' && $dismissMovieId !== null && $dismissMovieId > 0) {
         $pdo->prepare('
-            UPDATE watch_groups
-            SET current_movie_id = NULL,
-                current_match_percent = NULL,
-                current_match_reason = NULL,
-                current_movie_picked_by = NULL,
-                current_movie_updated_at = NULL,
-                state_version = state_version + 1,
-                last_activity_at = NOW()
-            WHERE id = ?
-        ')->execute([$groupId]);
-        $membership['current_movie_id'] = null;
-    } elseif ($membership['current_movie_id'] !== null && ($mode === 'next' || $mode === 'random')) {
+            INSERT IGNORE INTO group_rejected_movies (group_id, movie_id, rejected_by_user_id)
+            VALUES (?, ?, ?)
+        ')->execute([$groupId, $dismissMovieId, $userId]);
+
+        foreach ($currentMoviesRaw as $item) {
+            if ((int) $item['movie_id'] !== $dismissMovieId) {
+                $keptMovies[] = $item;
+            }
+        }
+    } elseif ($currentMoviesRaw !== [] && ($mode === 'next' || $mode === 'random')) {
         $rejStmt = $pdo->prepare('
             INSERT IGNORE INTO group_rejected_movies (group_id, movie_id, rejected_by_user_id)
             VALUES (?, ?, ?)
         ');
-        $rejStmt->execute([$groupId, $membership['current_movie_id'], $userId]);
+        foreach ($currentMoviesRaw as $item) {
+            $mid = (int) $item['movie_id'];
+            if ($mid > 0) {
+                $rejStmt->execute([$groupId, $mid, $userId]);
+            }
+        }
     }
 
     $membersStmt = $pdo->prepare('SELECT user_id FROM group_members WHERE group_id = ? ORDER BY user_id ASC');
@@ -1434,36 +1544,83 @@ function pick_group_movie(PDO $pdo, int $groupId, int $userId, string $mode = 'n
     $rejectedStmt->execute([$groupId]);
     $groupRejectedIds = array_map('intval', $rejectedStmt->fetchAll(PDO::FETCH_COLUMN));
 
-    $requestLimit = ($mode === 'random') ? 20 : 10;
-    $candidates = ml_get_group_recommendations($memberIds, $groupRejectedIds, $requestLimit);
-    if ($candidates === null) {
-        $candidates = fetch_fallback_sql_group_recommendations($pdo, $memberIds, $groupRejectedIds, $requestLimit);
+    $excludeForMl = $groupRejectedIds;
+    foreach ($keptMovies as $kept) {
+        $excludeForMl[] = (int) $kept['movie_id'];
     }
+    $excludeForMl = array_values(array_unique(array_filter($excludeForMl, static fn(int $id): bool => $id > 0)));
 
-    // Filtrujemy kandydatów, aby mieć pewność, że film nadal istnieje w MariaDB.
-    $validCandidates = [];
-    foreach ($candidates as $cand) {
-        if (!is_array($cand) || !isset($cand['movie_id'])) {
-            continue;
+    $neededCount = max(0, GROUP_MATCH_LIST_SIZE - count($keptMovies));
+    $newlyPicked = [];
+
+    if ($neededCount > 0) {
+        $requestLimit = ($mode === 'random') ? 25 : max(12, $neededCount * 3);
+        $candidates = ml_get_group_recommendations($memberIds, $excludeForMl, $requestLimit);
+        if ($candidates === null) {
+            $candidates = fetch_fallback_sql_group_recommendations($pdo, $memberIds, $excludeForMl, $requestLimit);
         }
-        $mid = (int) $cand['movie_id'];
-        if ($mid > 0 && movie_exists($pdo, $mid)) {
+
+        // Wsadowa weryfikacja istnienia filmów w MariaDB (1 zapytanie zamiast N)
+        $candidateIds = [];
+        foreach ($candidates as $cand) {
+            if (is_array($cand) && isset($cand['movie_id']) && is_numeric($cand['movie_id'])) {
+                $cid = (int) $cand['movie_id'];
+                if ($cid > 0) {
+                    $candidateIds[$cid] = $cid;
+                }
+            }
+        }
+
+        $existingSummaries = $candidateIds !== [] ? fetch_movie_summaries_by_ids($pdo, array_values($candidateIds)) : [];
+        $validCandidates = [];
+        $seenCandidateIds = [];
+        foreach ($candidates as $cand) {
+            if (!is_array($cand) || !isset($cand['movie_id']) || !is_numeric($cand['movie_id'])) {
+                continue;
+            }
+            $mid = (int) $cand['movie_id'];
+            if ($mid <= 0 || isset($seenCandidateIds[$mid]) || !isset($existingSummaries[$mid])) {
+                continue;
+            }
+            $seenCandidateIds[$mid] = true;
             $validCandidates[] = $cand;
         }
+
+        if ($mode === 'random' && count($validCandidates) > 1) {
+            for ($i = count($validCandidates) - 1; $i > 0; $i--) {
+                $j = random_int(0, $i);
+                $tmp = $validCandidates[$i];
+                $validCandidates[$i] = $validCandidates[$j];
+                $validCandidates[$j] = $tmp;
+            }
+        }
+
+        foreach (array_slice($validCandidates, 0, $neededCount) as $chosen) {
+            $matchPercent = isset($chosen['match_percent']) && is_numeric($chosen['match_percent'])
+                ? max(0, min(100, (int) round((float) $chosen['match_percent'])))
+                : null;
+            $reason = isset($chosen['reason']) && is_string($chosen['reason']) && trim($chosen['reason']) !== ''
+                ? utf8_substr(trim($chosen['reason']), 0, 255)
+                : 'Dopasowane wspólnie dla grupy';
+            if ($mode === 'random') {
+                $reason = 'Wylosowane z najlepszych dopasowań grupy';
+            }
+
+            $newlyPicked[] = [
+                'movie_id' => (int) $chosen['movie_id'],
+                'match_percent' => $matchPercent,
+                'reason' => $reason,
+            ];
+        }
     }
 
-    if ($validCandidates === []) {
-        $pdo->prepare('
-            UPDATE watch_groups
-            SET current_movie_id = NULL,
-                current_match_percent = NULL,
-                current_match_reason = NULL,
-                current_movie_picked_by = NULL,
-                current_movie_updated_at = NULL,
-                state_version = state_version + 1,
-                last_activity_at = NOW()
-            WHERE id = ?
-        ')->execute([$groupId]);
+    $finalMovies = array_slice(array_merge($keptMovies, $newlyPicked), 0, GROUP_MATCH_LIST_SIZE);
+
+    if ($finalMovies === []) {
+        $clearSql = $hasMoviesJson
+            ? 'UPDATE watch_groups SET current_movie_id = NULL, current_match_percent = NULL, current_match_reason = NULL, current_movies_json = NULL, current_movie_picked_by = NULL, current_movie_updated_at = NULL, state_version = state_version + 1, last_activity_at = NOW() WHERE id = ?'
+            : 'UPDATE watch_groups SET current_movie_id = NULL, current_match_percent = NULL, current_match_reason = NULL, current_movie_picked_by = NULL, current_movie_updated_at = NULL, state_version = state_version + 1, last_activity_at = NOW() WHERE id = ?';
+        $pdo->prepare($clearSql)->execute([$groupId]);
 
         $state = fetch_group_room_state($pdo, $groupId, $userId);
         return [
@@ -1474,44 +1631,67 @@ function pick_group_movie(PDO $pdo, int $groupId, int $userId, string $mode = 'n
         ];
     }
 
-    if ($mode === 'random' && count($validCandidates) > 1) {
-        $chosen = $validCandidates[random_int(0, count($validCandidates) - 1)];
+    $primary = $finalMovies[0];
+    $encodedList = json_encode($finalMovies, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+    if ($hasMoviesJson) {
+        $updateGroup = $pdo->prepare('
+            UPDATE watch_groups
+            SET current_movie_id = ?,
+                current_match_percent = ?,
+                current_match_reason = ?,
+                current_movies_json = ?,
+                current_movie_picked_by = ?,
+                current_movie_updated_at = NOW(),
+                state_version = state_version + 1,
+                last_activity_at = NOW()
+            WHERE id = ?
+        ');
+        $updateGroup->execute([
+            $primary['movie_id'],
+            $primary['match_percent'],
+            $primary['reason'],
+            is_string($encodedList) ? $encodedList : null,
+            $userId,
+            $groupId,
+        ]);
     } else {
-        $chosen = $validCandidates[0];
+        $updateGroup = $pdo->prepare('
+            UPDATE watch_groups
+            SET current_movie_id = ?,
+                current_match_percent = ?,
+                current_match_reason = ?,
+                current_movie_picked_by = ?,
+                current_movie_updated_at = NOW(),
+                state_version = state_version + 1,
+                last_activity_at = NOW()
+            WHERE id = ?
+        ');
+        $updateGroup->execute([
+            $primary['movie_id'],
+            $primary['match_percent'],
+            $primary['reason'],
+            $userId,
+            $groupId,
+        ]);
     }
-
-    $chosenMovieId = (int) $chosen['movie_id'];
-    $matchPercent = isset($chosen['match_percent']) && is_numeric($chosen['match_percent'])
-        ? max(0, min(100, (int) round((float) $chosen['match_percent'])))
-        : null;
-    $reason = isset($chosen['reason']) && is_string($chosen['reason']) && trim($chosen['reason']) !== ''
-        ? utf8_substr(trim($chosen['reason']), 0, 255)
-        : 'Dopasowane wspólnie dla grupy';
-    if ($mode === 'random') {
-        $reason = 'Wylosowane z najlepszych dopasowań grupy';
-    }
-
-    $updateGroup = $pdo->prepare('
-        UPDATE watch_groups
-        SET current_movie_id = ?,
-            current_match_percent = ?,
-            current_match_reason = ?,
-            current_movie_picked_by = ?,
-            current_movie_updated_at = NOW(),
-            state_version = state_version + 1,
-            last_activity_at = NOW()
-        WHERE id = ?
-    ');
-    $updateGroup->execute([$chosenMovieId, $matchPercent, $reason, $userId, $groupId]);
 
     $state = fetch_group_room_state($pdo, $groupId, $userId);
+    $pickedCount = count($finalMovies);
+
+    $message = match ($mode) {
+        'reset' => 'Zresetowano odrzucone propozycje i dobrano nową listę ' . $pickedCount . ' filmów dla grupy.',
+        'random' => 'Wylosowano ' . $pickedCount . ' filmów z najlepszych dopasowań grupy.',
+        'dismiss_one' => $newlyPicked !== []
+            ? 'Odrzucono film i dobrano nową propozycję na jego miejsce.'
+            : 'Odrzucono film z listy propozycji.',
+        default => 'Dobrano listę ' . $pickedCount . ' filmów dla grupy.',
+    };
 
     return [
         'ok' => true,
         'exhausted' => false,
-        'message' => $mode === 'reset'
-            ? 'Zresetowano odrzucone propozycje i dobrano nowy film dla grupy.'
-            : ($mode === 'random' ? 'Wylosowano film z dopasowań grupy.' : 'Dobrano film dla grupy.'),
+        'message' => $message,
         'state' => $state ?? [],
     ];
 }
@@ -1562,27 +1742,39 @@ function fetch_group_room_state(PDO $pdo, int $groupId, int $userId): ?array
     $rejCountStmt->execute([$groupId]);
     $rejectedCount = (int) $rejCountStmt->fetchColumn();
 
-    // Aktualnie dobrany film
-    $currentMovie = null;
-    if ($membership['current_movie_id'] !== null) {
-        $movieSummary = fetch_movie_summary_by_id($pdo, $membership['current_movie_id']);
-        if ($movieSummary !== null) {
-            $pickedByUsername = null;
-            if ($membership['current_movie_picked_by'] !== null) {
-                $picker = find_active_user_by_id($pdo, $membership['current_movie_picked_by']);
-                if ($picker !== null) {
-                    $pickedByUsername = $picker['username'];
-                }
-            }
-            $currentMovie = format_recommendation_payload(
-                $movieSummary,
-                $membership['current_match_percent'],
-                $membership['current_match_reason']
-            );
-            $currentMovie['picked_by'] = $pickedByUsername;
-            $currentMovie['updated_at'] = format_timestamp_iso($membership['current_movie_updated_at']);
+    // Aktualnie dobrana lista filmów (do 5 pozycji jednocześnie, pobierane wsadowo 1 zapytaniem)
+    $currentMovies = [];
+    $currentMoviesRaw = is_array($membership['current_movies_raw'] ?? null) ? $membership['current_movies_raw'] : [];
+    $pickedByUsername = null;
+    if ($membership['current_movie_picked_by'] !== null) {
+        $picker = find_active_user_by_id($pdo, $membership['current_movie_picked_by']);
+        if ($picker !== null) {
+            $pickedByUsername = $picker['username'];
         }
     }
+    $pickedUpdatedAt = format_timestamp_iso($membership['current_movie_updated_at']);
+
+    if ($currentMoviesRaw !== []) {
+        $rawMovieIds = array_map(static fn(array $item): int => (int) $item['movie_id'], $currentMoviesRaw);
+        $summariesById = fetch_movie_summaries_by_ids($pdo, $rawMovieIds);
+        $rank = 1;
+        foreach ($currentMoviesRaw as $item) {
+            $mid = (int) $item['movie_id'];
+            if (!isset($summariesById[$mid])) {
+                continue;
+            }
+            $payload = format_recommendation_payload(
+                $summariesById[$mid],
+                $item['match_percent'],
+                $item['reason']
+            );
+            $payload['rank'] = $rank++;
+            $payload['picked_by'] = $pickedByUsername;
+            $payload['updated_at'] = $pickedUpdatedAt;
+            $currentMovies[] = $payload;
+        }
+    }
+    $currentMovie = $currentMovies[0] ?? null;
 
     // Prośby o dodanie użytkownika:
     // - Administrator widzi wszystkie oczekujące prośby w grupie.
@@ -1712,6 +1904,8 @@ function fetch_group_room_state(PDO $pdo, int $groupId, int $userId): ?array
             'rejected_count' => $rejectedCount,
         ],
         'current_movie' => $currentMovie,
+        'current_movies' => $currentMovies,
+        'picked_by' => $pickedByUsername,
         'members' => $members,
         'pending_requests' => $pendingRequests,
         'pending_invitations' => $pendingInvitations,

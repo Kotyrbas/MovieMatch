@@ -1,0 +1,266 @@
+(() => {
+  const trigger = document.querySelector("[data-notif-trigger]");
+  const popover = document.querySelector("[data-notif-popover]");
+  const listEl = document.querySelector("[data-notif-list]");
+  const emptyEl = document.querySelector("[data-notif-empty]");
+  const statusEl = document.querySelector("[data-notif-status]");
+  const configEl = document.querySelector("#app-notifications-config");
+
+  if (!trigger || !popover || !listEl || !configEl) return;
+
+  let config;
+  try {
+    config = JSON.parse(configEl.textContent || "{}");
+  } catch {
+    return;
+  }
+
+  const csrfToken = typeof config.csrfToken === "string" ? config.csrfToken : "";
+  let pollTimer = null;
+  let busy = false;
+
+  function formatBadge(count) {
+    return count > 9 ? "9+" : String(count);
+  }
+
+  function updateBadges(data) {
+    const total = Number(data?.total_count || 0);
+    const friendsCount = Number(data?.friend_requests_count || 0);
+    const groupsCount = Number(data?.group_invitations_count || 0) + Number(data?.group_member_requests_count || 0);
+
+    for (const el of document.querySelectorAll("[data-notif-badge]")) {
+      el.textContent = formatBadge(total);
+      el.hidden = total <= 0;
+    }
+
+    for (const el of document.querySelectorAll("[data-nav-friends-badge]")) {
+      el.textContent = formatBadge(friendsCount);
+      el.hidden = friendsCount <= 0;
+    }
+
+    for (const el of document.querySelectorAll("[data-nav-groups-badge]")) {
+      el.textContent = formatBadge(groupsCount);
+      el.hidden = groupsCount <= 0;
+    }
+
+    trigger.setAttribute(
+      "aria-label",
+      total > 0 ? `Powiadomienia (${total} nowe)` : "Powiadomienia"
+    );
+  }
+
+  function setStatus(message, isError = false) {
+    if (!statusEl) return;
+    statusEl.textContent = message || "";
+    statusEl.classList.toggle("text-error", isError);
+    statusEl.classList.toggle("text-match", !isError && Boolean(message));
+  }
+
+  async function runNotificationAction(url, fields, successFallback) {
+    if (busy) return;
+    busy = true;
+    setStatus("");
+
+    const formData = new FormData();
+    formData.set("csrf_token", csrfToken);
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined && value !== null) {
+        formData.set(key, String(value));
+      }
+    }
+
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        body: formData,
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data || data.ok !== true) {
+        setStatus(data?.error || "Nie udało się wykonać akcji.", true);
+        return;
+      }
+
+      setStatus(data.message || successFallback || "Zapisano.");
+      if (typeof data.redirect === "string" && data.redirect.startsWith("group.php?id=")) {
+        window.location.href = data.redirect;
+        return;
+      }
+      await refreshNotifications();
+    } catch {
+      setStatus("Błąd połączenia. Spróbuj ponownie.", true);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function renderItems(data) {
+    const items = Array.isArray(data?.items) ? data.items : [];
+    updateBadges(data);
+    listEl.replaceChildren();
+
+    if (emptyEl) {
+      emptyEl.hidden = items.length > 0;
+    }
+    listEl.hidden = items.length === 0;
+
+    for (const item of items) {
+      const li = document.createElement("li");
+      li.className = "rounded-xl border border-line bg-raised/70 p-3";
+
+      const title = document.createElement("p");
+      title.className = "text-xs font-semibold text-accent";
+      title.textContent = String(item.title || "Powiadomienie");
+
+      const desc = document.createElement("p");
+      desc.className = "mt-0.5 text-sm leading-5 text-ink wrap-anywhere";
+      desc.textContent = String(item.description || "");
+
+      const actions = document.createElement("div");
+      actions.className = "mt-2.5 flex flex-wrap gap-2";
+
+      if (item.type === "friend_request" && item.friendship_id) {
+        const acceptBtn = document.createElement("button");
+        acceptBtn.type = "button";
+        acceptBtn.className = "action action-primary min-h-9 px-3 text-xs";
+        acceptBtn.textContent = "Akceptuj";
+        acceptBtn.addEventListener("click", () => {
+          runNotificationAction(
+            "api/friends.php",
+            { action: "accept", friendship_id: item.friendship_id },
+            "Zaakceptowano zaproszenie do znajomych."
+          );
+        });
+
+        const declineBtn = document.createElement("button");
+        declineBtn.type = "button";
+        declineBtn.className = "action action-outline min-h-9 px-3 text-xs";
+        declineBtn.textContent = "Odrzuć";
+        declineBtn.addEventListener("click", () => {
+          runNotificationAction(
+            "api/friends.php",
+            { action: "decline", friendship_id: item.friendship_id },
+            "Odrzucono zaproszenie do znajomych."
+          );
+        });
+
+        actions.append(acceptBtn, declineBtn);
+      } else if (item.type === "group_invitation" && item.invitation_id) {
+        const acceptBtn = document.createElement("button");
+        acceptBtn.type = "button";
+        acceptBtn.className = "action action-primary min-h-9 px-3 text-xs";
+        acceptBtn.textContent = "Dołącz";
+        acceptBtn.addEventListener("click", () => {
+          runNotificationAction(
+            "api/group_actions.php",
+            { action: "respond_group_invite", invitation_id: item.invitation_id, decision: "accept" },
+            "Dołączono do grupy."
+          );
+        });
+
+        const declineBtn = document.createElement("button");
+        declineBtn.type = "button";
+        declineBtn.className = "action action-outline min-h-9 px-3 text-xs";
+        declineBtn.textContent = "Odrzuć";
+        declineBtn.addEventListener("click", () => {
+          runNotificationAction(
+            "api/group_actions.php",
+            { action: "respond_group_invite", invitation_id: item.invitation_id, decision: "decline" },
+            "Odrzucono zaproszenie do grupy."
+          );
+        });
+
+        actions.append(acceptBtn, declineBtn);
+      } else if (item.type === "group_member_request" && item.request_id && item.group_id) {
+        const approveBtn = document.createElement("button");
+        approveBtn.type = "button";
+        approveBtn.className = "action action-primary min-h-9 px-3 text-xs";
+        approveBtn.textContent = "Zaproś";
+        approveBtn.addEventListener("click", () => {
+          runNotificationAction(
+            "api/group_actions.php",
+            {
+              action: "review_member_request",
+              group_id: item.group_id,
+              request_id: item.request_id,
+              decision: "approve",
+            },
+            "Zaakceptowano prośbę i wysłano zaproszenie."
+          );
+        });
+
+        const openLink = document.createElement("a");
+        openLink.href = typeof item.href === "string" ? item.href : `group.php?id=${encodeURIComponent(String(item.group_id))}`;
+        openLink.className = "action action-outline min-h-9 px-3 text-xs";
+        openLink.textContent = "Otwórz grupę";
+
+        actions.append(approveBtn, openLink);
+      } else if (item.href) {
+        const link = document.createElement("a");
+        link.href = String(item.href);
+        link.className = "action action-outline min-h-9 px-3 text-xs";
+        link.textContent = "Zobacz";
+        actions.append(link);
+      }
+
+      li.append(title, desc, actions);
+      listEl.append(li);
+    }
+  }
+
+  async function refreshNotifications() {
+    if (document.hidden) return;
+    try {
+      const response = await fetch("api/notifications.php", {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+      });
+      if (!response.ok) return;
+      const data = await response.json().catch(() => null);
+      if (data && data.ok === true) {
+        renderItems(data);
+      }
+    } catch {
+      // Cichy retry przy kolejnym cyklu
+    }
+  }
+
+  function startPolling() {
+    if (pollTimer !== null) return;
+    pollTimer = window.setInterval(refreshNotifications, 15000);
+  }
+
+  function stopPolling() {
+    if (pollTimer !== null) {
+      window.clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  popover.addEventListener("toggle", (event) => {
+    if (event.newState === "open") {
+      setStatus("");
+      refreshNotifications();
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopPolling();
+    } else {
+      refreshNotifications();
+      startPolling();
+    }
+  });
+
+  if (config.initialData) {
+    renderItems(config.initialData);
+  }
+  startPolling();
+})();

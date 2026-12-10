@@ -5,6 +5,7 @@
   const cancelBtn = document.querySelector("#cancel-create-group-dialog");
   const nameInput = document.querySelector("#create-group-name");
   const hintEl = document.querySelector("#create-group-hint");
+  const submitBtn = document.querySelector("#submit-create-group-btn");
 
   if (!dialog) return;
 
@@ -57,15 +58,22 @@
     }
   });
 
-  if (hintEl) {
-    for (const radio of dialog.querySelectorAll('input[name="is_temporary"]')) {
-      radio.addEventListener("change", () => {
-        if (radio.checked && radio.value === "1") {
-          hintEl.textContent = "Lobby tymczasowe usuwa się automatycznie po 6 godzinach braku aktywności. Kod i link dostaniesz od razu.";
-        } else if (radio.checked) {
-          hintEl.textContent = "Grupa stała zostaje na koncie bez limitu czasu. Jako administrator możesz dodawać i usuwać uczestników oraz akceptować prośby.";
-        }
-      });
+  function syncRoomTypeFeedback() {
+    const selected = dialog.querySelector('input[name="is_temporary"]:checked');
+    const isTemporary = selected && selected.value === "1";
+
+    if (hintEl) {
+      hintEl.textContent = isTemporary
+        ? "Wybrano: Tymczasowe lobby — usuwa się automatycznie po 6 godzinach braku aktywności. Kod i link dostaniesz od razu."
+        : "Wybrano: Grupa stała — zostaje na koncie bez limitu czasu. Jako administrator zarządzasz uczestnikami i zaproszeniami.";
+    }
+    if (submitBtn) {
+      submitBtn.textContent = isTemporary ? "Utwórz tymczasowe lobby" : "Utwórz grupę stałą";
     }
   }
+
+  for (const radio of dialog.querySelectorAll('input[name="is_temporary"]')) {
+    radio.addEventListener("change", syncRoomTypeFeedback);
+  }
+  syncRoomTypeFeedback();
 })();

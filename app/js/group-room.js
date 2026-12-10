@@ -32,14 +32,11 @@
   const movieEmptyDesc = document.querySelector("#group-movie-empty-desc");
   const btnMatchStart = document.querySelector("#btn-group-match-start");
   const btnMatchReset = document.querySelector("#btn-group-match-reset");
+  const btnMatchResetInline = document.querySelector("#btn-group-match-reset-inline");
 
-  const posterImg = document.querySelector("#group-movie-poster");
-  const posterFallback = document.querySelector("#group-movie-poster-fallback");
-  const movieMatchEl = document.querySelector("#group-movie-match");
-  const movieTitleEl = document.querySelector("#group-movie-title");
-  const movieMetaEl = document.querySelector("#group-movie-meta");
-  const movieReasonEl = document.querySelector("#group-movie-reason");
-  const movieDetailsLink = document.querySelector("#group-movie-details-link");
+  const moviesListEl = document.querySelector("#group-movies-list");
+  const moviesSubtitleEl = document.querySelector("#group-movies-subtitle");
+  const rejectedCounterEl = document.querySelector("#group-rejected-counter");
 
   const inviteCodeText = document.querySelector("#group-invite-code-text");
   const copyCodeBtn = document.querySelector("#copy-invite-code-btn");
@@ -144,21 +141,23 @@
   }
 
   function renderMovie(state) {
-    const movie = state.current_movie;
+    const movies = Array.isArray(state.current_movies) && state.current_movies.length > 0
+      ? state.current_movies
+      : (state.current_movie ? [state.current_movie] : []);
     const rejectedCount = Number(state.group?.rejected_count || 0);
 
-    if (!movie) {
+    if (movies.length === 0) {
       if (movieCard) movieCard.hidden = true;
       if (movieEmpty) movieEmpty.hidden = false;
 
       if (rejectedCount > 0) {
         if (movieEmptyTitle) movieEmptyTitle.textContent = "Wszystkie propozycje zostały sprawdzone";
-        if (movieEmptyDesc) movieEmptyDesc.textContent = "Zresetuj listę odrzuconych filmów w tej grupie, aby ponownie dobrać wspólny tytuł.";
+        if (movieEmptyDesc) movieEmptyDesc.textContent = "Zresetuj listę odrzuconych filmów w tej grupie, aby ponownie dobrać listę 5 wspólnych tytułów.";
         if (btnMatchStart) btnMatchStart.hidden = true;
         if (btnMatchReset) btnMatchReset.hidden = false;
       } else {
         if (movieEmptyTitle) movieEmptyTitle.textContent = "Gotowi na wspólny seans?";
-        if (movieEmptyDesc) movieEmptyDesc.textContent = "Algorytm połączy preferencje wszystkich uczestników pokoju i wykluczy obejrzane już tytuły.";
+        if (movieEmptyDesc) movieEmptyDesc.textContent = "Algorytm połączy preferencje wszystkich uczestników pokoju i zaproponuje listę 5 najlepiej dopasowanych filmów.";
         if (btnMatchStart) btnMatchStart.hidden = false;
         if (btnMatchReset) btnMatchReset.hidden = true;
       }
@@ -168,32 +167,125 @@
     if (movieEmpty) movieEmpty.hidden = true;
     if (movieCard) movieCard.hidden = false;
 
-    if (posterImg && posterFallback) {
-      if (typeof showMoviePoster === "function") {
-        showMoviePoster(posterImg, posterFallback, movie.poster || null);
-      } else if (movie.poster) {
-        posterImg.src = movie.poster;
-        posterImg.hidden = false;
-        posterFallback.hidden = true;
-      } else {
-        posterImg.removeAttribute("src");
-        posterImg.hidden = true;
-        posterFallback.hidden = false;
-      }
+    const pickedBy = state.picked_by || movies[0]?.picked_by || "";
+    if (moviesSubtitleEl) {
+      const base = `Top ${movies.length} propozycji dla grupy`;
+      moviesSubtitleEl.textContent = pickedBy ? `${base} · Dobrał(a): ${pickedBy}` : base;
     }
 
-    if (movieMatchEl) {
-      movieMatchEl.textContent = movie.match ? `Wspólne dopasowanie · ${movie.match}` : "Wspólne dopasowanie";
+    if (rejectedCounterEl) {
+      rejectedCounterEl.textContent = `Odrzucone: ${rejectedCount}`;
+      rejectedCounterEl.hidden = rejectedCount <= 0;
     }
-    if (movieTitleEl) movieTitleEl.textContent = String(movie.title || "");
-    if (movieMetaEl) movieMetaEl.textContent = String(movie.meta || "");
-    if (movieReasonEl) {
-      const baseReason = String(movie.reason || "Dopasowane wspólnie dla grupy");
-      movieReasonEl.textContent = movie.picked_by ? `${baseReason} · Dobrał(a): ${movie.picked_by}` : baseReason;
+
+    if (btnMatchResetInline) {
+      btnMatchResetInline.hidden = rejectedCount <= 0;
     }
-    if (movieDetailsLink) {
-      movieDetailsLink.href = movie.details_url || `movie.php?id=${encodeURIComponent(String(movie.id))}`;
-    }
+
+    if (!moviesListEl) return;
+    moviesListEl.replaceChildren();
+
+    movies.forEach((movie, idx) => {
+      const rankNum = Number(movie.rank || idx + 1);
+      const detailsHref = movie.details_url || `movie.php?id=${encodeURIComponent(String(movie.id))}`;
+
+      const li = document.createElement("li");
+      li.className = "flex flex-col gap-3 rounded-xl border border-line bg-raised/70 p-3 sm:flex-row sm:items-center sm:gap-4";
+
+      const mainWrap = document.createElement("div");
+      mainWrap.className = "flex min-w-0 flex-1 items-start gap-3";
+
+      const posterLink = document.createElement("a");
+      posterLink.href = detailsHref;
+      posterLink.tabIndex = -1;
+      posterLink.setAttribute("aria-hidden", "true");
+      posterLink.className = "relative grid aspect-[2/3] w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-page sm:w-20";
+
+      const fallback = document.createElement("span");
+      fallback.className = "px-1 text-center text-[0.65rem] text-muted";
+      fallback.textContent = "Brak plakatu";
+
+      const img = document.createElement("img");
+      img.alt = "";
+      img.width = 80;
+      img.height = 120;
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.className = "movie-poster";
+      if (typeof showMoviePoster === "function") {
+        showMoviePoster(img, fallback, movie.poster || null);
+      } else if (movie.poster) {
+        img.src = movie.poster;
+        img.hidden = false;
+        fallback.hidden = true;
+      } else {
+        img.hidden = true;
+        fallback.hidden = false;
+      }
+
+      const rankBadge = document.createElement("span");
+      rankBadge.className = "absolute top-1 left-1 rounded-md bg-page/85 px-1.5 py-0.5 text-[0.6875rem] font-bold text-focus";
+      rankBadge.textContent = `#${rankNum}`;
+
+      posterLink.append(fallback, img, rankBadge);
+
+      const info = document.createElement("div");
+      info.className = "min-w-0 flex-1";
+
+      if (movie.match) {
+        const matchP = document.createElement("p");
+        matchP.className = "text-xs font-semibold text-match sm:text-sm";
+        matchP.textContent = String(movie.match);
+        info.append(matchP);
+      }
+
+      const h3 = document.createElement("h3");
+      h3.className = "mt-0.5 text-base font-bold leading-snug wrap-anywhere sm:text-lg";
+      const titleLink = document.createElement("a");
+      titleLink.href = detailsHref;
+      titleLink.className = "hover:underline";
+      titleLink.textContent = String(movie.title || "");
+      h3.append(titleLink);
+      info.append(h3);
+
+      if (movie.meta) {
+        const metaP = document.createElement("p");
+        metaP.className = "mt-0.5 text-xs text-muted sm:text-sm";
+        metaP.textContent = String(movie.meta);
+        info.append(metaP);
+      }
+
+      if (movie.reason) {
+        const reasonP = document.createElement("p");
+        reasonP.className = "mt-1 text-xs text-muted/85";
+        reasonP.textContent = String(movie.reason);
+        info.append(reasonP);
+      }
+
+      mainWrap.append(posterLink, info);
+
+      const actions = document.createElement("div");
+      actions.className = "flex shrink-0 items-center gap-2 sm:flex-col sm:items-stretch";
+
+      const detailsBtn = document.createElement("a");
+      detailsBtn.href = detailsHref;
+      detailsBtn.className = "action action-outline min-h-9 flex-1 px-3 text-xs sm:flex-none";
+      detailsBtn.textContent = "Szczegóły";
+
+      const dismissBtn = document.createElement("button");
+      dismissBtn.type = "button";
+      dismissBtn.className = "action min-h-9 flex-1 border border-line bg-page/60 px-2.5 text-xs text-muted hover:border-error/70 hover:text-error sm:flex-none";
+      dismissBtn.title = "Odrzuć ten film i dobierz inny";
+      dismissBtn.dataset.groupMatchAction = "dismiss_one";
+      dismissBtn.append(createIcon("icon-close", "icon size-3.5"), "Odrzuć");
+      dismissBtn.addEventListener("click", () => {
+        postGroupMatch("dismiss_one", movie.id);
+      });
+
+      actions.append(detailsBtn, dismissBtn);
+      li.append(mainWrap, actions);
+      moviesListEl.append(li);
+    });
   }
 
   function renderMembers(state) {
@@ -454,12 +546,12 @@
   }
 
   function setMatchButtonsDisabled(disabled) {
-    for (const btn of root.querySelectorAll("[data-group-match-form] button[type='submit']")) {
+    for (const btn of root.querySelectorAll("[data-group-match-form] button[type='submit'], [data-group-match-action]")) {
       btn.disabled = disabled;
     }
   }
 
-  async function postGroupMatch(mode) {
+  async function postGroupMatch(mode, movieId = null) {
     if (isBusy) return;
     isBusy = true;
     setMatchButtonsDisabled(true);
@@ -468,6 +560,9 @@
     formData.set("csrf_token", csrfToken);
     formData.set("group_id", String(groupId));
     formData.set("mode", mode);
+    if (movieId !== null && movieId !== undefined) {
+      formData.set("movie_id", String(movieId));
+    }
 
     try {
       const response = await fetch("api/group_match.php", {
@@ -480,15 +575,15 @@
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data || data.ok !== true) {
-        setError(data?.error || "Nie udało się dobrać filmu.");
+        setError(data?.error || "Nie udało się dobrać filmów.");
         return;
       }
-      setNotice(data.message || "Zaktualizowano propozycję filmu.");
+      setNotice(data.message || "Zaktualizowano listę propozycji.");
       if (data.state) {
         applyState(data.state);
       }
     } catch {
-      setError("Błąd połączenia podczas dobierania filmu.");
+      setError("Błąd połączenia podczas dobierania filmów.");
     } finally {
       isBusy = false;
       setMatchButtonsDisabled(false);

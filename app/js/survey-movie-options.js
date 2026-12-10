@@ -1,6 +1,6 @@
 const surveyMovieTemplate = document.createElement("template");
 surveyMovieTemplate.innerHTML = `
-  <li class="card-surface min-w-0 rounded-xl p-3">
+  <li class="card-surface min-w-0 rounded-xl p-3.5">
     <div class="flex items-center gap-3">
       <div class="relative grid h-20 w-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-raised">
         <span class="px-1 text-center text-xs text-muted" data-poster-fallback>Brak plakatu</span>
@@ -11,7 +11,7 @@ surveyMovieTemplate.innerHTML = `
         <p class="mt-1 text-sm text-muted wrap-anywhere" data-film-meta></p>
       </div>
     </div>
-    <fieldset class="mt-3 grid gap-2 md:grid-cols-3">
+    <fieldset class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
       <legend class="sr-only"></legend>
     </fieldset>
     <button type="button" class="action mt-2 text-sm text-focus hover:bg-raised" data-clear-answer hidden>Wyczyść odpowiedź</button>
@@ -19,12 +19,14 @@ surveyMovieTemplate.innerHTML = `
 `;
 
 const surveyMovieAnswers = [
-  { value: "liked", label: "Podobał mi się" },
-  { value: "disliked", label: "Nie podobał mi się" },
-  { value: "unseen", label: "Nie oglądałem" },
+  { value: "very_liked", label: "Bardzo mi się podobał", tone: "positive-strong" },
+  { value: "liked", label: "Podobał mi się", tone: "positive" },
+  { value: "disliked", label: "Nie podobał mi się", tone: "negative" },
+  { value: "very_disliked", label: "Bardzo mi się nie podobał", tone: "negative-strong" },
+  { value: "unseen", label: "Nie oglądałem / nie mam zdania", tone: "neutral", fullWidth: true },
 ];
 
-function createSurveyMovieOption(movie, answers) {
+function createSurveyMovieOption(movie, answers, onAnswerChange) {
   const card = surveyMovieTemplate.content.firstElementChild.cloneNode(true);
   const choices = card.querySelector("fieldset");
   const clear = card.querySelector("[data-clear-answer]");
@@ -35,10 +37,11 @@ function createSurveyMovieOption(movie, answers) {
   choices.querySelector("legend").textContent = `Twoja opinia o filmie ${movie.title}`;
   showMoviePoster(card.querySelector("[data-poster]"), card.querySelector("[data-poster-fallback]"), movie.poster);
 
-  for (const { value, label } of surveyMovieAnswers) {
+  for (const { value, label, tone, fullWidth } of surveyMovieAnswers) {
     const option = document.createElement("label");
     const radio = document.createElement("input");
-    option.className = "survey-choice";
+    option.className = fullWidth ? "survey-choice sm:col-span-2" : "survey-choice";
+    option.dataset.tone = tone;
     radio.type = "radio";
     radio.className = "size-4 shrink-0 accent-accent";
     radio.name = `movie_responses[${movie.id}]`;
@@ -47,6 +50,7 @@ function createSurveyMovieOption(movie, answers) {
     radio.addEventListener("change", () => {
       answers.set(movie.id, value);
       clear.hidden = false;
+      if (typeof onAnswerChange === "function") onAnswerChange();
     });
     const text = document.createElement("span");
     text.textContent = label;
@@ -62,6 +66,7 @@ function createSurveyMovieOption(movie, answers) {
     radio.checked = false;
     answers.delete(movie.id);
     clear.hidden = true;
+    if (typeof onAnswerChange === "function") onAnswerChange();
     radio.focus();
   });
 

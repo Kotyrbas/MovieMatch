@@ -1,6 +1,8 @@
 (() => {
   const minimumGenres = 3;
   const form = document.getElementById("survey-form");
+  if (!form) return;
+
   const genreStep = document.getElementById("survey-genre-step");
   const filmStep = document.getElementById("survey-film-step");
   const filmTitle = document.getElementById("survey-film-title");
@@ -16,12 +18,65 @@
   const skip = document.getElementById("survey-skip");
   const retry = document.getElementById("survey-retry");
   const submit = document.getElementById("survey-submit");
+  const userId = form.dataset.userId || "anon";
+  const draftKey = `moviematch:surveyDraft:${userId}`;
+  const validAnswerValues = new Set(["very_liked", "liked", "disliked", "very_disliked", "unseen"]);
   const movieAnswers = new Map();
   let movieRequest;
   let saving = false;
 
   function selectedGenreIds() {
     return new Set(new FormData(form).getAll("genre_ids[]"));
+  }
+
+  function persistDraft(stepName) {
+    try {
+      const payload = {
+        genres: Array.from(selectedGenreIds()),
+        answers: Object.fromEntries(movieAnswers.entries()),
+        step: stepName || (filmStep.hidden ? "genres" : "films"),
+      };
+      localStorage.setItem(draftKey, JSON.stringify(payload));
+    } catch {
+      // localStorage może być niedostępny w trybie prywatnym
+    }
+  }
+
+  function clearDraft() {
+    try {
+      localStorage.removeItem(draftKey);
+    } catch {
+      // ignoruj błąd
+    }
+  }
+
+  function restoreDraft() {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return;
+
+      if (Array.isArray(parsed.genres) && selectedGenreIds().size === 0) {
+        const draftSet = new Set(parsed.genres.map(String));
+        for (const checkbox of genreStep.querySelectorAll('input[name="genre_ids[]"]')) {
+          if (draftSet.has(checkbox.value)) {
+            checkbox.checked = true;
+          }
+        }
+      }
+
+      if (parsed.answers && typeof parsed.answers === "object") {
+        for (const [rawId, value] of Object.entries(parsed.answers)) {
+          const mid = Number.parseInt(rawId, 10);
+          if (Number.isInteger(mid) && mid > 0 && typeof value === "string" && validAnswerValues.has(value)) {
+            movieAnswers.set(mid, value);
+          }
+        }
+      }
+    } catch {
+      // ignoruj uszkodzony zapis draftu
+    }
   }
 
   function updateSelection() {
@@ -37,6 +92,7 @@
     movieRequest?.abort();
     filmStep.hidden = true;
     genreStep.hidden = false;
+    persistDraft("genres");
     next.focus();
   }
 
@@ -55,6 +111,7 @@
     if (options.signal?.aborted) return null;
 
     if (data.redirect || (response.status === 401 && data.login_url)) {
+      if (data.ok) clearDraft();
       location.replace(data.redirect || data.login_url);
       return null;
     }
@@ -92,7 +149,7 @@
           headingItem.append(heading);
           movieList.append(headingItem);
         }
-        movieList.append(createSurveyMovieOption(movie, movieAnswers));
+        movieList.append(createSurveyMovieOption(movie, movieAnswers, () => persistDraft("films")));
       }
       movieStatus.textContent = movies.size
         ? `Wyświetlono ${movies.size} najpopularniejszych filmów z wybranych gatunków.`
@@ -142,12 +199,14 @@
   genreStep.addEventListener("change", () => {
     genreError.textContent = "";
     updateSelection();
+    persistDraft("genres");
   });
   next.addEventListener("click", () => {
     if (!requireValidGenres()) return;
     genreStep.hidden = true;
     filmStep.hidden = false;
     saveError.textContent = "";
+    persistDraft("films");
     filmTitle.focus();
     loadMovies();
   });
@@ -162,6 +221,7 @@
     saveSurvey(false);
   });
 
+  restoreDraft();
   window.addEventListener("pageshow", () => updateSelection());
   next.hidden = false;
   updateSelection();
