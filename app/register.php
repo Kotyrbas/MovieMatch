@@ -5,6 +5,9 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
 require_once __DIR__ . '/config/account_security.php';
+require_once __DIR__ . '/config/email_validator.php';
+require_once __DIR__ . '/config/rate_limiter.php';
+require_once __DIR__ . '/config/bot_protection.php';
 
 start_session();
 
@@ -33,6 +36,7 @@ $errors = [
     'username' => '',
     'password' => '',
     'confirmation' => '',
+    'captcha' => '',
 ];
 $statusMessage = '';
 $statusIsError = false;
@@ -52,39 +56,66 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'ok' => false,
                 'message' => $statusMessage,
                 'errors' => $errors,
+                'refresh_captcha' => true,
             ], 403);
         }
     } else {
-        if ($email === '') {
-            $errors['email'] = 'Podaj adres e-mail.';
-        } elseif (strlen($email) > 255 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            $errors['email'] = 'Podaj adres e-mail w poprawnym formacie, np. adres@example.com.';
-        }
+        $clientIp = get_client_ip();
+        $regLimit = rate_limit_check('register_ip', $clientIp, 5, 3600);
 
-        $usernameLength = utf8_strlen($username);
-        if ($username === '') {
-            $errors['username'] = 'Podaj nazwę użytkownika.';
-        } elseif ($usernameLength < 3 || $usernameLength > 50) {
-            $errors['username'] = 'Nazwa użytkownika musi mieć od 3 do 50 znaków.';
-        } elseif (!preg_match('/^[a-zA-Z0-9._-]+$/', $username)) {
-            $errors['username'] = 'Nazwa użytkownika może zawierać tylko litery, cyfry oraz znaki . _ -';
-        }
+        if (!$regLimit['allowed']) {
+            header('Retry-After: ' . $regLimit['retry_after']);
+            $statusMessage = 'Zbyt wiele prób rejestracji z tego adresu. Spróbuj ponownie za ' . format_retry_after_pl($regLimit['retry_after']) . '.';
+            $statusIsError = true;
+            if (wants_json()) {
+                json_response([
+                    'ok' => false,
+                    'message' => $statusMessage,
+                    'errors' => $errors,
+                    'refresh_captcha' => true,
+                ], 429);
+            }
+        } else {
+            $emailError = validate_registration_email($email);
+            if ($emailError !== null) {
+                $errors['email'] = $emailError;
+            }
 
-        $passwordError = validate_strong_password($password);
-        if ($passwordError !== null) {
-            $errors['password'] = $passwordError;
-        }
+            $usernameLength = utf8_strlen($username);
+            if ($username === '') {
+                $errors['username'] = 'Podaj nazwę użytkownika.';
+            } elseif ($usernameLength < 3 || $usernameLength > 50) {
+                $errors['username'] = 'Nazwa użytkownika musi mieć od 3 do 50 znaków.';
+            } elseif (!preg_match('/^[a-zA-Z0-9._-]+$/', $username)) {
+                $errors['username'] = 'Nazwa użytkownika może zawierać tylko litery, cyfry oraz znaki . _ -';
+            }
 
-        if ($confirmation === '') {
-            $errors['confirmation'] = 'Powtórz hasło.';
-        } elseif ($confirmation !== $password) {
-            $errors['confirmation'] = 'Hasła muszą być identyczne.';
-        }
+            $passwordError = validate_strong_password($password);
+            if ($passwordError !== null) {
+                $errors['password'] = $passwordError;
+            }
 
-        $hasFieldErrors = array_filter($errors, static fn(string $msg): bool => $msg !== '') !== [];
+            if ($confirmation === '') {
+                $errors['confirmation'] = 'Powtórz hasło.';
+            } elseif ($confirmation !== $password) {
+                $errors['confirmation'] = 'Hasła muszą być identyczne.';
+            }
 
-        if (!$hasFieldErrors) {
-            try {
+            $botCheck = verify_bot_protection('register', $_POST, 2);
+            if (!$botCheck['ok']) {
+                if ($botCheck['field'] === 'captcha') {
+                    $errors['captcha'] = $botCheck['error'];
+                } else {
+                    $statusMessage = $botCheck['error'];
+                    $statusIsError = true;
+                }
+            }
+
+            $hasFieldErrors = array_filter($errors, static fn(string $msg): bool => $msg !== '') !== [] || !$botCheck['ok'];
+
+            if (!$hasFieldErrors) {
+                rate_limit_hit('register_ip', $clientIp, 5, 3600);
+                try {
                 $pdo = get_db();
                 $normalizedEmail = utf8_strtolower($email);
 
@@ -176,13 +207,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'ok' => false,
                 'message' => $statusMessage,
                 'errors' => $errors,
+                'refresh_captcha' => true,
             ], $hasFieldErrors ? 422 : 500);
+        }
         }
     }
 }
 
 $pageTitle = 'Załóż konto — MovieMatch';
-$authExtraScripts = ['js/password-policy.js'];
+$authExtraScripts = ['js/password-policy.js', 'js/captcha.js'];
 $authScript = 'js/register.js';
 require __DIR__ . '/templates/auth_header.php';
 ?>
@@ -265,6 +298,8 @@ require __DIR__ . '/templates/auth_header.php';
           >
           <p id="register-confirmation-error" class="mt-1.5 text-sm leading-5 text-error"<?= $errors['confirmation'] === '' ? ' hidden' : '' ?>><?= e($errors['confirmation']) ?></p>
         </div>
+
+        <?= render_bot_protection_widget('register', $errors['captcha']) ?>
 
         <button type="submit" class="action action-primary mt-2 w-full min-h-12 text-lg md:min-h-14">Załóż konto</button>
       </form>

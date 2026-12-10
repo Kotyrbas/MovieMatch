@@ -74,10 +74,16 @@ $moreAriaCurrent = ($activeNav === 'ranking' || $activeNav === 'account') ? 'loc
         <svg class="icon size-5" aria-hidden="true"><use href="#icon-settings"/></svg>Ustawienia konta
       </a>
     <?php endif; ?>
+    <button type="button" data-open-cookie-settings class="panel-action">
+      <svg class="icon size-5" aria-hidden="true"><use href="#icon-settings"/></svg>Ustawienia cookies
+    </button>
   </nav>
 
   <?php if (!empty($afterFooterHtml) && is_string($afterFooterHtml)): ?>
     <?= $afterFooterHtml ?>
+  <?php endif; ?>
+  <?php if (function_exists('render_cookie_consent_ui')): ?>
+    <?= render_cookie_consent_ui() ?>
   <?php endif; ?>
 </body>
 </html>

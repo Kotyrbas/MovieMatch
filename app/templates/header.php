@@ -68,6 +68,15 @@ $navPrefix = match ($activeNav) {
     default => 'app',
 };
 $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' ? 'location' : '');
+
+require_once __DIR__ . '/../config/cookies.php';
+track_user_activity_cookie(
+    $activeNav,
+    $searchQuery !== '' ? $searchQuery : null,
+    isset($cookieTrackedMovieId) && is_int($cookieTrackedMovieId) ? $cookieTrackedMovieId : null,
+    isset($cookieTrackedGenres) && is_array($cookieTrackedGenres) ? $cookieTrackedGenres : null,
+    isset($cookieTrackedOnlyUnrated) && is_bool($cookieTrackedOnlyUnrated) ? $cookieTrackedOnlyUnrated : null
+);
 ?>
 <!doctype html>
 <html lang="pl" class="app-viewport">
@@ -80,6 +89,7 @@ $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' 
   <script src="js/catalog-navigation.js" defer></script>
   <script src="js/movie-posters.js" defer></script>
   <script src="js/movie-search.js" defer></script>
+  <script src="js/cookies-consent.js" defer></script>
   <?php if ($user !== null): ?>
     <script src="js/notifications.js" defer></script>
   <?php endif; ?>
@@ -260,6 +270,11 @@ $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' 
               </span>
             <?php endif; ?>
           </a>
+        </li>
+        <li class="mt-3 border-t border-line/60 pt-3">
+          <button type="button" data-open-cookie-settings class="side-link text-sm text-muted">
+            <svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>Cookies
+          </button>
         </li>
       </ul>
     </nav>

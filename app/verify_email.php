@@ -5,6 +5,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
 require_once __DIR__ . '/config/account_security.php';
+require_once __DIR__ . '/config/rate_limiter.php';
 
 start_session();
 
@@ -95,30 +96,41 @@ try {
                     $statusTone = 'error';
                 }
             } else {
-                $verifyResult = verify_user_email_code($pdo, $targetUserId, $codeInput);
-                if ($verifyResult['ok'] && isset($verifyResult['user'])) {
-                    $nextUrl = isset($_SESSION['pending_verification_next']) && is_string($_SESSION['pending_verification_next'])
-                        ? safe_redirect_target($_SESSION['pending_verification_next'], 'index.php')
-                        : 'index.php';
+                $verifyKey = get_client_ip() . '|' . $targetUserId;
+                $verifyLimit = rate_limit_check('verify_email_code', $verifyKey, 10, 900);
+                if (!$verifyLimit['allowed']) {
+                    http_response_code(429);
+                    header('Retry-After: ' . $verifyLimit['retry_after']);
+                    $statusMessage = 'Zbyt wiele prób wpisania kodu. Spróbuj ponownie za ' . format_retry_after_pl($verifyLimit['retry_after']) . '.';
+                    $statusTone = 'error';
+                } else {
+                    $verifyResult = verify_user_email_code($pdo, $targetUserId, $codeInput);
+                    if ($verifyResult['ok'] && isset($verifyResult['user'])) {
+                        rate_limit_clear('verify_email_code', $verifyKey);
+                        $nextUrl = isset($_SESSION['pending_verification_next']) && is_string($_SESSION['pending_verification_next'])
+                            ? safe_redirect_target($_SESSION['pending_verification_next'], 'index.php')
+                            : 'index.php';
 
-                    login_user($verifyResult['user']['id'], $verifyResult['user']['username']);
+                        login_user($verifyResult['user']['id'], $verifyResult['user']['username']);
 
-                    $redirectTarget = $nextUrl;
-                    try {
-                        if (!is_onboarding_completed($pdo, $verifyResult['user']['id'])) {
-                            $redirectTarget = 'survey.php';
+                        $redirectTarget = $nextUrl;
+                        try {
+                            if (!is_onboarding_completed($pdo, $verifyResult['user']['id'])) {
+                                $redirectTarget = 'survey.php';
+                            }
+                        } catch (PDOException $onboardingError) {
+                            error_log('MovieMatch verify_email.php onboarding check error: ' . $onboardingError->getMessage());
                         }
-                    } catch (PDOException $onboardingError) {
-                        error_log('MovieMatch verify_email.php onboarding check error: ' . $onboardingError->getMessage());
+
+                        set_flash('survey_success', 'Adres e-mail został zweryfikowany. Witamy w MovieMatch!');
+                        header('Location: ' . $redirectTarget);
+                        exit;
                     }
 
-                    set_flash('survey_success', 'Adres e-mail został zweryfikowany. Witamy w MovieMatch!');
-                    header('Location: ' . $redirectTarget);
-                    exit;
+                    rate_limit_hit('verify_email_code', $verifyKey, 10, 900);
+                    $statusMessage = $verifyResult['message'];
+                    $statusTone = 'error';
                 }
-
-                $statusMessage = $verifyResult['message'];
-                $statusTone = 'error';
             }
         }
     }

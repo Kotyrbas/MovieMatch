@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/account_security.php';
+require_once __DIR__ . '/config/rate_limiter.php';
 
 start_session();
 
@@ -81,18 +82,29 @@ try {
                 $statusMessage = 'Sprawdź oznaczone pola.';
                 $statusTone = 'error';
             } else {
-                $resetRecord = $token !== ''
-                    ? $tokenResetRecord
-                    : find_valid_password_reset_by_email_and_code($pdo, $email, $code);
-
-                if ($resetRecord === null) {
-                    $statusMessage = 'Nieprawidłowy lub wygasły kod resetowania hasła. Wyślij nową prośbę.';
+                $resetIp = get_client_ip();
+                $resetLimit = rate_limit_check('reset_password_ip', $resetIp, 10, 900);
+                if (!$resetLimit['allowed']) {
+                    http_response_code(429);
+                    header('Retry-After: ' . $resetLimit['retry_after']);
+                    $statusMessage = 'Zbyt wiele prób resetowania hasła. Spróbuj ponownie za ' . format_retry_after_pl($resetLimit['retry_after']) . '.';
                     $statusTone = 'error';
                 } else {
-                    complete_password_reset($pdo, $resetRecord['reset_id'], $resetRecord['user_id'], $password);
-                    set_flash('password_reset_success', 'Hasło zostało zmienione. Możesz się teraz zalogować nowym hasłem.');
-                    header('Location: login.php');
-                    exit;
+                    $resetRecord = $token !== ''
+                        ? $tokenResetRecord
+                        : find_valid_password_reset_by_email_and_code($pdo, $email, $code);
+
+                    if ($resetRecord === null) {
+                        rate_limit_hit('reset_password_ip', $resetIp, 10, 900);
+                        $statusMessage = 'Nieprawidłowy lub wygasły kod resetowania hasła. Wyślij nową prośbę.';
+                        $statusTone = 'error';
+                    } else {
+                        rate_limit_clear('reset_password_ip', $resetIp);
+                        complete_password_reset($pdo, $resetRecord['reset_id'], $resetRecord['user_id'], $password);
+                        set_flash('password_reset_success', 'Hasło zostało zmienione. Możesz się teraz zalogować nowym hasłem.');
+                        header('Location: login.php');
+                        exit;
+                    }
                 }
             }
         }
