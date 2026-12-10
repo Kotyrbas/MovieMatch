@@ -197,7 +197,16 @@ try {
     exit;
 } catch (PDOException $exception) {
     error_log('MovieMatch api/group_actions.php error: ' . $exception->getMessage());
-    $errMsg = 'Nie udało się wykonać akcji w grupie. Spróbuj ponownie.';
+    $sqlState = (string) $exception->getCode();
+    $driverCode = isset($exception->errorInfo[1]) ? (string) $exception->errorInfo[1] : '';
+    $codeTag = $driverCode !== '' ? $sqlState . '/' . $driverCode : $sqlState;
+    if ($sqlState === '42S02') {
+        $errMsg = 'Brakuje tabel grup w bazie danych (kod ' . $codeTag . '). Uruchom migrację 007_friends_groups_lobby.sql.';
+    } elseif ($sqlState === '42S22') {
+        $errMsg = 'Nieaktualna struktura tabeli grup w bazie danych (kod ' . $codeTag . '). Zaktualizuj schemat migracją 007.';
+    } else {
+        $errMsg = 'Nie udało się wykonać akcji w grupie (kod błędu bazy: ' . $codeTag . '). Spróbuj ponownie.';
+    }
     if ($isJson) {
         json_response(['ok' => false, 'error' => $errMsg], 500);
     }

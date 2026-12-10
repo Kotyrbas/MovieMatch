@@ -239,7 +239,7 @@ function fetch_accepted_friends_simple(PDO $pdo, int $userId): array
         INNER JOIN users u
             ON u.id = CASE WHEN f.user_low_id = ? THEN f.user_high_id ELSE f.user_low_id END
         WHERE (f.user_low_id = ? OR f.user_high_id = ?)
-          AND f.status = "accepted"
+          AND f.status = \'accepted\'
           AND u.is_active = 1
         ORDER BY u.username ASC
     ');
@@ -304,7 +304,7 @@ function send_friend_request(PDO $pdo, int $userId, ?int $targetUserId = null, s
         }
 
         // Druga strona już zaprosiła — akceptujemy automatycznie.
-        $acceptStmt = $pdo->prepare('UPDATE friendships SET status = "accepted" WHERE id = ?');
+        $acceptStmt = $pdo->prepare('UPDATE friendships SET status = \'accepted\' WHERE id = ?');
         $acceptStmt->execute([(int) $existing['id']]);
         return [
             'ok' => true,
@@ -315,7 +315,7 @@ function send_friend_request(PDO $pdo, int $userId, ?int $targetUserId = null, s
 
     $insertStmt = $pdo->prepare('
         INSERT INTO friendships (user_low_id, user_high_id, requester_id, addressee_id, status)
-        VALUES (?, ?, ?, ?, "pending")
+        VALUES (?, ?, ?, ?, \'pending\')
     ');
     $insertStmt->execute([$lowId, $highId, $userId, $targetId]);
 
@@ -354,7 +354,7 @@ function accept_friend_request(PDO $pdo, int $userId, int $friendshipId): array
         return ['ok' => true, 'message' => 'Jesteście już znajomymi.'];
     }
 
-    $updateStmt = $pdo->prepare('UPDATE friendships SET status = "accepted" WHERE id = ? AND addressee_id = ?');
+    $updateStmt = $pdo->prepare('UPDATE friendships SET status = \'accepted\' WHERE id = ? AND addressee_id = ?');
     $updateStmt->execute([$friendshipId, $userId]);
 
     return [
@@ -417,7 +417,7 @@ function remove_friend(PDO $pdo, int $userId, int $friendUserId): array
 
     $stmt = $pdo->prepare('
         DELETE FROM friendships
-        WHERE user_low_id = ? AND user_high_id = ? AND status = "accepted"
+        WHERE user_low_id = ? AND user_high_id = ? AND status = \'accepted\'
     ');
     $stmt->execute([$lowId, $highId]);
 

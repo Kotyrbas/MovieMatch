@@ -198,7 +198,7 @@ function create_watch_group(PDO $pdo, int $creatorId, string $rawName, bool $isT
 
         $insertAdmin = $pdo->prepare('
             INSERT INTO group_members (group_id, user_id, role)
-            VALUES (?, ?, "admin")
+            VALUES (?, ?, \'admin\')
         ');
         $insertAdmin->execute([$groupId, $creatorId]);
 
@@ -246,7 +246,7 @@ function fetch_user_groups(PDO $pdo, int $userId): array
             gm.role AS my_role,
             m.title AS current_movie_title,
             (SELECT COUNT(*) FROM group_members gm2 WHERE gm2.group_id = g.id) AS member_count,
-            (SELECT COUNT(*) FROM group_member_requests gmr WHERE gmr.group_id = g.id AND gmr.status = "pending") AS pending_requests_count
+            (SELECT COUNT(*) FROM group_member_requests gmr WHERE gmr.group_id = g.id AND gmr.status = \'pending\') AS pending_requests_count
         FROM group_members gm
         INNER JOIN watch_groups g ON g.id = gm.group_id
         LEFT JOIN movies m ON m.id = g.current_movie_id
@@ -441,15 +441,15 @@ function join_group_by_code(PDO $pdo, int $userId, string $rawCode): array
     try {
         $insert = $pdo->prepare('
             INSERT IGNORE INTO group_members (group_id, user_id, role)
-            VALUES (?, ?, "member")
+            VALUES (?, ?, \'member\')
         ');
         $insert->execute([$groupId, $userId]);
 
         // Jeśli istniała oczekująca prośba o dodanie tego użytkownika, oznacz ją jako rozpatrzoną.
         $resolveReq = $pdo->prepare('
             UPDATE group_member_requests
-            SET status = "approved", reviewed_at = NOW()
-            WHERE group_id = ? AND target_user_id = ? AND status = "pending"
+            SET status = \'approved\', reviewed_at = NOW()
+            WHERE group_id = ? AND target_user_id = ? AND status = \'pending\'
         ');
         $resolveReq->execute([$groupId, $userId]);
 
@@ -512,14 +512,14 @@ function add_member_to_group_as_admin(
     try {
         $insert = $pdo->prepare('
             INSERT INTO group_members (group_id, user_id, role)
-            VALUES (?, ?, "member")
+            VALUES (?, ?, \'member\')
         ');
         $insert->execute([$groupId, $targetId]);
 
         $resolveReq = $pdo->prepare('
             UPDATE group_member_requests
-            SET status = "approved", reviewed_by_user_id = ?, reviewed_at = NOW()
-            WHERE group_id = ? AND target_user_id = ? AND status = "pending"
+            SET status = \'approved\', reviewed_by_user_id = ?, reviewed_at = NOW()
+            WHERE group_id = ? AND target_user_id = ? AND status = \'pending\'
         ');
         $resolveReq->execute([$adminUserId, $groupId, $targetId]);
 
@@ -583,7 +583,7 @@ function remove_member_from_group_as_admin(PDO $pdo, int $groupId, int $adminUse
         // Usuń oczekujące prośby wysłane przez usuniętego członka.
         $delReqs = $pdo->prepare('
             DELETE FROM group_member_requests
-            WHERE group_id = ? AND requested_by_user_id = ? AND status = "pending"
+            WHERE group_id = ? AND requested_by_user_id = ? AND status = \'pending\'
         ');
         $delReqs->execute([$groupId, $targetUserId]);
 
@@ -645,7 +645,7 @@ function create_member_add_request(
     $dupStmt = $pdo->prepare('
         SELECT id
         FROM group_member_requests
-        WHERE group_id = ? AND target_user_id = ? AND status = "pending"
+        WHERE group_id = ? AND target_user_id = ? AND status = \'pending\'
         LIMIT 1
     ');
     $dupStmt->execute([$groupId, $targetId]);
@@ -661,7 +661,7 @@ function create_member_add_request(
     try {
         $insert = $pdo->prepare('
             INSERT INTO group_member_requests (group_id, requested_by_user_id, target_user_id, status)
-            VALUES (?, ?, ?, "pending")
+            VALUES (?, ?, ?, \'pending\')
         ');
         $insert->execute([$groupId, $memberUserId, $targetId]);
 
@@ -694,7 +694,7 @@ function cancel_member_add_request(PDO $pdo, int $groupId, int $userId, int $req
 
     $stmt = $pdo->prepare('
         DELETE FROM group_member_requests
-        WHERE id = ? AND group_id = ? AND requested_by_user_id = ? AND status = "pending"
+        WHERE id = ? AND group_id = ? AND requested_by_user_id = ? AND status = \'pending\'
     ');
     $stmt->execute([$requestId, $groupId, $userId]);
 
@@ -757,14 +757,14 @@ function review_member_add_request(
         if ($decision === 'approve') {
             $addStmt = $pdo->prepare('
                 INSERT IGNORE INTO group_members (group_id, user_id, role)
-                VALUES (?, ?, "member")
+                VALUES (?, ?, \'member\')
             ');
             $addStmt->execute([$groupId, $targetId]);
 
             $updateStmt = $pdo->prepare('
                 UPDATE group_member_requests
-                SET status = "approved", reviewed_by_user_id = ?, reviewed_at = NOW()
-                WHERE group_id = ? AND target_user_id = ? AND status = "pending"
+                SET status = \'approved\', reviewed_by_user_id = ?, reviewed_at = NOW()
+                WHERE group_id = ? AND target_user_id = ? AND status = \'pending\'
             ');
             $updateStmt->execute([$adminUserId, $groupId, $targetId]);
 
@@ -772,7 +772,7 @@ function review_member_add_request(
         } else {
             $updateStmt = $pdo->prepare('
                 UPDATE group_member_requests
-                SET status = "rejected", reviewed_by_user_id = ?, reviewed_at = NOW()
+                SET status = \'rejected\', reviewed_by_user_id = ?, reviewed_at = NOW()
                 WHERE id = ? AND group_id = ?
             ');
             $updateStmt->execute([$adminUserId, $requestId, $groupId]);
@@ -810,7 +810,7 @@ function leave_watch_group(PDO $pdo, int $groupId, int $userId): array
     $totalMembers = (int) $countStmt->fetchColumn();
 
     if ($membership['is_admin']) {
-        $adminCountStmt = $pdo->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ? AND role = "admin"');
+        $adminCountStmt = $pdo->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ? AND role = \'admin\'');
         $adminCountStmt->execute([$groupId]);
         $adminCount = (int) $adminCountStmt->fetchColumn();
 
@@ -840,7 +840,7 @@ function leave_watch_group(PDO $pdo, int $groupId, int $userId): array
 
         $delReqs = $pdo->prepare('
             DELETE FROM group_member_requests
-            WHERE group_id = ? AND requested_by_user_id = ? AND status = "pending"
+            WHERE group_id = ? AND requested_by_user_id = ? AND status = \'pending\'
         ');
         $delReqs->execute([$groupId, $userId]);
 
@@ -892,9 +892,9 @@ function transfer_group_admin(PDO $pdo, int $groupId, int $currentAdminId, int $
 
     $pdo->beginTransaction();
     try {
-        $pdo->prepare('UPDATE group_members SET role = "admin" WHERE group_id = ? AND user_id = ?')
+        $pdo->prepare('UPDATE group_members SET role = \'admin\' WHERE group_id = ? AND user_id = ?')
             ->execute([$groupId, $newAdminUserId]);
-        $pdo->prepare('UPDATE group_members SET role = "member" WHERE group_id = ? AND user_id = ?')
+        $pdo->prepare('UPDATE group_members SET role = \'member\' WHERE group_id = ? AND user_id = ?')
             ->execute([$groupId, $currentAdminId]);
         touch_watch_group($pdo, $groupId);
         $pdo->commit();
@@ -1273,7 +1273,7 @@ function fetch_group_room_state(PDO $pdo, int $groupId, int $userId): ?array
         FROM group_members gm
         INNER JOIN users u ON u.id = gm.user_id
         WHERE gm.group_id = ?
-        ORDER BY CASE WHEN gm.role = "admin" THEN 0 ELSE 1 END, gm.joined_at ASC, u.username ASC
+        ORDER BY CASE WHEN gm.role = \'admin\' THEN 0 ELSE 1 END, gm.joined_at ASC, u.username ASC
     ');
     $membersStmt->execute([$groupId]);
 
@@ -1338,7 +1338,7 @@ function fetch_group_room_state(PDO $pdo, int $groupId, int $userId): ?array
             FROM group_member_requests r
             INNER JOIN users req ON req.id = r.requested_by_user_id
             INNER JOIN users tgt ON tgt.id = r.target_user_id
-            WHERE r.group_id = ? AND r.status = "pending"
+            WHERE r.group_id = ? AND r.status = \'pending\'
             ORDER BY r.created_at ASC
         ');
         $reqStmt->execute([$groupId]);
