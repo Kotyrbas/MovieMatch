@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/account_security.php';
 
 start_session();
 
@@ -108,6 +109,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         VALUES (?, ?, ?)
                     ');
                     $insertStmt->execute([$username, $normalizedEmail, $passwordHash]);
+                    $newUserId = (int) $pdo->lastInsertId();
+
+                    if (users_has_email_verification_columns($pdo) && $newUserId > 0) {
+                        set_pending_verification_user($newUserId);
+                        $verifyIssue = issue_email_verification_code($pdo, $newUserId, false);
+                        if (!empty($verifyIssue['dev_code'])) {
+                            set_flash('verify_dev_code', (string) $verifyIssue['dev_code']);
+                        }
+
+                        $successMessage = 'Konto zostało utworzone! Wysłaliśmy losowy kod weryfikacyjny (XXXX-XXXX) na adres '
+                            . mask_email_address($normalizedEmail) . '.';
+                        set_flash('verify_notice', $successMessage);
+
+                        if (wants_json()) {
+                            json_response([
+                                'ok' => true,
+                                'message' => $successMessage,
+                                'redirect' => 'verify_email.php',
+                            ], 201);
+                        }
+
+                        header('Location: verify_email.php');
+                        exit;
+                    }
 
                     $successMessage = 'Konto zostało utworzone. Możesz się teraz zalogować.';
                     set_flash('register_success', $successMessage);

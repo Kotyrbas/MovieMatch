@@ -1,4 +1,4 @@
--- MovieMatch — Kompletny schemat bazy danych (Sprint 2)
+-- MovieMatch — Kompletny schemat bazy danych (Sprint 3)
 -- Kompatybilny z MariaDB 10.4+ oraz MySQL 8.0+ (UTF-8 / utf8mb4, InnoDB).
 --
 -- Uruchomienie w terminalu:
@@ -17,6 +17,10 @@ CREATE TABLE IF NOT EXISTS users (
     email VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
+    email_verified_at DATETIME DEFAULT NULL,
+    email_verification_code_hash VARCHAR(255) DEFAULT NULL,
+    email_verification_expires_at DATETIME DEFAULT NULL,
+    email_verification_sent_at DATETIME DEFAULT NULL,
     rated_movies_count INT UNSIGNED NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -51,6 +55,7 @@ CREATE TABLE IF NOT EXISTS ratings (
     user_id INT NOT NULL,
     movie_id INT NOT NULL,
     rating DECIMAL(3,1) NOT NULL,
+    review_text TEXT DEFAULT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_user_movie (user_id, movie_id),
@@ -169,6 +174,107 @@ CREATE TABLE IF NOT EXISTS user_vectors (
     vector_dim SMALLINT UNSIGNED NOT NULL DEFAULT 403,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_uv_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    code_hash VARCHAR(255) DEFAULT NULL,
+    expires_at DATETIME NOT NULL,
+    used_at DATETIME DEFAULT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_prt_token_hash (token_hash),
+    INDEX idx_prt_user_created (user_id, created_at),
+    INDEX idx_prt_expires (expires_at),
+    CONSTRAINT fk_prt_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS friendships (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_low_id INT NOT NULL,
+    user_high_id INT NOT NULL,
+    requester_id INT NOT NULL,
+    addressee_id INT NOT NULL,
+    status ENUM('pending', 'accepted') NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_friendships_pair (user_low_id, user_high_id),
+    INDEX idx_friendships_requester (requester_id, status),
+    INDEX idx_friendships_addressee (addressee_id, status),
+    INDEX idx_friendships_low (user_low_id, status),
+    INDEX idx_friendships_high (user_high_id, status),
+    CONSTRAINT fk_friendships_low FOREIGN KEY (user_low_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_friendships_high FOREIGN KEY (user_high_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_friendships_requester FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_friendships_addressee FOREIGN KEY (addressee_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT chk_friendships_order CHECK (user_low_id < user_high_id),
+    CONSTRAINT chk_friendships_distinct CHECK (requester_id <> addressee_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS watch_groups (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    invite_code VARCHAR(16) NOT NULL,
+    is_temporary TINYINT(1) NOT NULL DEFAULT 0,
+    created_by INT NOT NULL,
+    current_movie_id INT DEFAULT NULL,
+    current_match_percent TINYINT UNSIGNED DEFAULT NULL,
+    current_match_reason VARCHAR(255) DEFAULT NULL,
+    current_movie_picked_by INT DEFAULT NULL,
+    current_movie_updated_at TIMESTAMP NULL DEFAULT NULL,
+    state_version INT UNSIGNED NOT NULL DEFAULT 1,
+    last_activity_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_watch_groups_invite_code (invite_code),
+    INDEX idx_watch_groups_activity (is_temporary, last_activity_at),
+    INDEX idx_watch_groups_creator (created_by),
+    CONSTRAINT fk_wg_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_wg_current_movie FOREIGN KEY (current_movie_id) REFERENCES movies(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_wg_picked_by FOREIGN KEY (current_movie_picked_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS group_members (
+    group_id INT NOT NULL,
+    user_id INT NOT NULL,
+    role ENUM('admin', 'member') NOT NULL DEFAULT 'member',
+    joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (group_id, user_id),
+    INDEX idx_gm_user (user_id, group_id),
+    CONSTRAINT fk_gm_group FOREIGN KEY (group_id) REFERENCES watch_groups(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_gm_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS group_member_requests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    group_id INT NOT NULL,
+    requested_by_user_id INT NOT NULL,
+    target_user_id INT NOT NULL,
+    status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+    reviewed_by_user_id INT DEFAULT NULL,
+    reviewed_at TIMESTAMP NULL DEFAULT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_gmr_group_status (group_id, status, created_at),
+    INDEX idx_gmr_target (group_id, target_user_id, status),
+    INDEX idx_gmr_requester (requested_by_user_id, status),
+    CONSTRAINT fk_gmr_group FOREIGN KEY (group_id) REFERENCES watch_groups(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_gmr_requester FOREIGN KEY (requested_by_user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_gmr_target FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_gmr_reviewer FOREIGN KEY (reviewed_by_user_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS group_rejected_movies (
+    group_id INT NOT NULL,
+    movie_id INT NOT NULL,
+    rejected_by_user_id INT DEFAULT NULL,
+    rejected_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (group_id, movie_id),
+    INDEX idx_grm_movie (movie_id),
+    CONSTRAINT fk_grm_group FOREIGN KEY (group_id) REFERENCES watch_groups(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_grm_movie FOREIGN KEY (movie_id) REFERENCES movies(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_grm_user FOREIGN KEY (rejected_by_user_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DELIMITER $$

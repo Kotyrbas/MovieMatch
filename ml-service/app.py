@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 import pymysql
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from config import settings
 from db import (
@@ -143,5 +144,59 @@ def recommend_for_user(
     return {
         "ok": True,
         "source": source,
+        "items": items,
+    }
+
+
+class GroupRecommendRequest(BaseModel):
+    user_ids: list[int] = Field(default_factory=list, min_length=1, max_length=50)
+    excluded_movie_ids: list[int] = Field(default_factory=list)
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+@app.post("/ml/groups/recommend")
+def recommend_for_group(payload: GroupRecommendRequest) -> dict:
+    clean_user_ids = sorted({int(uid) for uid in payload.user_ids if int(uid) > 0})
+    if not clean_user_ids:
+        raise HTTPException(status_code=400, detail="Wymagana jest co najmniej jedna poprawna osoba w grupie.")
+
+    rec = get_recommender()
+    member_vectors = []
+    excluded_ids: set[int] = {int(mid) for mid in payload.excluded_movie_ids if int(mid) > 0}
+
+    with get_connection() as conn:
+        for uid in clean_user_ids:
+            inputs = fetch_user_profile_inputs(conn, uid)
+            excluded_ids.update(mid for mid, _ in inputs.ratings)
+            excluded_ids.update(mid for mid, seen, _ in inputs.onboarding_movies if seen)
+
+            has_ratings = len(inputs.ratings) > 0
+            has_survey = len(inputs.survey_genre_ids) > 0 or any(
+                seen and liked is not None for _, seen, liked in inputs.onboarding_movies
+            )
+
+            user_vec = load_user_vector(conn, uid, expected_dim=rec.vector_dim)
+            if user_vec is None or not (has_ratings or has_survey):
+                user_vec, _ = rec.compute_user_vector(
+                    ratings=inputs.ratings,
+                    survey_genre_ids=inputs.survey_genre_ids,
+                    onboarding_movies=inputs.onboarding_movies,
+                )
+                if user_vec is not None:
+                    save_user_vector(conn, uid, user_vec)
+
+            if user_vec is not None:
+                member_vectors.append(user_vec)
+
+    items = rec.recommend_for_group(
+        member_vectors=member_vectors,
+        excluded_movie_ids=excluded_ids,
+        limit=payload.limit,
+    )
+
+    return {
+        "ok": True,
+        "source": "group_ml" if member_vectors else "popular",
+        "members_used": len(member_vectors),
         "items": items,
     }

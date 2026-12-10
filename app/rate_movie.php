@@ -76,6 +76,31 @@ if ($validatedRating === null) {
     exit;
 }
 
+$hasReviewField = array_key_exists('review_text', $payload);
+$reviewText = null;
+if ($hasReviewField) {
+    if (!is_string($payload['review_text']) && $payload['review_text'] !== null) {
+        $error = 'Nieprawidłowa treść recenzji.';
+        if (wants_json()) {
+            json_response(['ok' => false, 'error' => $error], 422);
+        }
+        set_flash('rating_error', $error);
+        header('Location: ' . $returnUrl);
+        exit;
+    }
+    $trimmedReview = trim((string) ($payload['review_text'] ?? ''));
+    if (utf8_strlen($trimmedReview) > 2000) {
+        $error = 'Recenzja może mieć maksymalnie 2000 znaków.';
+        if (wants_json()) {
+            json_response(['ok' => false, 'error' => $error], 422);
+        }
+        set_flash('rating_error', $error);
+        header('Location: ' . $returnUrl);
+        exit;
+    }
+    $reviewText = $trimmedReview !== '' ? $trimmedReview : null;
+}
+
 try {
     $pdo = get_db();
 
@@ -89,23 +114,32 @@ try {
         exit;
     }
 
-    $savedRating = upsert_movie_rating($pdo, $user['id'], $movieId, $validatedRating);
+    $savedRating = upsert_movie_rating($pdo, $user['id'], $movieId, $validatedRating, $reviewText, $hasReviewField);
     $formattedRating = format_rating_pl($savedRating);
 
     // Fail-safe przeliczenie wektora użytkownika po zapisie oceny w MariaDB
     ml_recompute_user($user['id']);
 
     if (wants_json()) {
-        json_response([
+        $jsonPayload = [
             'ok' => true,
             'movie_id' => $movieId,
             'rating' => $savedRating,
             'formatted_rating' => $formattedRating,
-            'message' => 'Zapisano ocenę.',
-        ]);
+            'message' => $hasReviewField ? 'Zapisano recenzję i ocenę.' : 'Zapisano ocenę.',
+        ];
+        if ($hasReviewField) {
+            $jsonPayload['review_text'] = $reviewText;
+        }
+        json_response($jsonPayload);
     }
 
-    set_flash('rating_success', 'Zapisano ocenę: ' . $formattedRating . ' / 10.');
+    set_flash(
+        'rating_success',
+        $hasReviewField
+            ? 'Zapisano recenzję i ocenę: ' . $formattedRating . ' / 10.'
+            : 'Zapisano ocenę: ' . $formattedRating . ' / 10.'
+    );
     header('Location: ' . $returnUrl);
     exit;
 } catch (PDOException $exception) {

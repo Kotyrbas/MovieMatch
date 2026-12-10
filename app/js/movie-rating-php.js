@@ -13,6 +13,9 @@ const ratingStatus = document.querySelector("#rating-status");
 const ratingSave = document.querySelector("#rating-save");
 const ratingCancel = document.querySelector("#rating-cancel");
 const ratingClose = document.querySelector("#rating-close");
+const ratingReviewInput = document.querySelector("#rating-review-text");
+const movieReviewBox = document.querySelector("#movie-review-box");
+const movieReviewValue = document.querySelector("#movie-review-value");
 const ratingFormat = new Intl.NumberFormat("pl-PL", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 if (movieRatingAction && ratingDialog && ratingForm) {
@@ -23,12 +26,18 @@ if (movieRatingAction && ratingDialog && ratingForm) {
   }
   let saveRequest = null;
 
-  function showSavedRating(value) {
+  function showSavedRating(value, reviewText) {
     savedRating = value;
     movieRatingAction.dataset.userRating = value == null ? "" : value.toFixed(1);
     movieRating.hidden = value == null;
     movieRatingValue.textContent = value == null ? "" : `${ratingFormat.format(value)} / 10`;
     movieRatingAction.textContent = value == null ? "Oceń film" : "Edytuj ocenę";
+    if (movieReviewBox && movieReviewValue && reviewText !== undefined) {
+      const clean = typeof reviewText === "string" ? reviewText.trim() : "";
+      movieReviewValue.textContent = clean;
+      movieReviewBox.hidden = clean === "";
+      if (ratingReviewInput) ratingReviewInput.value = clean;
+    }
   }
 
   function setHint(message, tone = "muted") {
@@ -156,8 +165,8 @@ if (movieRatingAction && ratingDialog && ratingForm) {
       }
 
       const confirmedRating = Number(data.rating);
-      showSavedRating(Number.isFinite(confirmedRating) ? confirmedRating : value);
-      setHint("Zapisano ocenę.", "match");
+      showSavedRating(Number.isFinite(confirmedRating) ? confirmedRating : value, data.review_text ?? (ratingReviewInput ? ratingReviewInput.value : undefined));
+      setHint(data.message || "Zapisano ocenę.", "match");
       saveRequest = null;
       closeRatingDialog();
     } catch (error) {
@@ -181,7 +190,7 @@ if (movieRatingAction && ratingDialog && ratingForm) {
 
   ratingDialog.addEventListener("keydown", (event) => {
     if (event.key !== "Tab") return;
-    const controls = [...ratingDialog.querySelectorAll("button:not(:disabled), input:not(:disabled)")];
+    const controls = [...ratingDialog.querySelectorAll("button:not(:disabled), input:not(:disabled), textarea:not(:disabled)")];
     if (!controls.length) return;
     const first = controls[0];
     const last = controls.at(-1);

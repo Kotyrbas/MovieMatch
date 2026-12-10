@@ -1,0 +1,346 @@
+(() => {
+  const root = document.querySelector("#friends-root");
+  const configEl = document.querySelector("#friends-config");
+  if (!root || !configEl) return;
+
+  let config;
+  try {
+    config = JSON.parse(configEl.textContent || "{}");
+  } catch {
+    return;
+  }
+
+  const csrfToken = typeof config.csrfToken === "string" ? config.csrfToken : "";
+  const addForm = document.querySelector("#friend-add-form");
+  const input = document.querySelector("#friend-identifier-input");
+  const noticeEl = document.querySelector("#friends-notice");
+  const errorEl = document.querySelector("#friends-error");
+
+  const searchSection = document.querySelector("#friend-search-section");
+  const searchList = document.querySelector("#friend-search-results");
+  const searchEmpty = document.querySelector("#friend-search-empty");
+
+  const incomingList = document.querySelector("#incoming-list");
+  const incomingEmpty = document.querySelector("#incoming-empty");
+  const incomingBadge = document.querySelector("#incoming-count-badge");
+
+  const outgoingWrapper = document.querySelector("#outgoing-wrapper");
+  const outgoingList = document.querySelector("#outgoing-list");
+
+  const friendsList = document.querySelector("#friends-list");
+  const friendsEmpty = document.querySelector("#friends-empty");
+  const friendsBadge = document.querySelector("#friends-count-badge");
+
+  let searchTimer = null;
+  let searchController = null;
+  let lastQuery = typeof config.initialQuery === "string" ? config.initialQuery : "";
+
+  function showNotice(msg) {
+    if (errorEl) errorEl.textContent = "";
+    if (noticeEl) noticeEl.textContent = msg || "";
+  }
+
+  function showError(msg) {
+    if (noticeEl) noticeEl.textContent = "";
+    if (errorEl) errorEl.textContent = msg || "";
+  }
+
+  function createProfileIcon(muted = false) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", `icon size-5 shrink-0 ${muted ? "text-muted" : "text-accent"}`);
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", "#icon-profile");
+    svg.append(use);
+    return svg;
+  }
+
+  function renderSearchResults(results, query) {
+    if (!searchSection || !searchList || !searchEmpty) return;
+    const cleanQuery = (query || "").trim();
+    if (cleanQuery.length < 2) {
+      searchSection.hidden = true;
+      searchEmpty.hidden = true;
+      searchList.replaceChildren();
+      return;
+    }
+
+    if (!Array.isArray(results) || results.length === 0) {
+      searchSection.hidden = true;
+      searchList.replaceChildren();
+      searchEmpty.hidden = false;
+      return;
+    }
+
+    searchEmpty.hidden = true;
+    searchSection.hidden = false;
+    searchList.replaceChildren();
+
+    for (const item of results) {
+      const li = document.createElement("li");
+      li.className = "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/70 px-3.5 py-2.5";
+
+      const left = document.createElement("div");
+      left.className = "flex min-w-0 items-center gap-2.5";
+      left.append(createProfileIcon(false));
+
+      const name = document.createElement("span");
+      name.className = "font-semibold wrap-anywhere";
+      name.textContent = String(item.username || "");
+      left.append(name);
+      li.append(left);
+
+      if (item.relation_status === "friends") {
+        const badge = document.createElement("span");
+        badge.className = "rounded-lg bg-selected px-3 py-1.5 text-xs font-semibold text-match";
+        badge.textContent = "Znajomy";
+        li.append(badge);
+      } else if (item.relation_status === "outgoing") {
+        const badge = document.createElement("span");
+        badge.className = "rounded-lg border border-line px-3 py-1.5 text-xs text-muted";
+        badge.textContent = "Zaproszenie wysłane";
+        li.append(badge);
+      } else if (item.relation_status === "incoming") {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "action action-primary min-h-10 px-3.5 text-sm";
+        btn.textContent = "Zaakceptuj";
+        btn.addEventListener("click", () => {
+          performFriendAction({ action: "accept", friendship_id: item.friendship_id });
+        });
+        li.append(btn);
+      } else {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "action action-primary min-h-10 px-3.5 text-sm";
+        btn.textContent = "Dodaj do znajomych";
+        btn.addEventListener("click", () => {
+          performFriendAction({ action: "send_request", target_user_id: item.id });
+        });
+        li.append(btn);
+      }
+
+      searchList.append(li);
+    }
+  }
+
+  function renderOverview(data) {
+    const friends = Array.isArray(data.friends) ? data.friends : [];
+    const incoming = Array.isArray(data.incoming) ? data.incoming : [];
+    const outgoing = Array.isArray(data.outgoing) ? data.outgoing : [];
+
+    // Zaproszenia przychodzące
+    if (incomingBadge) {
+      incomingBadge.textContent = String(incoming.length);
+      incomingBadge.hidden = incoming.length === 0;
+    }
+    if (incomingList && incomingEmpty) {
+      incomingList.replaceChildren();
+      incomingList.hidden = incoming.length === 0;
+      incomingEmpty.hidden = incoming.length > 0;
+
+      for (const req of incoming) {
+        const li = document.createElement("li");
+        li.className = "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/70 p-3.5";
+
+        const left = document.createElement("div");
+        left.className = "flex min-w-0 items-center gap-2.5";
+        left.append(createProfileIcon(false));
+        const name = document.createElement("span");
+        name.className = "font-semibold wrap-anywhere";
+        name.textContent = String(req.username || "");
+        left.append(name);
+
+        const actions = document.createElement("div");
+        actions.className = "flex items-center gap-2";
+
+        const acceptBtn = document.createElement("button");
+        acceptBtn.type = "button";
+        acceptBtn.className = "action action-primary min-h-10 px-3.5 text-sm";
+        acceptBtn.textContent = "Zaakceptuj";
+        acceptBtn.addEventListener("click", () => {
+          performFriendAction({ action: "accept", friendship_id: req.friendship_id });
+        });
+
+        const declineBtn = document.createElement("button");
+        declineBtn.type = "button";
+        declineBtn.className = "action action-outline min-h-10 px-3.5 text-sm";
+        declineBtn.textContent = "Odrzuć";
+        declineBtn.addEventListener("click", () => {
+          performFriendAction({ action: "decline", friendship_id: req.friendship_id });
+        });
+
+        actions.append(acceptBtn, declineBtn);
+        li.append(left, actions);
+        incomingList.append(li);
+      }
+    }
+
+    // Wysłane zaproszenia
+    if (outgoingWrapper && outgoingList) {
+      outgoingList.replaceChildren();
+      outgoingWrapper.hidden = outgoing.length === 0;
+
+      for (const out of outgoing) {
+        const li = document.createElement("li");
+        li.className = "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-page/50 px-3.5 py-2.5";
+
+        const left = document.createElement("div");
+        left.className = "flex min-w-0 items-center gap-2.5";
+        left.append(createProfileIcon(true));
+        const name = document.createElement("span");
+        name.className = "text-sm font-semibold wrap-anywhere";
+        name.textContent = String(out.username || "");
+        left.append(name);
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "action action-outline min-h-9 px-3 text-xs";
+        cancelBtn.textContent = "Anuluj";
+        cancelBtn.addEventListener("click", () => {
+          performFriendAction({ action: "cancel", friendship_id: out.friendship_id });
+        });
+
+        li.append(left, cancelBtn);
+        outgoingList.append(li);
+      }
+    }
+
+    // Lista znajomych
+    if (friendsBadge) {
+      friendsBadge.textContent = String(friends.length);
+    }
+    if (friendsList && friendsEmpty) {
+      friendsList.replaceChildren();
+      friendsList.hidden = friends.length === 0;
+      friendsEmpty.hidden = friends.length > 0;
+
+      for (const friend of friends) {
+        const li = document.createElement("li");
+        li.className = "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/70 px-3.5 py-3";
+
+        const left = document.createElement("div");
+        left.className = "flex min-w-0 items-center gap-2.5";
+        left.append(createProfileIcon(false));
+        const name = document.createElement("span");
+        name.className = "font-semibold wrap-anywhere";
+        name.textContent = String(friend.username || "");
+        left.append(name);
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "action action-outline min-h-10 px-3 text-sm text-error";
+        removeBtn.textContent = "Usuń";
+        removeBtn.addEventListener("click", () => {
+          if (!window.confirm(`Usunąć użytkownika ${friend.username} ze znajomych?`)) return;
+          performFriendAction({ action: "remove", friend_user_id: friend.user_id });
+        });
+
+        li.append(left, removeBtn);
+        friendsList.append(li);
+      }
+    }
+
+    if (Array.isArray(data.results)) {
+      renderSearchResults(data.results, lastQuery);
+    }
+  }
+
+  async function performFriendAction(fields) {
+    const formData = new FormData();
+    formData.set("csrf_token", csrfToken);
+    if (lastQuery.trim().length >= 2) {
+      formData.set("q", lastQuery.trim());
+    }
+    for (const [k, v] of Object.entries(fields)) {
+      if (v !== undefined && v !== null) {
+        formData.set(k, String(v));
+      }
+    }
+
+    try {
+      const response = await fetch("api/friends.php", {
+        method: "POST",
+        body: formData,
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data || data.ok !== true) {
+        showError(data?.error || "Nie udało się wykonać akcji.");
+        return;
+      }
+
+      showNotice(data.message || "Zapisano zmiany.");
+      renderOverview(data);
+    } catch {
+      showError("Błąd połączenia z serwerem. Spróbuj ponownie.");
+    }
+  }
+
+  async function runSearch(query) {
+    const clean = query.trim();
+    lastQuery = clean;
+
+    if (clean.length < 2) {
+      renderSearchResults([], clean);
+      return;
+    }
+
+    if (searchController) {
+      searchController.abort();
+    }
+    searchController = new AbortController();
+
+    try {
+      const url = `api/friends.php?q=${encodeURIComponent(clean)}`;
+      const response = await fetch(url, {
+        method: "GET",
+        signal: searchController.signal,
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data || data.ok !== true) return;
+      renderSearchResults(data.results || [], clean);
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+
+  if (input) {
+    input.addEventListener("input", () => {
+      window.clearTimeout(searchTimer);
+      searchTimer = window.setTimeout(() => runSearch(input.value), 240);
+    });
+  }
+
+  if (addForm) {
+    addForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const identifier = (input?.value || "").trim();
+      if (!identifier) {
+        showError("Podaj nazwę użytkownika lub login (e-mail).");
+        return;
+      }
+      await performFriendAction({ action: "send_request", identifier });
+      if (input) {
+        input.value = "";
+        lastQuery = "";
+        renderSearchResults([], "");
+      }
+    });
+  }
+
+  // Inicjalizuj widoki z danych SSR, aby przyciski działały asynchronicznie bez przeładowania.
+  renderOverview({
+    friends: config.friends || [],
+    incoming: config.incoming || [],
+    outgoing: config.outgoing || [],
+    results: Array.isArray(config.initialResults) && lastQuery.length >= 2 ? config.initialResults : null,
+  });
+})();

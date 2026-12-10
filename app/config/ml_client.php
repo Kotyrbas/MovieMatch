@@ -15,11 +15,20 @@ function ml_service_url(): string
  * Wysyła żądanie HTTP do lokalnego mikroserwisu ML z krótkim timeoutem (fail-safe).
  * Zwraca zdekodowaną tablicę JSON lub null w razie błędu / niedostępności serwisu.
  *
+ * @param array<string, mixed>|null $jsonBody
  * @return array<string, mixed>|null
  */
-function ml_http_request(string $method, string $path): ?array
+function ml_http_request(string $method, string $path, ?array $jsonBody = null): ?array
 {
     $url = ml_service_url() . $path;
+    $encodedBody = null;
+    if ($jsonBody !== null) {
+        $encoded = json_encode($jsonBody, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (!is_string($encoded)) {
+            return null;
+        }
+        $encodedBody = $encoded;
+    }
 
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
@@ -27,13 +36,21 @@ function ml_http_request(string $method, string $path): ?array
             return null;
         }
 
-        curl_setopt_array($ch, [
+        $headers = ['Accept: application/json'];
+        $options = [
             CURLOPT_CUSTOMREQUEST  => $method,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 1,
             CURLOPT_TIMEOUT        => 2,
-            CURLOPT_HTTPHEADER     => ['Accept: application/json'],
-        ]);
+        ];
+
+        if ($encodedBody !== null) {
+            $headers[] = 'Content-Type: application/json';
+            $options[CURLOPT_POSTFIELDS] = $encodedBody;
+        }
+
+        $options[CURLOPT_HTTPHEADER] = $headers;
+        curl_setopt_array($ch, $options);
 
         $body = curl_exec($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -50,14 +67,20 @@ function ml_http_request(string $method, string $path): ?array
     }
 
     if (ini_get('allow_url_fopen')) {
-        $context = stream_context_create([
-            'http' => [
-                'method'        => $method,
-                'timeout'       => 2,
-                'ignore_errors' => true,
-                'header'        => "Accept: application/json\r\n",
-            ],
-        ]);
+        $headerLines = "Accept: application/json\r\n";
+        $httpOptions = [
+            'method'        => $method,
+            'timeout'       => 2,
+            'ignore_errors' => true,
+        ];
+
+        if ($encodedBody !== null) {
+            $headerLines .= "Content-Type: application/json\r\n";
+            $httpOptions['content'] = $encodedBody;
+        }
+        $httpOptions['header'] = $headerLines;
+
+        $context = stream_context_create(['http' => $httpOptions]);
         $body = @file_get_contents($url, false, $context);
         $status = 0;
         if (isset($http_response_header) && is_array($http_response_header) && isset($http_response_header[0])) {
@@ -116,6 +139,49 @@ function ml_get_user_recommendations(int $userId, int $limit = 10): ?array
 
     $limit = max(1, min(50, $limit));
     $resp = ml_http_request('GET', '/ml/users/' . $userId . '/recommend?limit=' . $limit);
+    if (!is_array($resp) || empty($resp['ok']) || !isset($resp['items']) || !is_array($resp['items'])) {
+        return null;
+    }
+
+    return array_values($resp['items']);
+}
+
+/**
+ * Pobiera rekomendacje grupowe (Average + Least Misery) dla listy użytkowników.
+ * Zwraca tablicę pozycji (może być pusta) lub null, gdy serwis nie odpowiada (wtedy fallback SQL).
+ *
+ * @param list<int> $userIds
+ * @param list<int> $excludedMovieIds
+ * @return list<array<string, mixed>>|null
+ */
+function ml_get_group_recommendations(array $userIds, array $excludedMovieIds = [], int $limit = 10): ?array
+{
+    $cleanUserIds = [];
+    foreach ($userIds as $uid) {
+        $intId = (int) $uid;
+        if ($intId > 0) {
+            $cleanUserIds[$intId] = $intId;
+        }
+    }
+    if ($cleanUserIds === []) {
+        return null;
+    }
+
+    $cleanExcluded = [];
+    foreach ($excludedMovieIds as $mid) {
+        $intId = (int) $mid;
+        if ($intId > 0) {
+            $cleanExcluded[$intId] = $intId;
+        }
+    }
+
+    $limit = max(1, min(50, $limit));
+    $resp = ml_http_request('POST', '/ml/groups/recommend', [
+        'user_ids' => array_values($cleanUserIds),
+        'excluded_movie_ids' => array_values($cleanExcluded),
+        'limit' => $limit,
+    ]);
+
     if (!is_array($resp) || empty($resp['ok']) || !isset($resp['items']) || !is_array($resp['items'])) {
         return null;
     }

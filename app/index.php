@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
+require_once __DIR__ . '/config/groups_repository.php';
 
 start_session();
 $user = current_user();
@@ -12,6 +13,7 @@ $surveySuccessFlash = get_flash('survey_success');
 
 $featuredMovie = null;
 $popularMovies = [];
+$userGroups = [];
 $dbError = false;
 
 try {
@@ -19,6 +21,13 @@ try {
     $pageData = fetch_catalog_page($pdo, '', 1, $user !== null ? $user['id'] : null, 8);
     $popularMovies = $pageData['movies'];
     $featuredMovie = $popularMovies[0] ?? null;
+    if ($user !== null) {
+        try {
+            $userGroups = array_slice(fetch_user_groups($pdo, $user['id']), 0, 4);
+        } catch (PDOException $groupsException) {
+            error_log('MovieMatch index.php groups fetch error: ' . $groupsException->getMessage());
+        }
+    }
 } catch (PDOException $exception) {
     error_log('MovieMatch index.php DB error: ' . $exception->getMessage());
     $dbError = true;
@@ -192,15 +201,61 @@ require __DIR__ . '/templates/header.php';
     <?php endif; ?>
 
     <section id="groups" aria-labelledby="groups-title" class="mt-[1.125rem] scroll-mt-4 lg:mt-11">
-      <h2 id="groups-title" tabindex="-1" class="px-0.5 text-[1.625rem] leading-8 font-bold tracking-[-0.015em] lg:px-0 lg:text-[2.125rem] lg:leading-10">
-        Twoje grupy
-      </h2>
-      <p class="mt-2 text-sm leading-5 text-muted lg:text-base">
-        Tworzenie grup i wspólny dobór filmów zostaną udostępnione w Sprincie 3.
-        <?php if ($user === null): ?>
-          Już teraz możesz <a href="register.php" class="font-semibold text-focus hover:underline">założyć konto</a> i oceniać filmy w katalogu.
+      <div class="grid items-center gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:px-1">
+        <h2 id="groups-title" tabindex="-1" class="px-0.5 text-[1.625rem] leading-8 font-bold tracking-[-0.015em] lg:px-0 lg:text-[2.125rem] lg:leading-10">
+          Twoje grupy i lobby
+        </h2>
+        <?php if ($user !== null): ?>
+          <div class="flex flex-wrap gap-2">
+            <a href="groups.php" class="action action-primary px-4 text-sm lg:px-5 lg:text-base">
+              <svg class="icon size-5" aria-hidden="true"><use href="#icon-group"/></svg>
+              Wszystkie grupy
+            </a>
+            <a href="friends.php" class="action action-outline px-4 text-sm lg:px-5 lg:text-base">
+              <svg class="icon size-5" aria-hidden="true"><use href="#icon-user-plus"/></svg>
+              Znajomi
+            </a>
+          </div>
         <?php endif; ?>
-      </p>
+      </div>
+
+      <?php if ($user === null): ?>
+        <p class="mt-2 text-sm leading-5 text-muted lg:text-base">
+          Twórz grupy ze znajomymi lub dołączaj do lobby kodem i wspólnie dobierajcie filmy.
+          <a href="login.php" class="font-semibold text-focus hover:underline">Zaloguj się</a> lub
+          <a href="register.php" class="font-semibold text-focus hover:underline">załóż konto</a>, aby zacząć.
+        </p>
+      <?php elseif ($userGroups === []): ?>
+        <div class="card-surface mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4 sm:p-5">
+          <div class="min-w-0">
+            <p class="font-semibold text-ink">Nie należysz jeszcze do żadnej grupy ani lobby.</p>
+            <p class="mt-0.5 text-sm text-muted">Utwórz własną grupę, dołącz losowym kodem lub dodaj znajomych.</p>
+          </div>
+          <a href="groups.php" class="action action-primary min-h-11 px-4 text-sm">Utwórz lub dołącz</a>
+        </div>
+      <?php else: ?>
+        <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:gap-4">
+          <?php foreach ($userGroups as $group): ?>
+            <li>
+              <a
+                href="<?= e('group.php?id=' . $group['id']) ?>"
+                class="card-surface flex items-center justify-between gap-3 rounded-2xl p-4 transition-colors hover:border-accent/80 hover:bg-raised/80"
+              >
+                <div class="flex min-w-0 items-center gap-3">
+                  <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-raised text-accent">
+                    <svg class="icon size-6" aria-hidden="true"><use href="#icon-group"/></svg>
+                  </span>
+                  <div class="min-w-0">
+                    <p class="font-bold leading-snug wrap-anywhere"><?= e($group['name']) ?></p>
+                    <p class="mt-0.5 text-xs text-muted lg:text-sm"><?= e($group['summary']) ?></p>
+                  </div>
+                </div>
+                <svg class="icon size-5 shrink-0 text-muted" aria-hidden="true"><use href="#icon-chevron"/></svg>
+              </a>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
     </section>
 <?php
 require __DIR__ . '/templates/footer.php';

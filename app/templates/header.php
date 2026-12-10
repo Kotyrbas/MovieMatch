@@ -6,7 +6,7 @@ declare(strict_types=1);
  *
  * Oczekiwane zmienne przed dołączeniem:
  * - string $pageTitle          (wymagane)
- * - string $activeNav          ('home' | 'movies' | 'movie' | 'ranking')
+ * - string $activeNav          ('home' | 'movies' | 'movie' | 'ranking' | 'reviews' | 'groups' | 'friends')
  * - string $searchQuery        (opcjonalne, domyślnie '')
  * - list<int> $searchGenreIds  (opcjonalne, aktywne gatunki przekazywane w wyszukiwarce)
  * - string $catalogHref        (opcjonalne, domyślnie 'movies.php')
@@ -30,6 +30,9 @@ $navPrefix = match ($activeNav) {
     'movie' => 'movie',
     'movies' => 'catalog',
     'ranking' => 'ranking',
+    'reviews' => 'reviews',
+    'groups' => 'groups',
+    'friends' => 'friends',
     default => 'app',
 };
 $isMoviesSection = $activeNav === 'movies' || $activeNav === 'movie';
@@ -99,7 +102,11 @@ $isCatalogFilterDialogPage = $activeNav === 'movies';
           <p class="font-semibold text-ink wrap-anywhere"><?= e($user['username']) ?></p>
         </div>
         <div class="pt-1">
-          <a href="ranking.php" class="panel-action"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>Moje recenzje</a>
+          <a href="my_reviews.php" class="panel-action"<?= $activeNav === 'reviews' ? ' aria-current="page"' : '' ?>>
+            <svg class="icon size-5 text-accent" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje
+          </a>
+          <a href="groups.php" class="panel-action"<?= $activeNav === 'groups' ? ' aria-current="page"' : '' ?>>Grupy i lobby</a>
+          <a href="friends.php" class="panel-action"<?= $activeNav === 'friends' ? ' aria-current="page"' : '' ?>>Znajomi</a>
           <a href="movies.php" class="panel-action"<?= $activeNav === 'movies' ? ' aria-current="page"' : '' ?>>Katalog filmów</a>
           <form action="logout.php" method="post" class="mt-1 border-t border-line pt-1">
             <?= csrf_field() ?>
@@ -143,13 +150,13 @@ $isCatalogFilterDialogPage = $activeNav === 'movies';
           <?php endif; ?>
         </li>
         <li>
-          <a href="index.php#groups" class="side-link">
+          <a href="groups.php" class="side-link"<?= $activeNav === 'groups' ? ' aria-current="page"' : '' ?>>
             <svg class="icon" aria-hidden="true"><use href="#icon-group"/></svg>Grupy
           </a>
         </li>
         <li>
-          <a href="ranking.php" class="side-link"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>
-            <svg class="icon" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje
+          <a href="friends.php" class="side-link"<?= $activeNav === 'friends' ? ' aria-current="page"' : '' ?>>
+            <svg class="icon" aria-hidden="true"><use href="#icon-user-plus"/></svg>Znajomi
           </a>
         </li>
       </ul>

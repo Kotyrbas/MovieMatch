@@ -1,0 +1,568 @@
+(() => {
+  const root = document.querySelector("#group-room-root");
+  const configEl = document.querySelector("#group-room-config");
+  if (!root || !configEl) return;
+
+  let config;
+  try {
+    config = JSON.parse(configEl.textContent || "{}");
+  } catch {
+    return;
+  }
+
+  const groupId = Number(config.groupId || 0);
+  const csrfToken = typeof config.csrfToken === "string" ? config.csrfToken : "";
+  if (!groupId) return;
+
+  let currentState = config.initialState || null;
+  let stateVersion = Number(currentState?.group?.state_version || 0);
+  let pollTimer = null;
+  let isBusy = false;
+
+  const titleEl = document.querySelector("#group-room-title");
+  const summaryEl = document.querySelector("#group-room-summary");
+  const roleBadgeEl = document.querySelector("#group-role-badge");
+  const managePendingBadge = document.querySelector("#manage-pending-badge");
+  const noticeEl = document.querySelector("#group-room-notice");
+  const errorEl = document.querySelector("#group-room-error");
+
+  const movieCard = document.querySelector("#group-movie-card");
+  const movieEmpty = document.querySelector("#group-movie-empty");
+  const movieEmptyTitle = document.querySelector("#group-movie-empty-title");
+  const movieEmptyDesc = document.querySelector("#group-movie-empty-desc");
+  const btnMatchStart = document.querySelector("#btn-group-match-start");
+  const btnMatchReset = document.querySelector("#btn-group-match-reset");
+
+  const posterImg = document.querySelector("#group-movie-poster");
+  const posterFallback = document.querySelector("#group-movie-poster-fallback");
+  const movieMatchEl = document.querySelector("#group-movie-match");
+  const movieTitleEl = document.querySelector("#group-movie-title");
+  const movieMetaEl = document.querySelector("#group-movie-meta");
+  const movieReasonEl = document.querySelector("#group-movie-reason");
+  const movieDetailsLink = document.querySelector("#group-movie-details-link");
+
+  const inviteCodeText = document.querySelector("#group-invite-code-text");
+  const copyCodeBtn = document.querySelector("#copy-invite-code-btn");
+  const copyLinkBtn = document.querySelector("#copy-invite-link-btn");
+  const copyFeedback = document.querySelector("#copy-invite-feedback");
+
+  const membersCountPill = document.querySelector("#members-count-pill");
+  const membersList = document.querySelector("#group-members-list");
+
+  const adminRequestsSection = document.querySelector("#group-admin-requests-section");
+  const adminRequestsCount = document.querySelector("#admin-requests-count");
+  const adminRequestsList = document.querySelector("#admin-requests-list");
+
+  const invitableWrapper = document.querySelector("#invitable-friends-wrapper");
+  const invitableList = document.querySelector("#invitable-friends-list");
+
+  const myRequestsWrapper = document.querySelector("#my-requests-wrapper");
+  const myRequestsList = document.querySelector("#my-requests-list");
+
+  const memberAddForm = document.querySelector("#group-member-add-form");
+  const memberIdentifierInput = document.querySelector("#group-member-identifier");
+
+  const leaveBtn = document.querySelector("#open-leave-group-btn");
+  const leaveDialog = document.querySelector("#leave-group-dialog");
+  const cancelLeaveBtn = document.querySelector("#cancel-leave-group-dialog");
+
+  function setNotice(msg) {
+    if (errorEl) errorEl.textContent = "";
+    if (noticeEl) noticeEl.textContent = msg || "";
+  }
+
+  function setError(msg) {
+    if (noticeEl) noticeEl.textContent = "";
+    if (errorEl) errorEl.textContent = msg || "";
+  }
+
+  function createIcon(id, cls = "icon size-5 shrink-0 text-accent") {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", cls);
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", `#${id}`);
+    svg.append(use);
+    return svg;
+  }
+
+  async function copyToClipboard(text, successMsg) {
+    if (!text) return;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const tmp = document.createElement("textarea");
+        tmp.value = text;
+        tmp.style.position = "fixed";
+        tmp.style.opacity = "0";
+        document.body.append(tmp);
+        tmp.select();
+        document.execCommand("copy");
+        tmp.remove();
+      }
+      if (copyFeedback) copyFeedback.textContent = successMsg;
+    } catch {
+      if (copyFeedback) copyFeedback.textContent = "Nie udało się skopiować automatycznie — skopiuj ręcznie.";
+    }
+  }
+
+  if (copyCodeBtn) {
+    copyCodeBtn.addEventListener("click", () => {
+      copyToClipboard(copyCodeBtn.dataset.copyValue || "", "Skopiowano kod lobby do schowka.");
+    });
+  }
+
+  if (copyLinkBtn) {
+    copyLinkBtn.addEventListener("click", () => {
+      copyToClipboard(copyLinkBtn.dataset.copyValue || "", "Skopiowano link zaproszeniowy do schowka.");
+    });
+  }
+
+  if (leaveBtn && leaveDialog) {
+    leaveBtn.addEventListener("click", () => {
+      if (!leaveDialog.open) leaveDialog.showModal();
+    });
+    if (cancelLeaveBtn) {
+      cancelLeaveBtn.addEventListener("click", () => leaveDialog.close());
+    }
+    leaveDialog.addEventListener("click", (event) => {
+      if (event.target !== leaveDialog) return;
+      const rect = leaveDialog.getBoundingClientRect();
+      if (
+        event.clientX < rect.left ||
+        event.clientX > rect.right ||
+        event.clientY < rect.top ||
+        event.clientY > rect.bottom
+      ) {
+        leaveDialog.close();
+      }
+    });
+  }
+
+  function renderMovie(state) {
+    const movie = state.current_movie;
+    const rejectedCount = Number(state.group?.rejected_count || 0);
+
+    if (!movie) {
+      if (movieCard) movieCard.hidden = true;
+      if (movieEmpty) movieEmpty.hidden = false;
+
+      if (rejectedCount > 0) {
+        if (movieEmptyTitle) movieEmptyTitle.textContent = "Wszystkie propozycje zostały sprawdzone";
+        if (movieEmptyDesc) movieEmptyDesc.textContent = "Zresetuj listę odrzuconych filmów w tej grupie, aby ponownie dobrać wspólny tytuł.";
+        if (btnMatchStart) btnMatchStart.hidden = true;
+        if (btnMatchReset) btnMatchReset.hidden = false;
+      } else {
+        if (movieEmptyTitle) movieEmptyTitle.textContent = "Gotowi na wspólny seans?";
+        if (movieEmptyDesc) movieEmptyDesc.textContent = "Algorytm połączy preferencje wszystkich uczestników pokoju i wykluczy obejrzane już tytuły.";
+        if (btnMatchStart) btnMatchStart.hidden = false;
+        if (btnMatchReset) btnMatchReset.hidden = true;
+      }
+      return;
+    }
+
+    if (movieEmpty) movieEmpty.hidden = true;
+    if (movieCard) movieCard.hidden = false;
+
+    if (posterImg && posterFallback) {
+      if (typeof showMoviePoster === "function") {
+        showMoviePoster(posterImg, posterFallback, movie.poster || null);
+      } else if (movie.poster) {
+        posterImg.src = movie.poster;
+        posterImg.hidden = false;
+        posterFallback.hidden = true;
+      } else {
+        posterImg.removeAttribute("src");
+        posterImg.hidden = true;
+        posterFallback.hidden = false;
+      }
+    }
+
+    if (movieMatchEl) {
+      movieMatchEl.textContent = movie.match ? `Wspólne dopasowanie · ${movie.match}` : "Wspólne dopasowanie";
+    }
+    if (movieTitleEl) movieTitleEl.textContent = String(movie.title || "");
+    if (movieMetaEl) movieMetaEl.textContent = String(movie.meta || "");
+    if (movieReasonEl) {
+      const baseReason = String(movie.reason || "Dopasowane wspólnie dla grupy");
+      movieReasonEl.textContent = movie.picked_by ? `${baseReason} · Dobrał(a): ${movie.picked_by}` : baseReason;
+    }
+    if (movieDetailsLink) {
+      movieDetailsLink.href = movie.details_url || `movie.php?id=${encodeURIComponent(String(movie.id))}`;
+    }
+  }
+
+  function renderMembers(state) {
+    const members = Array.isArray(state.members) ? state.members : [];
+    const isAdmin = Boolean(state.group?.is_admin);
+
+    if (membersCountPill) {
+      membersCountPill.textContent = String(state.group?.member_count_label || `${members.length}`);
+    }
+    if (!membersList) return;
+    membersList.replaceChildren();
+
+    for (const member of members) {
+      const li = document.createElement("li");
+      li.className = "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-raised/70 px-3 py-2.5";
+
+      const left = document.createElement("div");
+      left.className = "flex min-w-0 items-center gap-2";
+      left.append(createIcon("icon-profile"));
+
+      const name = document.createElement("span");
+      name.className = "font-semibold wrap-anywhere";
+      name.textContent = member.is_me ? `${member.username} (Ty)` : String(member.username || "");
+      left.append(name);
+
+      const right = document.createElement("div");
+      right.className = "flex items-center gap-2";
+
+      if (member.is_admin) {
+        const badge = document.createElement("span");
+        badge.className = "rounded-lg bg-selected px-2 py-0.5 text-xs font-semibold text-focus";
+        badge.textContent = "Administrator";
+        right.append(badge);
+      } else if (isAdmin) {
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "action action-outline min-h-9 px-2.5 text-xs text-error";
+        removeBtn.textContent = "Usuń";
+        removeBtn.addEventListener("click", () => {
+          if (!window.confirm(`Usunąć użytkownika ${member.username} z grupy?`)) return;
+          postGroupAction({
+            action: "remove_member",
+            group_id: groupId,
+            target_user_id: member.id,
+          });
+        });
+        right.append(removeBtn);
+      }
+
+      li.append(left, right);
+      membersList.append(li);
+    }
+  }
+
+  function renderRequestsAndFriends(state) {
+    const isAdmin = Boolean(state.group?.is_admin);
+    const pending = Array.isArray(state.pending_requests) ? state.pending_requests : [];
+    const myReqs = Array.isArray(state.my_requests) ? state.my_requests : [];
+    const friends = Array.isArray(state.invitable_friends) ? state.invitable_friends : [];
+
+    // Badge na przycisku "Zarządzaj grupą"
+    if (managePendingBadge) {
+      managePendingBadge.textContent = String(pending.length);
+      managePendingBadge.hidden = !isAdmin || pending.length === 0;
+    }
+
+    // Sekcja próśb dla administratora
+    if (adminRequestsSection && adminRequestsList && adminRequestsCount) {
+      adminRequestsCount.textContent = String(pending.length);
+      adminRequestsSection.hidden = !isAdmin || pending.length === 0;
+      adminRequestsList.replaceChildren();
+
+      for (const req of pending) {
+        const li = document.createElement("li");
+        li.className = "rounded-xl border border-line bg-raised/70 p-3";
+
+        const p = document.createElement("p");
+        p.className = "text-sm wrap-anywhere";
+        const requesterStrong = document.createElement("strong");
+        requesterStrong.className = "text-ink";
+        requesterStrong.textContent = String(req.requester_username || "");
+        const targetStrong = document.createElement("strong");
+        targetStrong.className = "text-focus";
+        targetStrong.textContent = String(req.target_username || "");
+        p.append(requesterStrong, " prosi o dodanie: ", targetStrong);
+
+        const btnRow = document.createElement("div");
+        btnRow.className = "mt-2.5 flex flex-wrap gap-2";
+
+        const approveBtn = document.createElement("button");
+        approveBtn.type = "button";
+        approveBtn.className = "action action-primary min-h-9 px-3 text-xs";
+        approveBtn.textContent = "Zaakceptuj i dodaj";
+        approveBtn.addEventListener("click", () => {
+          postGroupAction({
+            action: "review_member_request",
+            group_id: groupId,
+            request_id: req.id,
+            decision: "approve",
+          });
+        });
+
+        const rejectBtn = document.createElement("button");
+        rejectBtn.type = "button";
+        rejectBtn.className = "action action-outline min-h-9 px-3 text-xs";
+        rejectBtn.textContent = "Odrzuć";
+        rejectBtn.addEventListener("click", () => {
+          postGroupAction({
+            action: "review_member_request",
+            group_id: groupId,
+            request_id: req.id,
+            decision: "reject",
+          });
+        });
+
+        btnRow.append(approveBtn, rejectBtn);
+        li.append(p, btnRow);
+        adminRequestsList.append(li);
+      }
+    }
+
+    // Znajomi do szybkiego dodania / wysłania prośby
+    if (invitableWrapper && invitableList) {
+      invitableWrapper.hidden = friends.length === 0;
+      invitableList.replaceChildren();
+
+      for (const friend of friends) {
+        const li = document.createElement("li");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-line bg-raised px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent hover:bg-selected";
+        btn.append(createIcon("icon-plus", "icon size-3.5 text-accent"), String(friend.username || ""));
+        btn.addEventListener("click", () => {
+          postGroupAction({
+            action: isAdmin ? "add_member" : "request_add_member",
+            group_id: groupId,
+            target_user_id: friend.id,
+          });
+        });
+        li.append(btn);
+        invitableList.append(li);
+      }
+    }
+
+    // Własne prośby zwykłego członka
+    if (myRequestsWrapper && myRequestsList) {
+      myRequestsWrapper.hidden = isAdmin || myReqs.length === 0;
+      myRequestsList.replaceChildren();
+
+      for (const req of myReqs) {
+        const li = document.createElement("li");
+        li.className = "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/80 bg-page/50 px-3 py-2 text-xs";
+
+        const name = document.createElement("span");
+        name.className = "font-semibold text-ink wrap-anywhere";
+        name.textContent = String(req.target_username || "");
+
+        const right = document.createElement("div");
+        right.className = "flex items-center gap-2";
+
+        if (req.status === "pending") {
+          const status = document.createElement("span");
+          status.className = "text-accent";
+          status.textContent = "Oczekuje na akceptację";
+
+          const cancelBtn = document.createElement("button");
+          cancelBtn.type = "button";
+          cancelBtn.className = "rounded-lg border border-line px-2 py-1 text-muted hover:text-ink";
+          cancelBtn.textContent = "Anuluj";
+          cancelBtn.addEventListener("click", () => {
+            postGroupAction({
+              action: "cancel_member_request",
+              group_id: groupId,
+              request_id: req.id,
+            });
+          });
+          right.append(status, cancelBtn);
+        } else if (req.status === "approved") {
+          const status = document.createElement("span");
+          status.className = "text-match";
+          status.textContent = "Zaakceptowana";
+          right.append(status);
+        } else {
+          const status = document.createElement("span");
+          status.className = "text-error";
+          status.textContent = "Odrzucona";
+          right.append(status);
+        }
+
+        li.append(name, right);
+        myRequestsList.append(li);
+      }
+    }
+  }
+
+  function applyState(state) {
+    if (!state || !state.group) return;
+
+    // Jeśli zmieniła się rola użytkownika (np. przekazano administratora), przeładuj stronę aby odświeżyć układ przycisków.
+    if (currentState && currentState.group && Boolean(currentState.group.is_admin) !== Boolean(state.group.is_admin)) {
+      window.location.reload();
+      return;
+    }
+
+    currentState = state;
+    stateVersion = Number(state.group.state_version || stateVersion);
+
+    if (titleEl) titleEl.textContent = String(state.group.name || "");
+    if (summaryEl) summaryEl.textContent = String(state.group.summary || "");
+    if (roleBadgeEl) roleBadgeEl.textContent = state.group.is_admin ? "Administrator" : "Członek";
+
+    if (inviteCodeText) inviteCodeText.textContent = String(state.group.invite_code || "");
+    if (copyCodeBtn) copyCodeBtn.dataset.copyValue = String(state.group.invite_code || "");
+    if (copyLinkBtn) copyLinkBtn.dataset.copyValue = String(state.group.invite_url || "");
+
+    renderMovie(state);
+    renderMembers(state);
+    renderRequestsAndFriends(state);
+  }
+
+  function setMatchButtonsDisabled(disabled) {
+    for (const btn of root.querySelectorAll("[data-group-match-form] button[type='submit']")) {
+      btn.disabled = disabled;
+    }
+  }
+
+  async function postGroupMatch(mode) {
+    if (isBusy) return;
+    isBusy = true;
+    setMatchButtonsDisabled(true);
+
+    const formData = new FormData();
+    formData.set("csrf_token", csrfToken);
+    formData.set("group_id", String(groupId));
+    formData.set("mode", mode);
+
+    try {
+      const response = await fetch("api/group_match.php", {
+        method: "POST",
+        body: formData,
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data || data.ok !== true) {
+        setError(data?.error || "Nie udało się dobrać filmu.");
+        return;
+      }
+      setNotice(data.message || "Zaktualizowano propozycję filmu.");
+      if (data.state) {
+        applyState(data.state);
+      }
+    } catch {
+      setError("Błąd połączenia podczas dobierania filmu.");
+    } finally {
+      isBusy = false;
+      setMatchButtonsDisabled(false);
+    }
+  }
+
+  async function postGroupAction(fields) {
+    const formData = new FormData();
+    formData.set("csrf_token", csrfToken);
+    for (const [k, v] of Object.entries(fields)) {
+      if (v !== undefined && v !== null) {
+        formData.set(k, String(v));
+      }
+    }
+
+    try {
+      const response = await fetch("api/group_actions.php", {
+        method: "POST",
+        body: formData,
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data || data.ok !== true) {
+        setError(data?.error || "Nie udało się wykonać akcji.");
+        return false;
+      }
+      setNotice(data.message || "Zapisano zmiany.");
+      if (data.state) {
+        applyState(data.state);
+      }
+      return true;
+    } catch {
+      setError("Błąd połączenia z serwerem. Spróbuj ponownie.");
+      return false;
+    }
+  }
+
+  for (const form of root.querySelectorAll("[data-group-match-form]")) {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const mode = form.getAttribute("data-group-match-form") || "next";
+      postGroupMatch(mode);
+    });
+  }
+
+  if (memberAddForm) {
+    memberAddForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const identifier = (memberIdentifierInput?.value || "").trim();
+      if (!identifier) {
+        setError("Podaj nazwę użytkownika lub login (e-mail).");
+        return;
+      }
+      const action = currentState?.group?.is_admin ? "add_member" : "request_add_member";
+      const ok = await postGroupAction({ action, group_id: groupId, identifier });
+      if (ok && memberIdentifierInput) {
+        memberIdentifierInput.value = "";
+      }
+    });
+  }
+
+  // Polling stanu pokoju co 2,5 sekundy (synchronizacja na żywo dla wszystkich uczestników)
+  async function pollGroupState() {
+    if (document.hidden) return;
+    try {
+      const url = `api/group_state.php?id=${encodeURIComponent(String(groupId))}&since_version=${encodeURIComponent(String(stateVersion))}`;
+      const response = await fetch(url, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+      });
+
+      const data = await response.json().catch(() => null);
+      if (response.status === 404 || data?.removed) {
+        stopPolling();
+        window.location.href = data?.redirect || "groups.php";
+        return;
+      }
+      if (!response.ok || !data || data.ok !== true) return;
+
+      if (data.unchanged === false && data.state) {
+        applyState(data.state);
+      }
+    } catch {
+      // Cichy retry przy kolejnym cyklu pollingu
+    }
+  }
+
+  function startPolling() {
+    if (pollTimer !== null) return;
+    pollTimer = window.setInterval(pollGroupState, 2500);
+  }
+
+  function stopPolling() {
+    if (pollTimer !== null) {
+      window.clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopPolling();
+    } else {
+      pollGroupState();
+      startPolling();
+    }
+  });
+
+  if (currentState) {
+    applyState(currentState);
+  }
+  startPolling();
+})();

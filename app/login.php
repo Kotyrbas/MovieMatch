@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
+require_once __DIR__ . '/config/account_security.php';
 
 start_session();
 
@@ -38,7 +39,7 @@ $errors = [
 $statusMessage = '';
 $statusTone = 'muted';
 
-$flashSuccess = get_flash('register_success') ?? get_flash('logout_notice');
+$flashSuccess = get_flash('register_success') ?? get_flash('password_reset_success') ?? get_flash('logout_notice');
 $flashNotice = get_flash('login_notice');
 if ($flashSuccess !== null) {
     $statusMessage = $flashSuccess;
@@ -102,6 +103,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if ($isValidCredentials) {
                     $userId = (int) $user['id'];
+
+                    // Egzekwowanie weryfikacji adresu e-mail (również dla starych, niezweryfikowanych kont)
+                    if (users_has_email_verification_columns($pdo)) {
+                        $verState = fetch_user_verification_state($pdo, $userId);
+                        if ($verState !== null && !$verState['is_verified']) {
+                            set_pending_verification_user($userId, $nextTarget);
+
+                            if (!$verState['has_active_code']) {
+                                $issue = issue_email_verification_code($pdo, $userId, false);
+                                if (!empty($issue['dev_code'])) {
+                                    set_flash('verify_dev_code', (string) $issue['dev_code']);
+                                }
+                                $verifyNotice = 'Twoje konto wymaga weryfikacji adresu e-mail. Wysłaliśmy nowy kod (XXXX-XXXX) na adres '
+                                    . mask_email_address($verState['email']) . '.';
+                            } else {
+                                $verifyNotice = 'Twoje konto wymaga weryfikacji adresu e-mail. Wpisz kod XXXX-XXXX wysłany na adres '
+                                    . mask_email_address($verState['email']) . ' lub wyślij nowy.';
+                            }
+
+                            set_flash('verify_notice', $verifyNotice);
+
+                            if (wants_json()) {
+                                json_response([
+                                    'ok' => true,
+                                    'requires_verification' => true,
+                                    'message' => $verifyNotice,
+                                    'redirect' => 'verify_email.php',
+                                ]);
+                            }
+
+                            header('Location: verify_email.php');
+                            exit;
+                        }
+                    }
+
                     login_user($userId, (string) $user['username']);
 
                     $redirectTarget = $nextTarget;
@@ -205,8 +241,12 @@ require __DIR__ . '/templates/auth_header.php';
       </form>
 
       <p id="login-status" role="status" class="mt-4 text-sm leading-5 <?= e($statusClass) ?> empty:sr-only"><?= e($statusMessage) ?></p>
-      <div class="mt-2 flex justify-center">
+      <div class="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+        <a href="forgot_password.php" class="auth-alternate">Nie pamiętasz hasła?</a>
         <a href="register.php" class="auth-alternate">Załóż konto</a>
+      </div>
+      <div class="mt-1 flex justify-center">
+        <a href="verify_email.php" class="text-sm text-muted underline underline-offset-4 hover:text-accent">Mam kod weryfikacyjny e-mail</a>
       </div>
     </section>
 <?php

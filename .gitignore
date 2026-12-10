@@ -19,9 +19,11 @@ vendor/
 .DS_Store
 *.swp
 
-# Backups
+# Backups & logs
 *.sql.bak
 backup_*.sql
+logs/
+*.log
 
 # Node.js & Frontend CLI tools
 node_modules/

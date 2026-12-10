@@ -8,6 +8,9 @@ $navPrefix = match ($activeNav) {
     'movie' => 'movie',
     'movies' => 'catalog',
     'ranking' => 'ranking',
+    'reviews' => 'reviews',
+    'groups' => 'groups',
+    'friends' => 'friends',
     default => 'app',
 };
 $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' ? 'location' : '');
@@ -27,14 +30,14 @@ $isCatalogFilterDialogPage = $activeNav === 'movies';
     >
       <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>Odkrywaj
     </button>
-    <a href="index.php#groups" class="mobile-link">
+    <a href="groups.php" class="mobile-link"<?= $activeNav === 'groups' ? ' aria-current="page"' : '' ?>>
       <svg class="icon" aria-hidden="true"><use href="#icon-group"/></svg>Grupy
     </a>
     <button
       type="button"
       class="mobile-link"
       popovertarget="<?= e($navPrefix) ?>-more"
-      <?= $activeNav === 'ranking' ? 'aria-current="location"' : '' ?>
+      <?= $activeNav === 'friends' ? 'aria-current="location"' : '' ?>
     >
       <svg class="icon" aria-hidden="true"><use href="#icon-more"/></svg>Więcej
     </button>
@@ -59,8 +62,8 @@ $isCatalogFilterDialogPage = $activeNav === 'movies';
   </nav>
 
   <nav id="<?= e($navPrefix) ?>-more" popover aria-label="Więcej" class="app-menu-panel app-mobile-panel">
-    <a href="ranking.php" class="panel-action"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>
-      <svg class="icon size-5" aria-hidden="true"><use href="#icon-star"/></svg>Moje recenzje
+    <a href="friends.php" class="panel-action"<?= $activeNav === 'friends' ? ' aria-current="page"' : '' ?>>
+      <svg class="icon size-5" aria-hidden="true"><use href="#icon-user-plus"/></svg>Znajomi
     </a>
   </nav>
 

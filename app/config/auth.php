@@ -50,6 +50,118 @@ function e(mixed $value): string
 }
 
 /**
+ * Zapisuje identyfikator konta oczekującego na weryfikację adresu e-mail.
+ */
+function set_pending_verification_user(int $userId, ?string $nextUrl = null): void
+{
+    start_session();
+    $_SESSION['pending_verification_user_id'] = $userId;
+    if ($nextUrl !== null && $nextUrl !== '') {
+        $_SESSION['pending_verification_next'] = safe_redirect_target($nextUrl, 'index.php');
+    }
+}
+
+/**
+ * Zwraca ID konta oczekującego na weryfikację e-mail albo null.
+ */
+function get_pending_verification_user_id(): ?int
+{
+    start_session();
+    if (empty($_SESSION['pending_verification_user_id']) || !is_numeric($_SESSION['pending_verification_user_id'])) {
+        return null;
+    }
+    return (int) $_SESSION['pending_verification_user_id'];
+}
+
+/**
+ * Sprawdza raz na żądanie, czy zalogowany w sesji użytkownik ma zweryfikowany adres e-mail.
+ * Jeśli stare/niezweryfikowane konto posiada aktywną sesję, natychmiast odcina dostęp
+ * i przekierowuje na stronę weryfikacji (lub zwraca HTTP 403 dla żądań JSON).
+ */
+function enforce_verified_session_user(int $userId): bool
+{
+    static $checkedUserId = null;
+    static $isVerified = true;
+
+    if ($checkedUserId === $userId) {
+        return $isVerified;
+    }
+
+    $checkedUserId = $userId;
+    $isVerified = true;
+
+    $scriptName = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+    $verificationBypassScripts = [
+        'verify_email.php',
+        'logout.php',
+        'login.php',
+        'register.php',
+        'forgot_password.php',
+        'reset_password.php',
+    ];
+
+    try {
+        require_once __DIR__ . '/db.php';
+        require_once __DIR__ . '/account_security.php';
+        $pdo = get_db();
+
+        if (!users_has_email_verification_columns($pdo)) {
+            return true;
+        }
+
+        $state = fetch_user_verification_state($pdo, $userId);
+        if ($state === null || !$state['is_active']) {
+            logout_user();
+            $isVerified = false;
+            return false;
+        }
+
+        if ($state['is_verified']) {
+            return true;
+        }
+
+        // Konto (w tym stare konto sprzed migracji) nie jest zweryfikowane — odcinamy dostęp!
+        $isVerified = false;
+        unset($_SESSION['user_id'], $_SESSION['username']);
+        set_pending_verification_user($userId);
+
+        if (!$state['has_active_code']) {
+            $issue = issue_email_verification_code($pdo, $userId, false);
+            if (!empty($issue['dev_code'])) {
+                set_flash('verify_dev_code', (string) $issue['dev_code']);
+            }
+        }
+
+        if (in_array($scriptName, $verificationBypassScripts, true)) {
+            return false;
+        }
+
+        set_flash(
+            'verify_notice',
+            'Dostęp do konta wymaga weryfikacji adresu e-mail. Wpisz kod XXXX-XXXX wysłany na Twój e-mail.'
+        );
+
+        $inApiDir = str_ends_with(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/'))), '/api');
+        $verifyTarget = $inApiDir ? '../verify_email.php' : 'verify_email.php';
+
+        if (wants_json()) {
+            json_response([
+                'ok' => false,
+                'requires_verification' => true,
+                'error' => 'Twoje konto wymaga weryfikacji adresu e-mail (kod XXXX-XXXX).',
+                'redirect' => 'verify_email.php',
+            ], 403);
+        }
+
+        header('Location: ' . $verifyTarget);
+        exit;
+    } catch (Throwable $exception) {
+        error_log('MovieMatch enforce_verified_session_user error: ' . $exception->getMessage());
+        return true;
+    }
+}
+
+/**
  * Zwraca dane zalogowanego użytkownika albo null dla gościa.
  *
  * @return array{id: int, username: string}|null
@@ -62,8 +174,13 @@ function current_user(): ?array
         return null;
     }
 
+    $userId = (int) $_SESSION['user_id'];
+    if (!enforce_verified_session_user($userId)) {
+        return null;
+    }
+
     return [
-        'id' => (int) $_SESSION['user_id'],
+        'id' => $userId,
         'username' => (string) ($_SESSION['username'] ?? ''),
     ];
 }
@@ -80,6 +197,7 @@ function login_user(int $userId, string $username): void
 {
     start_session();
     session_regenerate_id(true);
+    unset($_SESSION['pending_verification_user_id'], $_SESSION['pending_verification_next']);
     $_SESSION['user_id'] = $userId;
     $_SESSION['username'] = $username;
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));

@@ -226,6 +226,27 @@ function movies_has_runtime_column(PDO $pdo): bool
 }
 
 /**
+ * Sprawdza raz na żądanie, czy tabela ratings posiada kolumnę review_text (migracja 006).
+ */
+function ratings_has_review_text_column(PDO $pdo): bool
+{
+    static $hasReviewText = null;
+    if ($hasReviewText !== null) {
+        return $hasReviewText;
+    }
+
+    $hasReviewText = false;
+    try {
+        $stmt = $pdo->query("SHOW COLUMNS FROM ratings LIKE 'review_text'");
+        $hasReviewText = $stmt->fetch() !== false;
+    } catch (PDOException $exception) {
+        error_log('MovieMatch ratings_has_review_text_column error: ' . $exception->getMessage());
+    }
+
+    return $hasReviewText;
+}
+
+/**
  * Pobiera z API TMDB czas trwania filmu (w minutach) w trybie fail-safe
  * (krótki timeout 2s — błąd sieci nigdy nie blokuje widoku filmu).
  */
@@ -563,6 +584,8 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
 
     $hasRuntimeColumn = movies_has_runtime_column($pdo);
     $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
+    $hasReviewColumn = ratings_has_review_text_column($pdo);
+    $selectReview = $hasReviewColumn ? 'r.review_text AS user_review' : 'NULL AS user_review';
 
     if ($userId !== null) {
         $sql = "
@@ -577,7 +600,8 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
                 m.vote_average,
                 m.vote_count,
                 m.director,
-                r.rating AS user_rating
+                r.rating AS user_rating,
+                $selectReview
             FROM movies m
             LEFT JOIN ratings r ON r.movie_id = m.id AND r.user_id = ?
             WHERE m.id = ?
@@ -598,7 +622,8 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
                 m.vote_average,
                 m.vote_count,
                 m.director,
-                NULL AS user_rating
+                NULL AS user_rating,
+                NULL AS user_review
             FROM movies m
             WHERE m.id = ?
             LIMIT 1
@@ -655,6 +680,9 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
         'vote_average' => $row['vote_average'] !== null ? round((float) $row['vote_average'], 1) : null,
         'vote_count' => $row['vote_count'] !== null ? (int) $row['vote_count'] : 0,
         'user_rating' => $userRating,
+        'user_review' => isset($row['user_review']) && is_string($row['user_review']) && trim($row['user_review']) !== ''
+            ? trim($row['user_review'])
+            : null,
     ];
 }
 
@@ -684,11 +712,46 @@ function parse_and_validate_rating(mixed $rawValue): ?float
 }
 
 /**
- * Dodaje lub aktualizuje ocenę filmu jednym zapytaniem upsert (UNIQUE user_id + movie_id).
+ * Dodaje lub aktualizuje ocenę (oraz opcjonalnie treść recenzji) jednym zapytaniem upsert (UNIQUE user_id + movie_id).
  */
-function upsert_movie_rating(PDO $pdo, int $userId, int $movieId, float $rating): float
-{
+function upsert_movie_rating(
+    PDO $pdo,
+    int $userId,
+    int $movieId,
+    float $rating,
+    ?string $reviewText = null,
+    bool $updateReviewText = false
+): float {
     $normalized = round($rating, 1);
+    $formattedRating = number_format($normalized, 1, '.', '');
+
+    if ($updateReviewText && ratings_has_review_text_column($pdo)) {
+        $cleanReview = $reviewText !== null ? trim($reviewText) : '';
+        if ($cleanReview === '') {
+            $cleanReview = null;
+        } else {
+            $cleanReview = utf8_substr($cleanReview, 0, 2000);
+        }
+
+        $stmt = $pdo->prepare('
+            INSERT INTO ratings (user_id, movie_id, rating, review_text)
+            VALUES (?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                rating = VALUES(rating),
+                review_text = VALUES(review_text)
+        ');
+        $stmt->bindValue(1, $userId, PDO::PARAM_INT);
+        $stmt->bindValue(2, $movieId, PDO::PARAM_INT);
+        $stmt->bindValue(3, $formattedRating, PDO::PARAM_STR);
+        if ($cleanReview === null) {
+            $stmt->bindValue(4, null, PDO::PARAM_NULL);
+        } else {
+            $stmt->bindValue(4, $cleanReview, PDO::PARAM_STR);
+        }
+        $stmt->execute();
+
+        return $normalized;
+    }
 
     $stmt = $pdo->prepare('
         INSERT INTO ratings (user_id, movie_id, rating)
@@ -698,7 +761,7 @@ function upsert_movie_rating(PDO $pdo, int $userId, int $movieId, float $rating)
     $stmt->execute([
         $userId,
         $movieId,
-        number_format($normalized, 1, '.', ''),
+        $formattedRating,
     ]);
 
     return $normalized;
@@ -780,6 +843,8 @@ function fetch_user_ratings(PDO $pdo, int $userId, string $sort = 'rating_desc')
 
     $hasRuntimeColumn = movies_has_runtime_column($pdo);
     $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
+    $hasReviewColumn = ratings_has_review_text_column($pdo);
+    $selectReview = $hasReviewColumn ? 'r.review_text' : 'NULL AS review_text';
 
     $sql = "
         SELECT
@@ -789,7 +854,9 @@ function fetch_user_ratings(PDO $pdo, int $userId, string $sort = 'rating_desc')
             $selectRuntime,
             m.poster_path,
             r.rating,
-            r.created_at
+            $selectReview,
+            r.created_at,
+            r.updated_at
         FROM ratings r
         INNER JOIN movies m ON m.id = r.movie_id
         WHERE r.user_id = ?
@@ -813,6 +880,9 @@ function fetch_user_ratings(PDO $pdo, int $userId, string $sort = 'rating_desc')
         $genres = $genresByMovie[$id] ?? [];
         $year = $row['release_year'] !== null ? (int) $row['release_year'] : null;
         $runtime = $row['runtime'] !== null && (int) $row['runtime'] > 0 ? (int) $row['runtime'] : null;
+        $reviewText = isset($row['review_text']) && is_string($row['review_text']) && trim($row['review_text']) !== ''
+            ? trim($row['review_text'])
+            : null;
 
         $items[] = [
             'id' => $id,
@@ -823,7 +893,9 @@ function fetch_user_ratings(PDO $pdo, int $userId, string $sort = 'rating_desc')
             'meta' => format_movie_meta($year, $genres, $runtime),
             'poster' => build_poster_url($row['poster_path'] !== null ? (string) $row['poster_path'] : null),
             'rating' => round((float) $row['rating'], 1),
+            'review_text' => $reviewText,
             'createdAt' => format_timestamp_iso($row['created_at'] !== null ? (string) $row['created_at'] : null),
+            'updatedAt' => format_timestamp_iso($row['updated_at'] !== null ? (string) $row['updated_at'] : null),
         ];
     }
 

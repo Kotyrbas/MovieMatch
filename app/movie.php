@@ -162,6 +162,18 @@ if ($movie !== null && $user !== null) {
       >
       <div class="mt-1.5 flex justify-between px-2 text-sm text-muted" aria-hidden="true"><span>1,0</span><span>10,0</span></div>
 
+      <div class="mt-4">
+        <label for="rating-review-text" class="mb-1.5 block text-sm font-semibold">Twoja recenzja <span class="font-normal text-muted">(opcjonalnie)</span></label>
+        <textarea
+          id="rating-review-text"
+          name="review_text"
+          rows="3"
+          maxlength="2000"
+          placeholder="Napisz kilka zdań o tym filmie..."
+          class="block w-full rounded-xl border border-control bg-raised/80 px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/80"
+        ><?= e((string) ($movie['user_review'] ?? '')) ?></textarea>
+      </div>
+
       <p id="rating-error" role="status" class="mt-3 text-sm leading-5 text-error empty:sr-only"></p>
       <p id="rating-status" role="status" class="mt-3 text-sm leading-5 text-muted empty:sr-only"></p>
 
@@ -257,6 +269,15 @@ require __DIR__ . '/templates/header.php';
                 <?= $userRating !== null ? e(format_rating_pl((float) $userRating) . ' / 10') : '' ?>
               </strong>
             </p>
+
+            <div
+              id="movie-review-box"
+              class="card-surface mt-2.5 rounded-xl px-4 py-3 text-sm"
+              <?= empty($movie['user_review']) ? 'hidden' : '' ?>
+            >
+              <p class="text-xs font-semibold text-muted">Twoja recenzja</p>
+              <p id="movie-review-value" class="mt-1 leading-relaxed text-ink whitespace-pre-line wrap-anywhere"><?= e((string) ($movie['user_review'] ?? '')) ?></p>
+            </div>
 
             <button
               id="movie-rating-action"
