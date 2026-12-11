@@ -47,6 +47,17 @@ $notifTotalCount = (int) $notificationsData['total_count'];
 $notifFriendsCount = (int) $notificationsData['friend_requests_count'];
 $notifGroupsCount = (int) $notificationsData['group_invitations_count'] + (int) $notificationsData['group_member_requests_count'];
 
+$headerAvatarUrl = null;
+if ($user !== null) {
+    try {
+        require_once __DIR__ . '/../config/profile_repository.php';
+        $avatarMap = fetch_avatar_urls_for_users(get_db(), [$user['id']]);
+        $headerAvatarUrl = $avatarMap[$user['id']] ?? null;
+    } catch (Throwable $avatarException) {
+        error_log('MovieMatch header.php avatar error: ' . $avatarException->getMessage());
+    }
+}
+
 $notificationsConfigJson = $user !== null ? json_encode(
     [
         'csrfToken' => csrf_token(),
@@ -70,6 +81,8 @@ $navPrefix = match ($activeNav) {
 $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' ? 'location' : '');
 
 require_once __DIR__ . '/../config/cookies.php';
+require_once __DIR__ . '/../config/seasonal_events.php';
+$activeSeasonalEvent = get_active_seasonal_event();
 track_user_activity_cookie(
     $activeNav,
     $searchQuery !== '' ? $searchQuery : null,
@@ -85,11 +98,16 @@ track_user_activity_cookie(
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101116">
   <title><?= e($pageTitle) ?></title>
+  <script src="js/browser-settings-init.js"></script>
   <link rel="stylesheet" href="css/output.css">
   <script src="js/catalog-navigation.js" defer></script>
   <script src="js/movie-posters.js" defer></script>
   <script src="js/movie-search.js" defer></script>
   <script src="js/cookies-consent.js" defer></script>
+  <script src="js/browser-settings.js" defer></script>
+  <?php if ($activeSeasonalEvent !== null): ?>
+    <script src="js/seasonal-effects.js" defer></script>
+  <?php endif; ?>
   <?php if ($user !== null): ?>
     <script src="js/notifications.js" defer></script>
   <?php endif; ?>
@@ -97,7 +115,7 @@ track_user_activity_cookie(
     <script src="<?= e($scriptPath) ?>" defer></script>
   <?php endforeach; ?>
 </head>
-<body class="page-shell app-layout">
+<body class="page-shell app-layout"<?= $activeSeasonalEvent !== null ? ' data-seasonal-event="' . e($activeSeasonalEvent) . '"' : '' ?>>
   <?php require __DIR__ . '/icons.php'; ?>
 
   <a href="#<?= e($mainId) ?>" class="sr-only z-50 rounded-xl bg-accent px-4 py-3 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Przejdź do treści</a>
@@ -105,7 +123,10 @@ track_user_activity_cookie(
   <header id="start" class="app-header">
     <div class="app-header-brand">
       <a href="index.php" aria-label="MovieMatch — strona główna" class="brand-link">
-        <svg class="brand-icon" aria-hidden="true"><use href="#icon-play"/></svg>
+        <span class="brand-icon-wrap">
+          <svg class="brand-icon" aria-hidden="true"><use href="#icon-play"/></svg>
+          <?= render_brand_event_accessory($activeSeasonalEvent) ?>
+        </span>
         MovieMatch
       </a>
     </div>
@@ -133,6 +154,7 @@ track_user_activity_cookie(
     </form>
 
     <div class="app-header-actions">
+      <?= render_seasonal_toggle_button($activeSeasonalEvent) ?>
       <?php if ($user !== null): ?>
         <button
           type="button"
@@ -152,9 +174,13 @@ track_user_activity_cookie(
         type="button"
         popovertarget="<?= e($navPrefix) ?>-profile"
         aria-label="<?= $user !== null ? e('Profil: ' . $user['username']) : 'Profil' ?>"
-        class="app-profile-trigger"
+        class="app-profile-trigger overflow-hidden"
       >
-        <svg class="icon" aria-hidden="true"><use href="#icon-profile"/></svg>
+        <?php if ($headerAvatarUrl !== null): ?>
+          <img src="<?= e($headerAvatarUrl) ?>" alt="" width="40" height="40" class="size-full rounded-full object-cover">
+        <?php else: ?>
+          <svg class="icon" aria-hidden="true"><use href="#icon-profile"/></svg>
+        <?php endif; ?>
       </button>
     </div>
 
@@ -207,6 +233,8 @@ track_user_activity_cookie(
           <p class="font-semibold text-ink wrap-anywhere"><?= e($user['username']) ?></p>
         </div>
         <div class="pt-1">
+          <a href="profile.php" class="panel-action">Mój profil</a>
+          <a href="edit_profile.php" class="panel-action">Edytuj profil</a>
           <a href="recommendations.php" class="panel-action"<?= $activeNav === 'recommendations' ? ' aria-current="page"' : '' ?>>Polecane dla Ciebie</a>
           <a href="my_reviews.php" class="panel-action"<?= $activeNav === 'reviews' ? ' aria-current="page"' : '' ?>>Moje recenzje</a>
           <a href="ranking.php" class="panel-action"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>Ranking ocen</a>
@@ -214,6 +242,7 @@ track_user_activity_cookie(
           <a href="friends.php" class="panel-action"<?= $activeNav === 'friends' ? ' aria-current="page"' : '' ?>>Znajomi</a>
           <a href="movies.php" class="panel-action"<?= $activeNav === 'movies' ? ' aria-current="page"' : '' ?>>Katalog filmów</a>
           <a href="account.php" class="panel-action"<?= $activeNav === 'account' ? ' aria-current="page"' : '' ?>>Ustawienia konta</a>
+          <button type="button" data-open-browser-settings class="panel-action">Ustawienia przeglądarki</button>
           <form action="logout.php" method="post" class="mt-1 border-t border-line pt-1">
             <?= csrf_field() ?>
             <button type="submit" class="panel-action">Wyloguj się</button>
@@ -222,6 +251,7 @@ track_user_activity_cookie(
       <?php else: ?>
         <a href="login.php" class="panel-action">Zaloguj się</a>
         <a href="register.php" class="panel-action">Zarejestruj się</a>
+        <button type="button" data-open-browser-settings class="panel-action mt-1 border-t border-line pt-1">Ustawienia przeglądarki</button>
       <?php endif; ?>
     </nav>
   </header>
@@ -272,8 +302,13 @@ track_user_activity_cookie(
           </a>
         </li>
         <li class="mt-3 border-t border-line/60 pt-3">
+          <button type="button" data-open-browser-settings class="side-link text-sm text-muted">
+            <svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>Ustawienia przeglądarki
+          </button>
+        </li>
+        <li>
           <button type="button" data-open-cookie-settings class="side-link text-sm text-muted">
-            <svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>Cookies
+            <svg class="icon" aria-hidden="true"><use href="#icon-filters"/></svg>Cookies
           </button>
         </li>
       </ul>

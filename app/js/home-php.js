@@ -165,12 +165,21 @@
     const metaEl = card.querySelector("[data-rec-meta]");
     const reasonEl = card.querySelector("[data-rec-reason]");
     const detailsLink = card.querySelector("[data-rec-details]");
+    const quickRateBtn = card.querySelector("[data-quick-rate-btn]");
 
+    card.dataset.movieCardId = String(item.id);
     posterLink.href = item.detailsUrl;
     titleLink.href = item.detailsUrl;
     titleLink.textContent = item.title;
     detailsLink.href = item.detailsUrl;
     detailsLink.setAttribute("aria-label", `Pokaż film: ${item.title}`);
+
+    if (quickRateBtn) {
+      quickRateBtn.dataset.movieId = String(item.id);
+      quickRateBtn.dataset.movieTitle = item.title;
+      quickRateBtn.dataset.userRating = "";
+      quickRateBtn.setAttribute("aria-label", `Oceń film: ${item.title}`);
+    }
 
     if (item.match) {
       matchEl.textContent = item.match;
