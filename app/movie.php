@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
+require_once __DIR__ . '/config/related_movies.php';
 
 start_session();
 $user = current_user();
@@ -71,11 +72,54 @@ if ($rawId === null || (is_string($rawId) && trim($rawId) === '')) {
 }
 
 $watchProviders = null;
+$seriesRelations = [
+    'has_prequel' => false,
+    'has_sequel' => false,
+    'collection_name' => null,
+    'prequel' => null,
+    'sequel' => null,
+    'earlier_parts' => [],
+    'later_parts' => [],
+    'source' => 'none',
+];
+$similarMovies = [
+    'source' => 'none',
+    'items' => [],
+];
+
 if ($movie !== null) {
     try {
-        $watchProviders = fetch_watch_providers(get_db(), $movie['id']);
+        $pdoRelated = get_db();
+        $watchProviders = fetch_watch_providers($pdoRelated, $movie['id']);
     } catch (PDOException $exception) {
         error_log('MovieMatch movie.php watch_providers error: ' . $exception->getMessage());
+    }
+
+    try {
+        $pdoRelated = get_db();
+        $seriesRelations = fetch_movie_series_relations($pdoRelated, $movie);
+    } catch (Throwable $exception) {
+        error_log('MovieMatch movie.php series_relations error: ' . $exception->getMessage());
+    }
+
+    try {
+        $pdoRelated = get_db();
+        $excludeForSimilar = [];
+        if (is_array($seriesRelations['prequel'])) {
+            $excludeForSimilar[] = (int) $seriesRelations['prequel']['id'];
+        }
+        if (is_array($seriesRelations['sequel'])) {
+            $excludeForSimilar[] = (int) $seriesRelations['sequel']['id'];
+        }
+        foreach ($seriesRelations['earlier_parts'] as $part) {
+            $excludeForSimilar[] = (int) $part['id'];
+        }
+        foreach ($seriesRelations['later_parts'] as $part) {
+            $excludeForSimilar[] = (int) $part['id'];
+        }
+        $similarMovies = fetch_similar_movies($pdoRelated, $movie, $excludeForSimilar, 6);
+    } catch (Throwable $exception) {
+        error_log('MovieMatch movie.php similar_movies error: ' . $exception->getMessage());
     }
 }
 
@@ -384,8 +428,168 @@ require __DIR__ . '/templates/header.php';
             </section>
           <?php endif; ?>
 
+          <!-- Sequel i prequel -->
+          <section id="movie-series" aria-labelledby="movie-series-title" class="mt-6 border-t border-line/70 pt-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="movie-series-title" class="text-sm font-semibold tracking-tight text-muted">
+                Sequel i prequel
+              </h2>
+              <?php if (!empty($seriesRelations['collection_name'])): ?>
+                <span class="rounded-full border border-line bg-raised px-2.5 py-0.5 text-xs text-muted">
+                  Seria: <?= e((string) $seriesRelations['collection_name']) ?>
+                </span>
+              <?php endif; ?>
+            </div>
+
+            <div class="mt-2.5 flex flex-wrap gap-2 text-xs">
+              <span class="inline-flex items-center gap-1.5 rounded-full border <?= $seriesRelations['has_prequel'] ? 'border-match/40 bg-selected text-match' : 'border-line bg-raised/70 text-muted' ?> px-3 py-1 font-semibold">
+                Prequel: <?= $seriesRelations['has_prequel'] ? 'Tak' : 'Brak' ?>
+              </span>
+              <span class="inline-flex items-center gap-1.5 rounded-full border <?= $seriesRelations['has_sequel'] ? 'border-match/40 bg-selected text-match' : 'border-line bg-raised/70 text-muted' ?> px-3 py-1 font-semibold">
+                Sequel: <?= $seriesRelations['has_sequel'] ? 'Tak' : 'Brak' ?>
+              </span>
+            </div>
+
+            <?php if ($seriesRelations['has_prequel'] || $seriesRelations['has_sequel']): ?>
+              <div class="mt-3 grid gap-2.5 sm:grid-cols-2">
+                <?php
+                $seriesCards = [];
+                if (is_array($seriesRelations['prequel'])) {
+                    $seriesCards[] = ['label' => 'Prequel (poprzednia część)', 'movie' => $seriesRelations['prequel']];
+                }
+                if (is_array($seriesRelations['sequel'])) {
+                    $seriesCards[] = ['label' => 'Sequel (kolejna część)', 'movie' => $seriesRelations['sequel']];
+                }
+                ?>
+                <?php foreach ($seriesCards as $card): ?>
+                  <?php
+                  $sMovie = $card['movie'];
+                  $sUrl = 'movie.php?id=' . (int) $sMovie['id'];
+                  $sHasPoster = is_string($sMovie['poster']) && $sMovie['poster'] !== '';
+                  ?>
+                  <a
+                    href="<?= e($sUrl) ?>"
+                    class="card-surface flex items-center gap-3 rounded-xl p-2.5 transition hover:border-accent/60 hover:bg-raised"
+                  >
+                    <?php if ($sHasPoster): ?>
+                      <img
+                        src="<?= e((string) $sMovie['poster']) ?>"
+                        alt=""
+                        width="48"
+                        height="72"
+                        loading="lazy"
+                        decoding="async"
+                        class="movie-poster aspect-[2/3] w-12 shrink-0 rounded-lg border border-line/70"
+                      >
+                    <?php else: ?>
+                      <div class="grid aspect-[2/3] w-12 shrink-0 place-items-center rounded-lg border border-line/70 bg-page text-muted">
+                        <svg class="icon size-5 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
+                      </div>
+                    <?php endif; ?>
+                    <div class="min-w-0 flex-1">
+                      <span class="block text-[11px] font-semibold tracking-wide text-accent uppercase"><?= e($card['label']) ?></span>
+                      <span class="mt-0.5 block truncate text-sm font-bold text-ink"><?= e((string) $sMovie['title']) ?></span>
+                      <?php if ($sMovie['release_year'] !== null): ?>
+                        <span class="mt-0.5 block text-xs text-muted"><?= e((string) $sMovie['release_year']) ?></span>
+                      <?php endif; ?>
+                    </div>
+                    <svg class="icon size-4 shrink-0 text-muted" aria-hidden="true"><use href="#icon-chevron"/></svg>
+                  </a>
+                <?php endforeach; ?>
+              </div>
+
+              <?php
+              $otherParts = array_merge($seriesRelations['earlier_parts'], $seriesRelations['later_parts']);
+              if ($otherParts !== []):
+              ?>
+                <div class="mt-3">
+                  <p class="text-xs text-muted">Pozostałe części serii:</p>
+                  <div class="mt-1.5 flex flex-wrap gap-1.5">
+                    <?php foreach ($otherParts as $part): ?>
+                      <a
+                        href="<?= e('movie.php?id=' . (int) $part['id']) ?>"
+                        class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised/70 px-2.5 py-1 text-xs font-medium text-ink transition hover:border-accent/60 hover:text-accent"
+                      >
+                        <span><?= e((string) $part['title']) ?></span>
+                        <?php if ($part['release_year'] !== null): ?>
+                          <span class="text-muted">(<?= e((string) $part['release_year']) ?>)</span>
+                        <?php endif; ?>
+                      </a>
+                    <?php endforeach; ?>
+                  </div>
+                </div>
+              <?php endif; ?>
+            <?php else: ?>
+              <p class="mt-2.5 text-sm text-muted">
+                Ten film jest samodzielną produkcją — brak powiązanego prequela i sequela w katalogu.
+              </p>
+            <?php endif; ?>
+          </section>
+
         </div>
       </article>
+
+      <!-- Podobne filmy -->
+      <?php if ($similarMovies['items'] !== []): ?>
+        <section id="movie-similar" aria-labelledby="movie-similar-title" class="mt-8 border-t border-line/70 pt-6 lg:mt-10 lg:pt-8">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="movie-similar-title" class="text-xl font-bold tracking-tight text-ink lg:text-2xl">
+              Podobne filmy
+            </h2>
+            <p class="text-xs text-muted sm:text-sm">
+              <?= $similarMovies['source'] === 'ml' ? 'Dobrane na podstawie klimatu, fabuły i gatunku' : 'Dobrane na podstawie gatunków, reżysera i obsady' ?>
+            </p>
+          </div>
+
+          <ul class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-3.5 lg:grid-cols-6 lg:gap-4">
+            <?php foreach ($similarMovies['items'] as $sim): ?>
+              <?php
+              $simUrl = 'movie.php?id=' . (int) $sim['id'];
+              $simHasPoster = is_string($sim['poster']) && $sim['poster'] !== '';
+              ?>
+              <li class="card-surface flex min-w-0 flex-col overflow-hidden rounded-xl transition hover:border-accent/60">
+                <a href="<?= e($simUrl) ?>" class="flex flex-1 flex-col">
+                  <div class="relative grid aspect-[2/3] w-full shrink-0 place-items-center overflow-hidden bg-linear-to-br from-raised to-page">
+                    <div class="grid justify-items-center gap-1.5 text-xs text-muted" data-poster-fallback<?= $simHasPoster ? ' hidden' : '' ?>>
+                      <svg class="icon size-7 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
+                      Brak plakatu
+                    </div>
+                    <?php if ($simHasPoster): ?>
+                      <img
+                        src="<?= e((string) $sim['poster']) ?>"
+                        alt="<?= e('Plakat filmu ' . $sim['title']) ?>"
+                        width="240"
+                        height="360"
+                        loading="lazy"
+                        decoding="async"
+                        class="movie-poster"
+                        data-poster
+                      >
+                    <?php endif; ?>
+                  </div>
+                  <div class="flex flex-1 flex-col p-2.5">
+                    <?php if ($sim['match_percent'] !== null && $sim['match_percent'] > 0): ?>
+                      <p class="text-[11px] font-semibold text-match"><?= e((string) $sim['match_percent']) ?>% podobieństwa</p>
+                    <?php endif; ?>
+                    <h3 class="mt-0.5 line-clamp-2 text-sm leading-snug font-bold text-ink wrap-anywhere">
+                      <?= e((string) $sim['title']) ?>
+                    </h3>
+                    <?php if ($sim['release_year'] !== null || $sim['vote_average_formatted'] !== null): ?>
+                      <p class="mt-auto pt-1.5 text-xs text-muted">
+                        <?= $sim['release_year'] !== null ? e((string) $sim['release_year']) : '' ?>
+                        <?= ($sim['release_year'] !== null && $sim['vote_average_formatted'] !== null) ? ' · ' : '' ?>
+                        <?php if ($sim['vote_average_formatted'] !== null): ?>
+                          <span class="font-semibold text-ink">★ <?= e((string) $sim['vote_average_formatted']) ?></span>
+                        <?php endif; ?>
+                      </p>
+                    <?php endif; ?>
+                  </div>
+                </a>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+        </section>
+      <?php endif; ?>
     <?php endif; ?>
 <?php
 require __DIR__ . '/templates/footer.php';
