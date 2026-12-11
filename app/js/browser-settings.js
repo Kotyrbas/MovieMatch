@@ -113,12 +113,14 @@
       syncForm(current);
       showStatus("");
       // Zamknij ewentualny otwarty popover (np. menu profilu / Więcej)
-      for (const pop of document.querySelectorAll("[popover]:popover-open")) {
-        try {
-          pop.hidePopover();
-        } catch {
-          // ignore
+      try {
+        for (const pop of document.querySelectorAll("[popover]:popover-open")) {
+          if (typeof pop.hidePopover === "function") {
+            pop.hidePopover();
+          }
         }
+      } catch {
+        // Starsze przeglądarki bez wsparcia dla :popover-open
       }
       if (typeof dialog.showModal === "function" && !dialog.open) {
         dialog.showModal();

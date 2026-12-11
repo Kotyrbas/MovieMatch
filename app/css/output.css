@@ -253,9 +253,6 @@
   .inset-x-0 {
     inset-inline: 0px;
   }
-  .inset-x-3 {
-    inset-inline: calc(var(--spacing) * 3);
-  }
   .top-1 {
     top: var(--spacing);
   }
@@ -271,17 +268,11 @@
   .bottom-0 {
     bottom: 0px;
   }
-  .bottom-\[4\.75rem\] {
-    bottom: 4.75rem;
-  }
   .left-1 {
     left: var(--spacing);
   }
   .z-10 {
     z-index: 10;
-  }
-  .z-40 {
-    z-index: 40;
   }
   .z-50 {
     z-index: 50;
@@ -1069,12 +1060,6 @@
   .bg-surface {
     background-color: var(--color-surface);
   }
-  .bg-surface\/95 {
-    background-color: color-mix(in srgb, #1a1d27 95%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-surface) 95%, transparent);
-    }
-  }
   .bg-transparent {
     background-color: transparent;
   }
@@ -1518,11 +1503,6 @@
     --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
-  .backdrop-blur-md {
-    --tw-backdrop-blur: blur(var(--blur-md));
-    -webkit-backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
-    backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
-  }
   .transition {
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events;
     transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
@@ -1781,6 +1761,12 @@
     .sm\:-mt-14 {
       margin-top: calc(var(--spacing) * -14);
     }
+    .sm\:hidden {
+      display: none;
+    }
+    .sm\:inline {
+      display: inline;
+    }
     .sm\:size-28 {
       width: calc(var(--spacing) * 28);
       height: calc(var(--spacing) * 28);
@@ -1883,6 +1869,9 @@
     }
     .sm\:px-3 {
       padding-inline: calc(var(--spacing) * 3);
+    }
+    .sm\:px-3\.5 {
+      padding-inline: calc(var(--spacing) * 3.5);
     }
     .sm\:px-5 {
       padding-inline: calc(var(--spacing) * 5);
@@ -1993,15 +1982,6 @@
     }
     .lg\:right-4 {
       right: calc(var(--spacing) * 4);
-    }
-    .lg\:right-5 {
-      right: calc(var(--spacing) * 5);
-    }
-    .lg\:bottom-5 {
-      bottom: calc(var(--spacing) * 5);
-    }
-    .lg\:left-\[17\.5rem\] {
-      left: 17.5rem;
     }
     .lg\:col-start-1 {
       grid-column-start: 1;
@@ -2387,7 +2367,7 @@
   html.app-viewport {
     scrollbar-gutter: stable;
   }
-  @media (width < 64rem) {
+  @media (max-width: 63.99rem) {
     html {
       scroll-padding-bottom: calc(var(--mobile-bar-height) + 0.75rem);
     }
@@ -2732,6 +2712,7 @@
     display: grid;
     width: calc(var(--spacing) * 11);
     height: calc(var(--spacing) * 11);
+    flex-shrink: 0;
     place-items: center;
     border-radius: calc(infinity * 1px);
     border-style: var(--tw-border-style);
@@ -2993,10 +2974,13 @@
     width: 100%;
     max-width: 37rem;
     padding-inline: calc(var(--spacing) * 5);
-    padding-top: calc(var(--spacing) * 10);
-    padding-bottom: calc(var(--spacing) * 12);
+    padding-top: calc(var(--spacing) * 8);
+    padding-bottom: calc(var(--spacing) * 44);
     @media (width >= 48rem) {
       padding-top: calc(var(--spacing) * 12);
+    }
+    @media (width >= 48rem) {
+      padding-bottom: calc(var(--spacing) * 36);
     }
   }
   @media (width < 48rem) {
@@ -3538,7 +3522,7 @@
   .group-type-card:has(input:checked) .group-type-badge {
     display: inline-flex;
   }
-  @media (width < 64rem) {
+  @media (max-width: 63.99rem) {
     [data-profile-panel]:not([data-current]) {
       display: none;
     }
@@ -3715,6 +3699,7 @@
     display: grid;
     width: calc(var(--spacing) * 11);
     height: calc(var(--spacing) * 11);
+    flex-shrink: 0;
     place-items: center;
     border-radius: calc(infinity * 1px);
     border-style: var(--tw-border-style);
@@ -3846,6 +3831,43 @@
   .browser-setting-option:has(input:focus-visible) {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
+  }
+  .cookie-consent-banner {
+    position: fixed;
+    inset-inline: calc(var(--spacing) * 3);
+    bottom: calc(var(--spacing) * 3);
+    z-index: 40;
+    margin-inline: auto;
+    max-width: var(--container-3xl);
+    border-radius: var(--radius-2xl);
+    border-style: var(--tw-border-style);
+    border-width: 1px;
+    border-color: var(--color-line);
+    background-color: color-mix(in srgb, #1a1d27 95%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-surface) 95%, transparent);
+    }
+    padding: calc(var(--spacing) * 3.5);
+    --tw-shadow: 0 25px 50px -12px var(--tw-shadow-color, rgb(0 0 0 / 0.25));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    --tw-backdrop-blur: blur(var(--blur-md));
+    -webkit-backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
+    backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
+    @media (width >= 40rem) {
+      padding: calc(var(--spacing) * 4);
+    }
+  }
+  body.app-layout .cookie-consent-banner {
+    bottom: 4.75rem;
+    @media (width >= 64rem) {
+      right: calc(var(--spacing) * 5);
+    }
+    @media (width >= 64rem) {
+      bottom: calc(var(--spacing) * 5);
+    }
+    @media (width >= 64rem) {
+      left: 17.5rem;
+    }
   }
 }
 html[data-theme="light"] {

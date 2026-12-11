@@ -49,7 +49,7 @@ function render_brand_event_accessory(?string $event = null): string
     }
 
     return <<<'HTML'
-<svg class="brand-santa-hat" viewBox="0 0 40 30" aria-hidden="true" focusable="false">
+<svg class="brand-santa-hat" width="26" height="20" viewBox="0 0 40 30" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="mm-santa-red" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#f04754"/>
@@ -98,7 +98,7 @@ function render_seasonal_snow_layer(?string $event = null): string
         return '';
     }
 
-    return '<canvas id="seasonal-snow-canvas" class="seasonal-snow-canvas" aria-hidden="true"></canvas>';
+    return '<canvas id="seasonal-snow-canvas" class="seasonal-snow-canvas" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:35" aria-hidden="true"></canvas>';
 }
 
 /**

@@ -401,7 +401,7 @@ function render_cookie_consent_ui(): string
     aria-label="Zgoda na pliki cookies"
     data-cookie-banner
     data-csrf="{$csrf}"
-    class="fixed inset-x-3 bottom-[4.75rem] z-40 mx-auto max-w-3xl rounded-2xl border border-line bg-surface/95 p-4 shadow-2xl backdrop-blur-md lg:bottom-5 lg:left-[17.5rem] lg:right-5"{$bannerHiddenAttr}
+    class="cookie-consent-banner"{$bannerHiddenAttr}
   >
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0">
