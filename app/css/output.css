@@ -588,6 +588,9 @@
   .min-h-\[17rem\] {
     min-height: 17rem;
   }
+  .w-12 {
+    width: calc(var(--spacing) * 12);
+  }
   .w-14 {
     width: calc(var(--spacing) * 14);
   }
@@ -719,6 +722,9 @@
   }
   .content-center {
     align-content: center;
+  }
+  .items-baseline {
+    align-items: baseline;
   }
   .items-center {
     align-items: center;
@@ -1197,6 +1203,9 @@
   .pt-1 {
     padding-top: var(--spacing);
   }
+  .pt-1\.5 {
+    padding-top: calc(var(--spacing) * 1.5);
+  }
   .pt-2 {
     padding-top: calc(var(--spacing) * 2);
   }
@@ -1214,6 +1223,9 @@
   }
   .pt-5 {
     padding-top: calc(var(--spacing) * 5);
+  }
+  .pt-6 {
+    padding-top: calc(var(--spacing) * 6);
   }
   .pt-\[0\.875rem\] {
     padding-top: 0.875rem;
@@ -2131,6 +2143,9 @@
     .lg\:grid-cols-3 {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
+    .lg\:grid-cols-6 {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
     .lg\:grid-cols-\[4\.5rem_minmax\(0\,1fr\)_auto_2\.75rem\] {
       grid-template-columns: 4.5rem minmax(0,1fr) auto 2.75rem;
     }
@@ -2250,6 +2265,9 @@
     }
     .lg\:pt-3\.5 {
       padding-top: calc(var(--spacing) * 3.5);
+    }
+    .lg\:pt-8 {
+      padding-top: calc(var(--spacing) * 8);
     }
     .lg\:text-left {
       text-align: left;
