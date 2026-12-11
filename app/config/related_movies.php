@@ -192,11 +192,11 @@ function map_compact_related_movie(array $row, array $genres = [], ?int $matchPe
         'release_year' => $releaseYear,
         'release_date' => $releaseDate ?? ($releaseYear !== null ? $releaseYear . '-01-01' : ''),
         'runtime' => $runtime,
-        'poster' => movie_poster_url(isset($row['poster_path']) && is_string($row['poster_path']) ? $row['poster_path'] : null),
+        'poster' => build_poster_url(isset($row['poster_path']) && is_string($row['poster_path']) ? $row['poster_path'] : null),
         'vote_average' => $voteAvg,
         'vote_average_formatted' => $voteAvg !== null ? format_rating_pl($voteAvg) : null,
         'genres' => $genres,
-        'meta' => format_movie_meta($releaseYear, $runtime, $genres),
+        'meta' => format_movie_meta($releaseYear, $genres, $runtime),
         'match_percent' => $matchPercent,
         'in_catalog' => true,
     ];

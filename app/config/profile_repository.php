@@ -451,7 +451,7 @@ function fetch_user_recent_ratings_for_profile(PDO $pdo, int $userId, int $limit
             'movie_id' => (int) $row['movie_id'],
             'title' => (string) $row['title'],
             'release_year' => $row['release_year'] !== null ? (int) $row['release_year'] : null,
-            'poster_url' => movie_poster_url(is_string($row['poster_path']) ? $row['poster_path'] : null),
+            'poster_url' => build_poster_url(is_string($row['poster_path']) ? $row['poster_path'] : null),
             'rating' => (float) $row['rating'],
             'rating_formatted' => format_rating_pl((float) $row['rating']),
             'review_text' => isset($row['review_text']) && is_string($row['review_text']) ? trim($row['review_text']) : '',
