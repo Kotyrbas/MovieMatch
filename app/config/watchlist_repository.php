@@ -24,12 +24,11 @@ function ensure_watchlist_table(PDO $pdo): bool
 
         $pdo->exec('
             CREATE TABLE IF NOT EXISTS user_watchlist (
-                id INT AUTO_INCREMENT PRIMARY KEY,
                 user_id INT NOT NULL,
                 movie_id INT NOT NULL,
-                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE KEY uq_watchlist_user_movie (user_id, movie_id),
-                INDEX idx_watchlist_user_date (user_id, created_at),
+                added_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (user_id, movie_id),
+                INDEX idx_watchlist_user_date (user_id, added_at),
                 INDEX idx_watchlist_movie (movie_id),
                 CONSTRAINT fk_watchlist_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
                 CONSTRAINT fk_watchlist_movie FOREIGN KEY (movie_id) REFERENCES movies(id) ON DELETE CASCADE ON UPDATE CASCADE
@@ -157,6 +156,36 @@ function count_user_watchlist(PDO $pdo, int $userId): int
 }
 
 /**
+ * Zwraca nazwę kolumny daty dodania w tabeli user_watchlist ('added_at' lub 'created_at'),
+ * aby kod działał poprawnie zarówno z istniejącą tabelą (added_at), jak i starszym wariantem.
+ */
+function watchlist_timestamp_column(PDO $pdo): string
+{
+    static $col = null;
+    if ($col !== null) {
+        return $col;
+    }
+
+    try {
+        $stmt = $pdo->query("SHOW COLUMNS FROM user_watchlist LIKE 'added_at'");
+        if ($stmt !== false && $stmt->fetchColumn() !== false) {
+            $col = 'added_at';
+            return $col;
+        }
+        $stmt2 = $pdo->query("SHOW COLUMNS FROM user_watchlist LIKE 'created_at'");
+        if ($stmt2 !== false && $stmt2->fetchColumn() !== false) {
+            $col = 'created_at';
+            return $col;
+        }
+    } catch (PDOException) {
+        // fallback poniżej
+    }
+
+    $col = 'added_at';
+    return $col;
+}
+
+/**
  * Pobiera listę filmów z watchlisty użytkownika wraz z gatunkami, oceną TMDB i oceną użytkownika.
  *
  * @return list<array<string, mixed>>
@@ -172,12 +201,14 @@ function fetch_user_watchlist(
         return [];
     }
 
+    $tsCol = watchlist_timestamp_column($pdo);
+
     $orderBy = match ($sort) {
-        'date_asc' => 'w.created_at ASC, w.id ASC',
+        'date_asc' => "w.{$tsCol} ASC, m.id ASC",
         'title_asc' => 'm.title ASC, m.id ASC',
         'year_desc' => 'COALESCE(m.release_year, 0) DESC, m.title ASC',
         'rating_desc' => 'COALESCE(m.vote_average, 0) DESC, COALESCE(m.vote_count, 0) DESC, m.title ASC',
-        default => 'w.created_at DESC, w.id DESC',
+        default => "w.{$tsCol} DESC, m.id DESC",
     };
 
     $hasRuntimeColumn = movies_has_runtime_column($pdo);
@@ -196,7 +227,7 @@ function fetch_user_watchlist(
             m.vote_count,
             m.director,
             r.rating AS user_rating,
-            w.created_at AS added_at
+            w.{$tsCol} AS added_at
         FROM user_watchlist w
         INNER JOIN movies m ON m.id = w.movie_id
         LEFT JOIN ratings r ON r.movie_id = m.id AND r.user_id = w.user_id

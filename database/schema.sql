@@ -435,12 +435,11 @@ CREATE TABLE IF NOT EXISTS user_profiles (
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS user_watchlist (
-    id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
     movie_id INT NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_watchlist_user_movie (user_id, movie_id),
-    INDEX idx_watchlist_user_date (user_id, created_at),
+    added_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, movie_id),
+    INDEX idx_watchlist_user_date (user_id, added_at),
     INDEX idx_watchlist_movie (movie_id),
     CONSTRAINT fk_watchlist_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT fk_watchlist_movie FOREIGN KEY (movie_id) REFERENCES movies(id) ON DELETE CASCADE ON UPDATE CASCADE
