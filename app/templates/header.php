@@ -85,11 +85,13 @@ track_user_activity_cookie(
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101116">
   <title><?= e($pageTitle) ?></title>
+  <script src="js/browser-settings-init.js"></script>
   <link rel="stylesheet" href="css/output.css">
   <script src="js/catalog-navigation.js" defer></script>
   <script src="js/movie-posters.js" defer></script>
   <script src="js/movie-search.js" defer></script>
   <script src="js/cookies-consent.js" defer></script>
+  <script src="js/browser-settings.js" defer></script>
   <?php if ($user !== null): ?>
     <script src="js/notifications.js" defer></script>
   <?php endif; ?>
@@ -214,6 +216,7 @@ track_user_activity_cookie(
           <a href="friends.php" class="panel-action"<?= $activeNav === 'friends' ? ' aria-current="page"' : '' ?>>Znajomi</a>
           <a href="movies.php" class="panel-action"<?= $activeNav === 'movies' ? ' aria-current="page"' : '' ?>>Katalog filmów</a>
           <a href="account.php" class="panel-action"<?= $activeNav === 'account' ? ' aria-current="page"' : '' ?>>Ustawienia konta</a>
+          <button type="button" data-open-browser-settings class="panel-action">Ustawienia przeglądarki</button>
           <form action="logout.php" method="post" class="mt-1 border-t border-line pt-1">
             <?= csrf_field() ?>
             <button type="submit" class="panel-action">Wyloguj się</button>
@@ -222,6 +225,7 @@ track_user_activity_cookie(
       <?php else: ?>
         <a href="login.php" class="panel-action">Zaloguj się</a>
         <a href="register.php" class="panel-action">Zarejestruj się</a>
+        <button type="button" data-open-browser-settings class="panel-action mt-1 border-t border-line pt-1">Ustawienia przeglądarki</button>
       <?php endif; ?>
     </nav>
   </header>
@@ -272,8 +276,13 @@ track_user_activity_cookie(
           </a>
         </li>
         <li class="mt-3 border-t border-line/60 pt-3">
+          <button type="button" data-open-browser-settings class="side-link text-sm text-muted">
+            <svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>Ustawienia przeglądarki
+          </button>
+        </li>
+        <li>
           <button type="button" data-open-cookie-settings class="side-link text-sm text-muted">
-            <svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>Cookies
+            <svg class="icon" aria-hidden="true"><use href="#icon-filters"/></svg>Cookies
           </button>
         </li>
       </ul>
