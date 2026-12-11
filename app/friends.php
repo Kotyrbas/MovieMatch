@@ -108,10 +108,10 @@ require __DIR__ . '/templates/header.php';
               <ul id="friend-search-results" class="mt-2 grid gap-2">
                 <?php foreach ($searchResults as $res): ?>
                   <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/70 px-3.5 py-2.5">
-                    <div class="flex min-w-0 items-center gap-2.5">
+                    <a href="<?= e('profile.php?u=' . rawurlencode((string) $res['username'])) ?>" class="flex min-w-0 items-center gap-2.5 hover:text-accent">
                       <svg class="icon size-5 text-accent" aria-hidden="true"><use href="#icon-profile"/></svg>
-                      <span class="font-semibold wrap-anywhere"><?= e($res['username']) ?></span>
-                    </div>
+                      <span class="font-semibold wrap-anywhere hover:underline"><?= e($res['username']) ?></span>
+                    </a>
                     <?php if ($res['relation_status'] === 'friends'): ?>
                       <span class="rounded-lg bg-selected px-3 py-1.5 text-xs font-semibold text-match">Znajomy</span>
                     <?php elseif ($res['relation_status'] === 'outgoing'): ?>
@@ -149,10 +149,10 @@ require __DIR__ . '/templates/header.php';
             <ul id="incoming-list" class="mt-3 grid gap-2.5"<?= $overview['incoming'] === [] ? ' hidden' : '' ?>>
               <?php foreach ($overview['incoming'] as $req): ?>
                 <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/70 p-3.5">
-                  <div class="flex min-w-0 items-center gap-2.5">
+                  <a href="<?= e('profile.php?u=' . rawurlencode((string) $req['username'])) ?>" class="flex min-w-0 items-center gap-2.5 hover:text-accent">
                     <svg class="icon size-5 text-accent" aria-hidden="true"><use href="#icon-profile"/></svg>
-                    <span class="font-semibold wrap-anywhere"><?= e($req['username']) ?></span>
-                  </div>
+                    <span class="font-semibold wrap-anywhere hover:underline"><?= e($req['username']) ?></span>
+                  </a>
                   <div class="flex items-center gap-2">
                     <form action="api/friends.php" method="post">
                       <?= csrf_field() ?>
@@ -179,10 +179,10 @@ require __DIR__ . '/templates/header.php';
               <ul id="outgoing-list" class="mt-2.5 grid gap-2">
                 <?php foreach ($overview['outgoing'] as $out): ?>
                   <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-page/50 px-3.5 py-2.5">
-                    <div class="flex min-w-0 items-center gap-2.5">
+                    <a href="<?= e('profile.php?u=' . rawurlencode((string) $out['username'])) ?>" class="flex min-w-0 items-center gap-2.5 hover:text-accent">
                       <svg class="icon size-5 text-muted" aria-hidden="true"><use href="#icon-profile"/></svg>
-                      <span class="text-sm font-semibold wrap-anywhere"><?= e($out['username']) ?></span>
-                    </div>
+                      <span class="text-sm font-semibold wrap-anywhere hover:underline"><?= e($out['username']) ?></span>
+                    </a>
                     <form action="api/friends.php" method="post">
                       <?= csrf_field() ?>
                       <input type="hidden" name="action" value="cancel">
@@ -208,10 +208,10 @@ require __DIR__ . '/templates/header.php';
           <ul id="friends-list" class="mt-3.5 grid gap-2.5"<?= $overview['friends'] === [] ? ' hidden' : '' ?>>
             <?php foreach ($overview['friends'] as $friend): ?>
               <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/70 px-3.5 py-3">
-                <div class="flex min-w-0 items-center gap-2.5">
+                <a href="<?= e('profile.php?u=' . rawurlencode((string) $friend['username'])) ?>" class="flex min-w-0 items-center gap-2.5 hover:text-accent">
                   <svg class="icon size-5 text-accent" aria-hidden="true"><use href="#icon-profile"/></svg>
-                  <span class="font-semibold wrap-anywhere"><?= e($friend['username']) ?></span>
-                </div>
+                  <span class="font-semibold wrap-anywhere hover:underline"><?= e($friend['username']) ?></span>
+                </a>
                 <form action="api/friends.php" method="post" data-confirm-remove="<?= e($friend['username']) ?>">
                   <?= csrf_field() ?>
                   <input type="hidden" name="action" value="remove">

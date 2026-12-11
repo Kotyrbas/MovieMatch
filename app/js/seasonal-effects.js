@@ -10,6 +10,9 @@
   const reducedMotionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 
   function readInitialEnabled() {
+    if (document.documentElement?.dataset?.disableEffects === "true") {
+      return false;
+    }
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved === "off") return false;
@@ -180,6 +183,14 @@
     } else if (enabled) {
       startSnow();
     }
+  });
+
+  window.addEventListener("moviematch:browser-settings-changed", (event) => {
+    const disabled = Boolean(event?.detail?.disableEffects);
+    enabled = !disabled;
+    updateToggleUI();
+    if (enabled) startSnow();
+    else stopSnow();
   });
 
   updateToggleUI();

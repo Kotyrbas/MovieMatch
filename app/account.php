@@ -4,11 +4,13 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
+require_once __DIR__ . '/config/profile_repository.php';
 
 start_session();
 $user = require_login('account.php');
 
 $account = null;
+$profileSummary = null;
 $dbError = false;
 $deleteError = '';
 $openDeleteDialog = false;
@@ -16,6 +18,9 @@ $openDeleteDialog = false;
 try {
     $pdo = get_db();
     $account = fetch_user_account_info($pdo, $user['id']);
+    if ($account !== null) {
+        $profileSummary = fetch_user_profile_by_id($pdo, $user['id']);
+    }
 
     if ($account === null) {
         logout_user();
@@ -182,6 +187,41 @@ require __DIR__ . '/templates/header.php';
           <a href="account.php" class="action action-outline mt-3">Spróbuj ponownie</a>
         </div>
       <?php else: ?>
+        <?php if ($profileSummary !== null): ?>
+          <section aria-labelledby="account-profile-title" class="card-surface mt-5 rounded-2xl p-5 lg:mt-6 lg:p-6">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div class="flex min-w-0 items-center gap-3.5">
+                <?php if ($profileSummary['avatar_url'] !== null): ?>
+                  <img
+                    src="<?= e((string) $profileSummary['avatar_url']) ?>"
+                    alt="Twoje zdjęcie profilowe"
+                    width="64"
+                    height="64"
+                    class="size-16 shrink-0 rounded-full border border-line bg-raised object-cover"
+                  >
+                <?php else: ?>
+                  <div aria-hidden="true" class="grid size-16 shrink-0 place-items-center rounded-full border border-line bg-selected text-xl font-bold text-accent">
+                    <?= e((string) $profileSummary['avatar_initial']) ?>
+                  </div>
+                <?php endif; ?>
+                <div class="min-w-0">
+                  <h2 id="account-profile-title" class="text-xl font-bold text-ink">Profil publiczny</h2>
+                  <p class="mt-0.5 text-sm text-muted">
+                    Zdjęcie profilowe, opis, wiek oraz linki do Facebooka, Instagrama, Steama i Discorda.
+                  </p>
+                </div>
+              </div>
+              <div class="flex shrink-0 flex-wrap gap-2">
+                <a href="profile.php" class="action action-outline min-h-11 px-4 text-sm">Zobacz profil</a>
+                <a href="edit_profile.php" class="action action-primary min-h-11 px-4 text-sm">
+                  <svg class="icon size-4" aria-hidden="true"><use href="#icon-edit"/></svg>
+                  Edytuj profil
+                </a>
+              </div>
+            </div>
+          </section>
+        <?php endif; ?>
+
         <section aria-labelledby="account-info-title" class="card-surface mt-5 rounded-2xl p-5 lg:mt-6 lg:p-6">
           <h2 id="account-info-title" class="text-xl font-bold lg:text-2xl">Twoje dane</h2>
 

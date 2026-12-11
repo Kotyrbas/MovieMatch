@@ -15,8 +15,10 @@ $activeSeasonalEvent = get_active_seasonal_event();
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101116">
   <title><?= e($pageTitle) ?></title>
+  <script src="js/browser-settings-init.js"></script>
   <link rel="stylesheet" href="css/output.css">
   <script src="js/cookies-consent.js" defer></script>
+  <script src="js/browser-settings.js" defer></script>
   <?php if ($activeSeasonalEvent !== null): ?>
     <script src="js/seasonal-effects.js" defer></script>
   <?php endif; ?>
@@ -49,7 +51,16 @@ $activeSeasonalEvent = get_active_seasonal_event();
       </span>
       MovieMatch
     </a>
-    <?= render_seasonal_toggle_button($activeSeasonalEvent) ?>
+    <div class="flex items-center gap-2">
+      <?= render_seasonal_toggle_button($activeSeasonalEvent) ?>
+      <button
+        type="button"
+        data-open-browser-settings
+        class="action action-outline min-h-10 px-3.5 text-xs sm:text-sm"
+      >
+        Ustawienia przeglądarki
+      </button>
+    </div>
   </header>
 
   <main class="auth-main">
