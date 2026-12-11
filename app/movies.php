@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
+require_once __DIR__ . '/templates/quick_rating_dialog.php';
 
 start_session();
 $user = current_user();
@@ -153,6 +154,12 @@ if (isset($_GET['genres']) || isset($_GET['unrated'])) {
     $cookieTrackedOnlyUnrated = $onlyUnrated;
 }
 $extraScripts = ['js/catalog-filters.js', 'js/movies-php.js'];
+if ($user !== null) {
+    $extraScripts[] = 'js/quick-rating.js';
+    $afterFooterHtml = render_quick_rating_dialog(
+        build_catalog_url($catalogQuery, $currentPage, null, $selectedGenreIds, $onlyUnrated)
+    );
+}
 
 require __DIR__ . '/templates/header.php';
 ?>
@@ -221,7 +228,7 @@ require __DIR__ . '/templates/header.php';
             $detailsUrl = build_catalog_url($catalogQuery, $currentPage, (int) $movie['id'], $selectedGenreIds, $onlyUnrated);
             $hasPoster = is_string($movie['poster']) && $movie['poster'] !== '';
             ?>
-            <li class="card-surface flex min-w-0 flex-col overflow-hidden rounded-[0.875rem] lg:rounded-2xl">
+            <li class="card-surface flex min-w-0 flex-col overflow-hidden rounded-[0.875rem] lg:rounded-2xl" data-movie-card-id="<?= e((string) $movie['id']) ?>">
               <a href="<?= e($detailsUrl) ?>" tabindex="-1" aria-hidden="true" class="relative grid aspect-[2/3] w-full shrink-0 place-items-center overflow-hidden bg-linear-to-br from-raised to-page">
                 <div class="grid justify-items-center gap-2 text-sm text-muted" data-poster-fallback<?= $hasPoster ? ' hidden' : '' ?>>
                   <svg class="icon size-8 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
@@ -250,19 +257,42 @@ require __DIR__ . '/templates/header.php';
                   <p class="mt-1 text-xs leading-5 text-muted sm:text-sm"><?= e($movie['meta']) ?></p>
                 <?php endif; ?>
 
-                <?php if ($movie['user_rating'] !== null): ?>
-                  <p class="mt-1.5 text-xs text-muted sm:text-sm lg:mt-2.5">
-                    Twoja ocena
-                    <strong class="ml-1 font-bold text-match"><?= e(format_rating_pl((float) $movie['user_rating'])) ?> / 10</strong>
-                  </p>
-                <?php endif; ?>
+                <p class="mt-1.5 text-xs text-muted sm:text-sm lg:mt-2.5" data-card-rating-row<?= $movie['user_rating'] === null ? ' hidden' : '' ?>>
+                  Twoja ocena
+                  <strong class="ml-1 font-bold text-match" data-card-rating-value>
+                    <?= $movie['user_rating'] !== null ? e(format_rating_pl((float) $movie['user_rating']) . ' / 10') : '' ?>
+                  </strong>
+                </p>
 
-                <div class="mt-auto pt-2.5 lg:pt-3.5">
+                <div class="mt-auto grid gap-2 pt-2.5 lg:pt-3.5">
                   <a
                     href="<?= e($detailsUrl) ?>"
                     aria-label="<?= e('Pokaż film: ' . $movie['title']) ?>"
                     class="action action-primary w-full text-sm"
                   >Pokaż film</a>
+                  <?php if ($user !== null): ?>
+                    <button
+                      type="button"
+                      class="action action-outline w-full text-sm"
+                      data-quick-rate-btn
+                      data-movie-id="<?= e((string) $movie['id']) ?>"
+                      data-movie-title="<?= e($movie['title']) ?>"
+                      data-user-rating="<?= $movie['user_rating'] !== null ? e(number_format((float) $movie['user_rating'], 1, '.', '')) : '' ?>"
+                      aria-label="<?= e(($movie['user_rating'] !== null ? 'Zmień ocenę filmu: ' : 'Oceń film: ') . $movie['title']) ?>"
+                    >
+                      <svg class="icon size-4 text-accent" aria-hidden="true"><use href="#icon-star"/></svg>
+                      <span data-quick-rate-label><?= $movie['user_rating'] !== null ? 'Zmień ocenę' : 'Oceń film' ?></span>
+                    </button>
+                  <?php else: ?>
+                    <a
+                      href="<?= e('login.php?next=' . rawurlencode($detailsUrl)) ?>"
+                      aria-label="<?= e('Zaloguj się, aby ocenić film: ' . $movie['title']) ?>"
+                      class="action action-outline w-full text-sm"
+                    >
+                      <svg class="icon size-4 text-accent" aria-hidden="true"><use href="#icon-star"/></svg>
+                      Oceń film
+                    </a>
+                  <?php endif; ?>
                 </div>
               </div>
             </li>
