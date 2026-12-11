@@ -81,6 +81,8 @@ $navPrefix = match ($activeNav) {
 $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' ? 'location' : '');
 
 require_once __DIR__ . '/../config/cookies.php';
+require_once __DIR__ . '/../config/seasonal_events.php';
+$activeSeasonalEvent = get_active_seasonal_event();
 track_user_activity_cookie(
     $activeNav,
     $searchQuery !== '' ? $searchQuery : null,
@@ -103,6 +105,9 @@ track_user_activity_cookie(
   <script src="js/movie-search.js" defer></script>
   <script src="js/cookies-consent.js" defer></script>
   <script src="js/browser-settings.js" defer></script>
+  <?php if ($activeSeasonalEvent !== null): ?>
+    <script src="js/seasonal-effects.js" defer></script>
+  <?php endif; ?>
   <?php if ($user !== null): ?>
     <script src="js/notifications.js" defer></script>
   <?php endif; ?>
@@ -110,7 +115,7 @@ track_user_activity_cookie(
     <script src="<?= e($scriptPath) ?>" defer></script>
   <?php endforeach; ?>
 </head>
-<body class="page-shell app-layout">
+<body class="page-shell app-layout"<?= $activeSeasonalEvent !== null ? ' data-seasonal-event="' . e($activeSeasonalEvent) . '"' : '' ?>>
   <?php require __DIR__ . '/icons.php'; ?>
 
   <a href="#<?= e($mainId) ?>" class="sr-only z-50 rounded-xl bg-accent px-4 py-3 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Przejdź do treści</a>
@@ -118,7 +123,10 @@ track_user_activity_cookie(
   <header id="start" class="app-header">
     <div class="app-header-brand">
       <a href="index.php" aria-label="MovieMatch — strona główna" class="brand-link">
-        <svg class="brand-icon" aria-hidden="true"><use href="#icon-play"/></svg>
+        <span class="brand-icon-wrap">
+          <svg class="brand-icon" aria-hidden="true"><use href="#icon-play"/></svg>
+          <?= render_brand_event_accessory($activeSeasonalEvent) ?>
+        </span>
         MovieMatch
       </a>
     </div>
@@ -146,6 +154,7 @@ track_user_activity_cookie(
     </form>
 
     <div class="app-header-actions">
+      <?= render_seasonal_toggle_button($activeSeasonalEvent) ?>
       <?php if ($user !== null): ?>
         <button
           type="button"

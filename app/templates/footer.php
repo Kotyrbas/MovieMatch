@@ -92,5 +92,9 @@ $moreAriaCurrent = ($activeNav === 'ranking' || $activeNav === 'account') ? 'loc
   <?php if (function_exists('render_cookie_consent_ui')): ?>
     <?= render_cookie_consent_ui() ?>
   <?php endif; ?>
+  <?php if (function_exists('render_seasonal_header_garland') && !empty($activeSeasonalEvent)): ?>
+    <?= render_seasonal_header_garland($activeSeasonalEvent) ?>
+    <?= render_seasonal_snow_layer($activeSeasonalEvent) ?>
+  <?php endif; ?>
 </body>
 </html>
