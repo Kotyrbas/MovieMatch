@@ -238,6 +238,9 @@
         : ratingFormat.format(savedNumeric);
 
       updateCardsAfterSave(activeMovieId, savedNumeric, formatted);
+      document.dispatchEvent(new CustomEvent("moviematch:rating-saved", {
+        detail: { movieId: Number(activeMovieId), rating: savedNumeric, formatted },
+      }));
       saveRequest = null;
       setBusy(false);
       closeDialog();

@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/auth.php';
 require_once __DIR__ . '/../config/movies_repository.php';
+require_once __DIR__ . '/../config/watchlist_repository.php';
 require_once __DIR__ . '/../config/ml_client.php';
 
 start_session();
@@ -53,6 +54,7 @@ try {
 
         try {
             $recommendations = fetch_recommendations_for_user($pdo, $user['id'], $limit);
+            $recommendations = attach_watchlist_flags($pdo, $user['id'], $recommendations);
         } catch (PDOException $nextException) {
             error_log('MovieMatch api/reject_movie.php next after reset error: ' . $nextException->getMessage());
         }
@@ -84,6 +86,7 @@ try {
 
         try {
             $recommendations = fetch_recommendations_for_user($pdo, $user['id'], $limit);
+            $recommendations = attach_watchlist_flags($pdo, $user['id'], $recommendations);
             $rejectedCount = count_rejected_movies_for_user($pdo, $user['id']);
         } catch (PDOException $nextException) {
             error_log('MovieMatch api/reject_movie.php next after unreject error: ' . $nextException->getMessage());
@@ -112,6 +115,7 @@ try {
     $rejectedCount = 0;
     try {
         $recommendations = fetch_recommendations_for_user($pdo, $user['id'], $limit);
+        $recommendations = attach_watchlist_flags($pdo, $user['id'], $recommendations);
         $rejectedCount = count_rejected_movies_for_user($pdo, $user['id']);
     } catch (PDOException $nextException) {
         error_log('MovieMatch api/reject_movie.php next after reject error: ' . $nextException->getMessage());

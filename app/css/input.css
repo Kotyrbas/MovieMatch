@@ -136,6 +136,16 @@
       disabled:opacity-50;
   }
 
+  .watchlist-card-btn {
+    @apply absolute top-2 left-2 z-10 grid size-9 place-items-center rounded-full border border-ink/20
+      bg-page/80 text-ink backdrop-blur-xs transition-colors hover:border-accent/80 hover:bg-page hover:text-accent
+      disabled:opacity-50;
+  }
+
+  .watchlist-card-btn[aria-pressed="true"] {
+    @apply border-accent bg-accent text-on-accent hover:bg-accent/90 hover:text-on-accent;
+  }
+
   .app-header-actions {
     @apply col-start-2 row-start-1 flex items-center gap-2 lg:col-start-3 lg:mr-6 lg:gap-2.5;
   }
@@ -452,6 +462,128 @@
     @apply flex min-h-12 w-full cursor-pointer items-center gap-3 px-3 py-2 text-left text-sm hover:bg-raised aria-selected:bg-selected aria-selected:text-focus;
   }
 
+  /* Przełącznik trybów gry „Film dnia” oraz plansza trybu Atrybuty (LoLdle) */
+  .game-mode-tab {
+    @apply flex min-h-13 flex-col items-center justify-center rounded-xl px-3 py-2 text-center text-sm
+      text-muted transition-colors hover:bg-raised hover:text-ink disabled:opacity-60;
+  }
+
+  .game-mode-tab[aria-selected="true"] {
+    color: var(--color-on-accent);
+    background: var(--accent-gradient);
+  }
+
+  .game-mode-pill {
+    @apply inline-grid size-5 place-items-center rounded-full text-[11px] font-bold leading-none;
+  }
+
+  .game-mode-pill[data-tone="won"] {
+    @apply bg-match text-page;
+  }
+
+  .game-mode-pill[data-tone="gave_up"] {
+    @apply bg-error text-page;
+  }
+
+  .game-mode-tab[aria-selected="true"] .game-mode-pill[data-tone="won"] {
+    @apply bg-on-accent/20 text-on-accent;
+  }
+
+  .loldle-desktop-header {
+    @apply mb-2 hidden gap-2 px-2 text-center text-[11px] font-semibold tracking-wide text-muted uppercase
+      md:grid md:grid-cols-[minmax(11rem,1.45fr)_minmax(4.5rem,0.7fr)_minmax(7rem,1.15fr)_minmax(6.5rem,1.05fr)_minmax(8rem,1.35fr)_minmax(4.75rem,0.72fr)_minmax(4.5rem,0.68fr)];
+  }
+
+  .loldle-desktop-header > span:first-child {
+    @apply text-left pl-1;
+  }
+
+  .loldle-row {
+    @apply grid gap-2.5 rounded-2xl border border-line bg-surface p-3
+      md:grid-cols-[minmax(11rem,1.45fr)_minmax(4.5rem,0.7fr)_minmax(7rem,1.15fr)_minmax(6.5rem,1.05fr)_minmax(8rem,1.35fr)_minmax(4.75rem,0.72fr)_minmax(4.5rem,0.68fr)]
+      md:items-stretch md:gap-2 md:p-2;
+  }
+
+  .loldle-row[data-latest="true"] {
+    @apply ring-2 ring-accent/60;
+  }
+
+  .loldle-row[data-exact="true"] {
+    @apply border-match/75;
+  }
+
+  .loldle-movie-cell {
+    @apply flex min-w-0 items-center gap-2.5 md:rounded-xl md:bg-raised/45 md:px-2.5 md:py-2;
+  }
+
+  .loldle-attrs-grid {
+    @apply grid grid-cols-2 gap-2 sm:grid-cols-3 md:contents;
+  }
+
+  .loldle-cell {
+    @apply flex min-h-15 flex-col justify-center rounded-xl border px-2.5 py-2 transition-colors md:min-h-18 md:px-2;
+  }
+
+  .loldle-cell[data-status="correct"] {
+    background-color: color-mix(in srgb, var(--color-match) 20%, var(--color-surface));
+    border-color: color-mix(in srgb, var(--color-match) 65%, transparent);
+    color: var(--color-ink);
+  }
+
+  .loldle-cell[data-status="partial"] {
+    background-color: rgb(245 197 107 / 18%);
+    border-color: rgb(245 197 107 / 58%);
+    color: var(--color-ink);
+  }
+
+  .loldle-cell[data-status="wrong"] {
+    background-color: color-mix(in srgb, var(--color-error) 16%, var(--color-surface));
+    border-color: color-mix(in srgb, var(--color-error) 48%, transparent);
+    color: var(--color-ink);
+  }
+
+  .loldle-cell[data-status="unknown"] {
+    @apply border-line bg-raised/60 text-muted;
+  }
+
+  .loldle-cell-indicator {
+    @apply inline-grid size-5 shrink-0 place-items-center rounded-full text-xs font-extrabold leading-none;
+  }
+
+  .loldle-cell[data-status="correct"] .loldle-cell-indicator {
+    background-color: color-mix(in srgb, var(--color-match) 28%, transparent);
+    color: var(--color-match);
+  }
+
+  .loldle-cell[data-status="partial"] .loldle-cell-indicator {
+    background-color: rgb(245 197 107 / 24%);
+    color: #f5c56b;
+  }
+
+  .loldle-cell[data-status="wrong"] .loldle-cell-indicator {
+    background-color: color-mix(in srgb, var(--color-error) 24%, transparent);
+    color: var(--color-error);
+  }
+
+  .loldle-legend-dot {
+    @apply inline-block size-3 rounded-xs border;
+  }
+
+  .loldle-legend-dot[data-status="correct"] {
+    background-color: color-mix(in srgb, var(--color-match) 45%, var(--color-surface));
+    border-color: var(--color-match);
+  }
+
+  .loldle-legend-dot[data-status="partial"] {
+    background-color: rgb(245 197 107 / 42%);
+    border-color: #f5c56b;
+  }
+
+  .loldle-legend-dot[data-status="wrong"] {
+    background-color: color-mix(in srgb, var(--color-error) 38%, var(--color-surface));
+    border-color: var(--color-error);
+  }
+
   /* Nakładki sezonowe / świąteczne */
   .brand-icon-wrap {
     @apply relative inline-flex shrink-0 items-center justify-center;
@@ -635,6 +767,21 @@ html[data-theme="light"] .app-mobile-bar {
 
 html[data-theme="light"] dialog::backdrop {
   background: rgb(16 17 22 / 48%);
+}
+
+html[data-theme="light"] .loldle-cell[data-status="partial"] {
+  background-color: rgb(217 148 15 / 16%);
+  border-color: rgb(196 126 10 / 55%);
+}
+
+html[data-theme="light"] .loldle-cell[data-status="partial"] .loldle-cell-indicator {
+  background-color: rgb(217 148 15 / 22%);
+  color: #9a5b00;
+}
+
+html[data-theme="light"] .loldle-legend-dot[data-status="partial"] {
+  background-color: rgb(217 148 15 / 35%);
+  border-color: #b46d00;
 }
 
 /* 2. Tryb dla daltonistów — Protanopia / Deuteranopia (paleta Okabe-Ito: błękit vs pomarańcz/bursztyn) */

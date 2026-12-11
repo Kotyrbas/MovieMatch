@@ -39,8 +39,8 @@ $visibleReviews = $onlyWithText
     ? array_values(array_filter($reviews, static fn(array $r): bool => !empty($r['review_text'])))
     : $reviews;
 
-$flashNotice = get_flash('rating_success') ?? get_flash('ranking_notice');
-$flashError = get_flash('rating_error') ?? get_flash('ranking_error');
+$flashNotice = get_flash('rating_success');
+$flashError = get_flash('rating_error');
 
 $reviewsConfigJson = json_encode(
     [

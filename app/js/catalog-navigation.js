@@ -29,9 +29,4 @@ window.addEventListener("pageshow", (event) => {
 
 if (new URLSearchParams(location.search).get("demo") === "guest") {
   document.querySelectorAll("[data-account-link]").forEach((link) => { link.hidden = true; });
-  document.querySelectorAll("[data-ranking-link]").forEach((link) => {
-    const url = new URL(link.href);
-    url.searchParams.set("demo", "guest");
-    link.href = url.href;
-  });
 }

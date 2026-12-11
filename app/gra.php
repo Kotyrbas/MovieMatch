@@ -8,16 +8,20 @@ require_once __DIR__ . '/config/daily_game_repository.php';
 start_session();
 $user = current_user();
 
+$rawMode = isset($_GET['mode']) && is_string($_GET['mode']) ? trim($_GET['mode']) : 'context';
+$initialMode = $rawMode === 'loldle' ? 'loldle' : 'context';
+
 $gameConfigJson = json_encode(
     [
         'csrfToken' => csrf_token(),
         'authenticated' => $user !== null,
         'apiUrl' => 'api/daily_game.php',
+        'initialMode' => $initialMode,
     ],
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP
 );
 
-$pageTitle = 'Film dnia — Gra kontekstowa MovieMatch';
+$pageTitle = 'Film dnia — Gra MovieMatch';
 $activeNav = 'game';
 $searchQuery = '';
 $catalogHref = 'movies.php';
@@ -32,9 +36,10 @@ $afterFooterHtml = <<<'HTML'
         <svg class="icon size-6" aria-hidden="true"><use href="#icon-close"/></svg>
       </button>
     </header>
-    <div class="mt-3 grid gap-3 text-sm leading-6 text-muted">
-      <p>Codziennie o północy losowany jest jeden wspólny <strong class="text-ink">tajny film dnia</strong> spośród najpopularniejszych tytułów w bazie MovieMatch.</p>
-      <p>Wpisuj dowolne tytuły filmów. Nasz silnik wektorowy porównuje fabułę, klimat, słowa kluczowe, obsadę, reżysera i gatunki — im <strong class="text-ink">niższy numer miejsca (bliżej #1)</strong>, tym bliżej jesteś odpowiedzi!</p>
+
+    <div id="rules-context-body" class="mt-3 grid gap-3 text-sm leading-6 text-muted">
+      <p><strong class="text-ink">Tryb 1: Kontekst (Wektory ML)</strong> — codziennie o północy losowany jest tajny film dnia spośród najpopularniejszych tytułów w bazie.</p>
+      <p>Wpisuj dowolne filmy. Silnik wektorowy porównuje fabułę, klimat, słowa kluczowe, obsadę, reżysera i gatunki — im <strong class="text-ink">niższy numer miejsca (bliżej #1)</strong>, tym cieplej!</p>
       <ul class="grid gap-1.5 rounded-xl border border-line/70 bg-raised/50 p-3 text-xs sm:text-sm">
         <li class="flex items-center justify-between gap-2"><span class="font-semibold text-match">#1</span><span>Trafiony film dnia!</span></li>
         <li class="flex items-center justify-between gap-2"><span class="font-semibold text-match">#2 – #300</span><span>Bardzo blisko (gorąco!)</span></li>
@@ -43,6 +48,19 @@ $afterFooterHtml = <<<'HTML'
       </ul>
       <p>Utknąłeś? Kliknij <strong class="text-ink">Podpowiedź</strong> — system dobierze film w połowie drogi między Twoim najlepszym strzałem a #1.</p>
     </div>
+
+    <div id="rules-loldle-body" class="mt-3 grid gap-3 text-sm leading-6 text-muted" hidden>
+      <p><strong class="text-ink">Tryb 2: Atrybuty (LoLdle)</strong> — codziennie losowany jest osobny tajny film (inny niż w trybie Kontekst).</p>
+      <p>Po wpisaniu filmu każda cecha (<strong class="text-ink">Rok, Gatunki, Reżyser, Obsada, Czas trwania, Ocena TMDB</strong>) podświetla się kolorem porównującym Twój typ z tajnym filmem:</p>
+      <ul class="grid gap-1.5 rounded-xl border border-line/70 bg-raised/50 p-3 text-xs sm:text-sm">
+        <li class="flex items-center justify-between gap-2"><span class="font-semibold text-match">Zielony (✓)</span><span>Dokładne trafienie!</span></li>
+        <li class="flex items-center justify-between gap-2"><span class="font-semibold" style="color:#f5c56b">Żółty (~)</span><span>Częściowe trafienie (wspólny gatunek / aktor / współreżyser albo blisko: rok ±5 lat, czas ±15 min, ocena ±0,5)</span></li>
+        <li class="flex items-center justify-between gap-2"><span class="font-semibold text-error">Czerwony (✕)</span><span>Brak dopasowania</span></li>
+        <li class="flex items-center justify-between gap-2"><span class="font-semibold text-ink">Strzałki ↑ / ↓</span><span>Szukany film ma wyższą (↑) lub niższą (↓) wartość</span></li>
+      </ul>
+      <p>Możesz odblokować do <strong class="text-ink">3 podpowiedzi</strong> (zarys fabuły, obsada, reżyser i pierwsza litera tytułu).</p>
+    </div>
+
     <div class="mt-5">
       <button type="button" class="action action-primary w-full min-h-11" data-close-dialog>Zaczynamy!</button>
     </div>
@@ -50,7 +68,7 @@ $afterFooterHtml = <<<'HTML'
 
   <dialog id="game-giveup-dialog" class="rating-dialog card-surface" aria-labelledby="game-giveup-title" aria-describedby="game-giveup-desc">
     <h2 id="game-giveup-title" class="text-2xl font-bold tracking-tight">Poddać dzisiejszą grę?</h2>
-    <p id="game-giveup-desc" class="mt-2 text-sm leading-6 text-muted">Odkryjemy tajny film dnia oraz 10 najbliższych mu tytułów. Dzisiejszej rozgrywki nie będzie już można kontynuować.</p>
+    <p id="game-giveup-desc" class="mt-2 text-sm leading-6 text-muted">Odkryjemy dzisiejszy tajny film. Tej rozgrywki nie będzie już można kontynuować.</p>
     <div class="mt-5 grid gap-2.5 sm:grid-cols-2">
       <button type="button" class="action action-outline min-h-11" data-close-dialog autofocus>Wróć do gry</button>
       <button id="game-giveup-confirm" type="button" class="action min-h-11 border border-error bg-error text-page hover:bg-error/90">Poddaj się</button>
@@ -60,15 +78,21 @@ HTML;
 
 require __DIR__ . '/templates/header.php';
 ?>
-    <section id="daily-game" aria-labelledby="daily-game-title" class="mx-auto max-w-2xl">
+    <section
+      id="daily-game"
+      aria-labelledby="daily-game-title"
+      class="mx-auto <?= $initialMode === 'loldle' ? 'max-w-5xl' : 'max-w-2xl' ?>"
+    >
       <header class="flex flex-wrap items-start justify-between gap-3 px-1">
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <h1 id="daily-game-title" class="app-title">Film dnia</h1>
             <span id="game-puzzle-badge" class="rounded-full border border-accent/40 bg-selected px-3 py-1 text-xs font-semibold text-focus sm:text-sm" hidden></span>
           </div>
-          <p class="mt-1.5 text-sm leading-6 text-muted sm:text-base">
-            Zgadnij tajny film po bliskości kontekstowej wektorów — im bliżej <strong class="text-ink">#1</strong>, tym cieplej!
+          <p id="game-mode-subtitle" class="mt-1.5 text-sm leading-6 text-muted sm:text-base">
+            <?= $initialMode === 'loldle'
+                ? 'Zgadnij tajny film w stylu LoLdle — porównuj rok, gatunki, reżysera, obsadę, czas i ocenę!'
+                : 'Zgadnij tajny film po bliskości kontekstowej wektorów — im bliżej #1, tym cieplej!' ?>
           </p>
         </div>
 
@@ -78,6 +102,43 @@ require __DIR__ . '/templates/header.php';
           </button>
         </div>
       </header>
+
+      <!-- Przełącznik trybów gry w ramach jednej zakładki „Film dnia” -->
+      <div
+        role="tablist"
+        aria-label="Wybierz tryb gry Film dnia"
+        class="card-surface mt-4 grid grid-cols-2 gap-2 rounded-2xl p-1.5"
+      >
+        <button
+          id="mode-tab-context"
+          type="button"
+          role="tab"
+          data-game-mode="context"
+          aria-selected="<?= $initialMode === 'context' ? 'true' : 'false' ?>"
+          class="game-mode-tab"
+        >
+          <span class="flex items-center justify-center gap-1.5 font-bold">
+            <span>Kontekst</span>
+            <span id="mode-status-context" class="game-mode-pill" hidden></span>
+          </span>
+          <span class="mt-0.5 block text-[11px] opacity-80 sm:text-xs">Bliskość wektorów ML</span>
+        </button>
+
+        <button
+          id="mode-tab-loldle"
+          type="button"
+          role="tab"
+          data-game-mode="loldle"
+          aria-selected="<?= $initialMode === 'loldle' ? 'true' : 'false' ?>"
+          class="game-mode-tab"
+        >
+          <span class="flex items-center justify-center gap-1.5 font-bold">
+            <span>Atrybuty (LoLdle)</span>
+            <span id="mode-status-loldle" class="game-mode-pill" hidden></span>
+          </span>
+          <span class="mt-0.5 block text-[11px] opacity-80 sm:text-xs">Reżyser, gatunek, obsada, rok</span>
+        </button>
+      </div>
 
       <div id="game-metrics" class="card-surface mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm" hidden>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -129,6 +190,10 @@ require __DIR__ . '/templates/header.php';
         </p>
       </section>
 
+      <!-- Podpowiedzi w trybie LoLdle -->
+      <section id="loldle-hints-section" aria-label="Odblokowane podpowiedzi" class="mt-4 grid gap-2" hidden></section>
+
+      <!-- Karta rozwiązania (wspólna dla obu trybów) -->
       <section id="game-solution-card" aria-labelledby="game-solution-heading" class="card-surface mt-5 overflow-hidden rounded-2xl p-4 sm:p-6" hidden>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 id="game-solution-heading" tabindex="-1" class="text-xl font-bold sm:text-2xl"></h2>
@@ -157,6 +222,7 @@ require __DIR__ . '/templates/header.php';
               <a id="game-solution-link" href="movies.php" class="action action-outline min-h-11 px-4 text-sm">
                 Zobacz film i oceń
               </a>
+              <button id="game-switch-other-btn" type="button" class="action action-outline min-h-11 px-4 text-sm" hidden></button>
             </div>
           </div>
         </div>
@@ -169,6 +235,7 @@ require __DIR__ . '/templates/header.php';
         </details>
       </section>
 
+      <!-- Widok trybu 1: Kontekst (Wektory) -->
       <section id="game-latest-section" aria-label="Ostatnio sprawdzony film" class="mt-4" hidden>
         <p id="game-latest-label" class="mb-1.5 px-1 text-xs font-semibold tracking-wide text-muted uppercase">Ostatni strzał</p>
         <div id="game-latest-slot"></div>
@@ -182,6 +249,33 @@ require __DIR__ . '/templates/header.php';
           <span id="game-total-hint" class="text-xs text-muted"></span>
         </div>
         <ul id="game-guesses-list" class="grid gap-2"></ul>
+      </section>
+
+      <!-- Widok trybu 2: Atrybuty (LoLdle) -->
+      <section id="loldle-board-section" aria-labelledby="loldle-guesses-heading" class="mt-5" hidden>
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+          <h2 id="loldle-guesses-heading" class="text-sm font-semibold tracking-wide text-muted uppercase">
+            Twoje próby (od najnowszej)
+          </h2>
+          <div class="flex flex-wrap items-center gap-2 text-xs text-muted" aria-label="Legenda kolorów">
+            <span class="inline-flex items-center gap-1"><span class="loldle-legend-dot" data-status="correct" aria-hidden="true"></span>Dobrze</span>
+            <span class="inline-flex items-center gap-1"><span class="loldle-legend-dot" data-status="partial" aria-hidden="true"></span>Podobnie</span>
+            <span class="inline-flex items-center gap-1"><span class="loldle-legend-dot" data-status="wrong" aria-hidden="true"></span>Źle</span>
+            <span class="inline-flex items-center gap-1">↑ Wyżej · ↓ Niżej</span>
+          </div>
+        </div>
+
+        <div id="loldle-header-row" class="loldle-desktop-header" hidden aria-hidden="true">
+          <span>Film</span>
+          <span>Rok</span>
+          <span>Gatunki</span>
+          <span>Reżyser</span>
+          <span>Obsada</span>
+          <span>Czas</span>
+          <span>Ocena</span>
+        </div>
+
+        <ul id="loldle-guesses-list" class="grid gap-2.5"></ul>
       </section>
 
       <section id="game-stats-section" aria-labelledby="game-stats-heading" class="card-surface mt-6 rounded-2xl p-4 sm:p-5" hidden>
@@ -214,7 +308,7 @@ require __DIR__ . '/templates/header.php';
 
       <noscript>
         <div class="card-surface mt-4 rounded-2xl p-5 text-sm text-muted">
-          Włącz JavaScript, aby zagrać w codzienną grę kontekstową Film dnia.
+          Włącz JavaScript, aby zagrać w grę Film dnia.
         </div>
       </noscript>
 

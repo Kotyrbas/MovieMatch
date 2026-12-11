@@ -6,7 +6,7 @@ declare(strict_types=1);
  *
  * Oczekiwane zmienne przed dołączeniem:
  * - string $pageTitle          (wymagane)
- * - string $activeNav          ('home' | 'recommendations' | 'movies' | 'movie' | 'game' | 'ranking' | 'reviews' | 'groups' | 'friends' | 'account')
+ * - string $activeNav          ('home' | 'recommendations' | 'movies' | 'movie' | 'watchlist' | 'game' | 'reviews' | 'groups' | 'friends' | 'profile' | 'account')
  * - string $searchQuery        (opcjonalne, domyślnie '')
  * - list<int> $searchGenreIds  (opcjonalne, aktywne gatunki przekazywane w wyszukiwarce)
  * - bool $searchOnlyUnrated    (opcjonalne, zachowanie filtra nieocenionych filmów w wyszukiwarce)
@@ -70,11 +70,12 @@ $navPrefix = match ($activeNav) {
     'recommendations' => 'recommendations',
     'movie' => 'movie',
     'movies' => 'catalog',
+    'watchlist' => 'watchlist',
     'game' => 'game',
-    'ranking' => 'ranking',
     'reviews' => 'reviews',
     'groups' => 'groups',
     'friends' => 'friends',
+    'profile' => 'profile',
     'account' => 'account',
     default => 'app',
 };
@@ -97,6 +98,9 @@ track_user_activity_cookie(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101116">
+  <?php if ($user !== null): ?>
+    <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
+  <?php endif; ?>
   <title><?= e($pageTitle) ?></title>
   <script src="<?= e(asset_url('js/browser-settings-init.js')) ?>"></script>
   <link rel="stylesheet" href="<?= e(asset_url('css/output.css')) ?>">
@@ -110,6 +114,7 @@ track_user_activity_cookie(
   <?php endif; ?>
   <?php if ($user !== null): ?>
     <script src="<?= e(asset_url('js/notifications.js')) ?>" defer></script>
+    <script src="<?= e(asset_url('js/watchlist-toggle.js')) ?>" defer></script>
   <?php endif; ?>
   <?php foreach ($extraScripts as $scriptPath): ?>
     <script src="<?= e(asset_url($scriptPath)) ?>" defer></script>
@@ -233,16 +238,8 @@ track_user_activity_cookie(
           <p class="font-semibold text-ink wrap-anywhere"><?= e($user['username']) ?></p>
         </div>
         <div class="pt-1">
-          <a href="profile.php" class="panel-action">Mój profil</a>
-          <a href="edit_profile.php" class="panel-action">Edytuj profil</a>
-          <a href="recommendations.php" class="panel-action"<?= $activeNav === 'recommendations' ? ' aria-current="page"' : '' ?>>Polecane dla Ciebie</a>
+          <a href="profile.php" class="panel-action"<?= $activeNav === 'profile' ? ' aria-current="page"' : '' ?>>Mój profil</a>
           <a href="my_reviews.php" class="panel-action"<?= $activeNav === 'reviews' ? ' aria-current="page"' : '' ?>>Moje recenzje</a>
-          <a href="ranking.php" class="panel-action"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>Ranking ocen</a>
-          <a href="groups.php" class="panel-action"<?= $activeNav === 'groups' ? ' aria-current="page"' : '' ?>>Grupy i lobby</a>
-          <a href="friends.php" class="panel-action"<?= $activeNav === 'friends' ? ' aria-current="page"' : '' ?>>Znajomi</a>
-          <a href="movies.php" class="panel-action"<?= $activeNav === 'movies' ? ' aria-current="page"' : '' ?>>Katalog filmów</a>
-          <a href="account.php" class="panel-action"<?= $activeNav === 'account' ? ' aria-current="page"' : '' ?>>Ustawienia konta</a>
-          <button type="button" data-open-browser-settings class="panel-action">Ustawienia przeglądarki</button>
           <form action="logout.php" method="post" class="mt-1 border-t border-line pt-1">
             <?= csrf_field() ?>
             <button type="submit" class="panel-action">Wyloguj się</button>
@@ -251,7 +248,6 @@ track_user_activity_cookie(
       <?php else: ?>
         <a href="login.php" class="panel-action">Zaloguj się</a>
         <a href="register.php" class="panel-action">Zarejestruj się</a>
-        <button type="button" data-open-browser-settings class="panel-action mt-1 border-t border-line pt-1">Ustawienia przeglądarki</button>
       <?php endif; ?>
     </nav>
   </header>
@@ -274,6 +270,13 @@ track_user_activity_cookie(
             <svg class="icon" aria-hidden="true"><use href="#icon-film"/></svg>Filmy
           </a>
         </li>
+        <?php if ($user !== null): ?>
+          <li>
+            <a href="watchlist.php" class="side-link"<?= $activeNav === 'watchlist' ? ' aria-current="page"' : '' ?>>
+              <svg class="icon" aria-hidden="true"><use href="#icon-bookmark"/></svg>Do obejrzenia
+            </a>
+          </li>
+        <?php endif; ?>
         <li>
           <a href="gra.php" class="side-link"<?= $activeNav === 'game' ? ' aria-current="page"' : '' ?>>
             <svg class="icon" aria-hidden="true"><use href="#icon-game"/></svg>Film dnia

@@ -102,6 +102,9 @@ require __DIR__ . '/templates/header.php';
               </div>
               <img alt="" width="300" height="450" loading="lazy" decoding="async" class="movie-poster" data-poster hidden>
             </a>
+            <button type="button" class="watchlist-card-btn" data-watchlist-toggle data-in-watchlist="0" aria-pressed="false" title="Dodaj do listy do obejrzenia">
+              <svg class="icon size-4" aria-hidden="true"><use href="#icon-bookmark"/></svg>
+            </button>
             <button type="button" class="rec-dismiss-btn" data-rec-dismiss title="Nie interesuje mnie">
               <svg class="icon size-4" aria-hidden="true"><use href="#icon-close"/></svg>
             </button>

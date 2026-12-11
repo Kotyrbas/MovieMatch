@@ -8,17 +8,18 @@ $navPrefix = match ($activeNav) {
     'recommendations' => 'recommendations',
     'movie' => 'movie',
     'movies' => 'catalog',
+    'watchlist' => 'watchlist',
     'game' => 'game',
-    'ranking' => 'ranking',
     'reviews' => 'reviews',
     'groups' => 'groups',
     'friends' => 'friends',
+    'profile' => 'profile',
     'account' => 'account',
     default => 'app',
 };
 $moviesAriaCurrent = $activeNav === 'movies' ? 'page' : ($activeNav === 'movie' ? 'location' : '');
-$discoverAriaCurrent = ($activeNav === 'recommendations' || $activeNav === 'game') ? 'location' : $moviesAriaCurrent;
-$moreAriaCurrent = ($activeNav === 'ranking' || $activeNav === 'account') ? 'location' : '';
+$discoverAriaCurrent = ($activeNav === 'recommendations' || $activeNav === 'game' || $activeNav === 'watchlist') ? 'location' : $moviesAriaCurrent;
+$moreAriaCurrent = ($activeNav === 'account' || $activeNav === 'profile' || $activeNav === 'reviews') ? 'location' : '';
 ?>
   </main>
 
@@ -54,6 +55,11 @@ $moreAriaCurrent = ($activeNav === 'ranking' || $activeNav === 'account') ? 'loc
     <a href="<?= e($catalogHref) ?>" class="panel-action"<?= $moviesAriaCurrent !== '' ? ' aria-current="' . e($moviesAriaCurrent) . '"' : '' ?>>
       <svg class="icon size-5" aria-hidden="true"><use href="#icon-film"/></svg>Filmy
     </a>
+    <?php if ($user !== null): ?>
+      <a href="watchlist.php" class="panel-action"<?= $activeNav === 'watchlist' ? ' aria-current="page"' : '' ?>>
+        <svg class="icon size-5" aria-hidden="true"><use href="#icon-bookmark"/></svg>Do obejrzenia
+      </a>
+    <?php endif; ?>
     <a href="gra.php" class="panel-action"<?= $activeNav === 'game' ? ' aria-current="page"' : '' ?>>
       <svg class="icon size-5" aria-hidden="true"><use href="#icon-game"/></svg>Film dnia
     </a>

@@ -14,6 +14,13 @@
 
   const apiUrl = typeof config.apiUrl === "string" && config.apiUrl ? config.apiUrl : "api/daily_game.php";
   const csrfToken = typeof config.csrfToken === "string" ? config.csrfToken : "";
+  let activeMode = config.initialMode === "loldle" ? "loldle" : "context";
+
+  const modeSubtitle = document.querySelector("#game-mode-subtitle");
+  const tabContext = document.querySelector("#mode-tab-context");
+  const tabLoldle = document.querySelector("#mode-tab-loldle");
+  const modeStatusContext = document.querySelector("#mode-status-context");
+  const modeStatusLoldle = document.querySelector("#mode-status-loldle");
 
   const puzzleBadge = document.querySelector("#game-puzzle-badge");
   const metricsBar = document.querySelector("#game-metrics");
@@ -25,8 +32,11 @@
   const hintBtn = document.querySelector("#game-hint-btn");
   const giveUpOpenBtn = document.querySelector("#game-giveup-open");
   const giveUpConfirmBtn = document.querySelector("#game-giveup-confirm");
+  const giveUpDesc = document.querySelector("#game-giveup-desc");
   const rulesOpenBtn = document.querySelector("#game-rules-open");
   const rulesDialog = document.querySelector("#game-rules-dialog");
+  const rulesContextBody = document.querySelector("#rules-context-body");
+  const rulesLoldleBody = document.querySelector("#rules-loldle-body");
   const giveUpDialog = document.querySelector("#game-giveup-dialog");
 
   const errorEl = document.querySelector("#game-error");
@@ -36,6 +46,8 @@
   const inputSection = document.querySelector("#game-input-section");
   const input = document.querySelector("#game-guess-input");
   const dropdown = document.querySelector("#game-search-dropdown");
+
+  const loldleHintsSection = document.querySelector("#loldle-hints-section");
 
   const solutionCard = document.querySelector("#game-solution-card");
   const solutionHeading = document.querySelector("#game-solution-heading");
@@ -48,6 +60,7 @@
   const solutionOverview = document.querySelector("#game-solution-overview");
   const solutionLink = document.querySelector("#game-solution-link");
   const shareBtn = document.querySelector("#game-share-btn");
+  const switchOtherBtn = document.querySelector("#game-switch-other-btn");
   const closestDetails = document.querySelector("#game-closest-details");
   const closestList = document.querySelector("#game-closest-list");
 
@@ -59,12 +72,18 @@
   const totalHintEl = document.querySelector("#game-total-hint");
   const guessesList = document.querySelector("#game-guesses-list");
 
+  const loldleBoardSection = document.querySelector("#loldle-board-section");
+  const loldleHeaderRow = document.querySelector("#loldle-header-row");
+  const loldleGuessesList = document.querySelector("#loldle-guesses-list");
+
   const statsSection = document.querySelector("#game-stats-section");
+  const statsHeading = document.querySelector("#game-stats-heading");
   const statPlayed = document.querySelector("#stat-played");
   const statWon = document.querySelector("#stat-won");
   const statStreak = document.querySelector("#stat-streak");
   const statBestStreak = document.querySelector("#stat-best-streak");
 
+  const stateCache = { context: null, loldle: null };
   let state = null;
   let busy = false;
   let searchTimer = null;
@@ -95,10 +114,69 @@
 
   function setBusy(nextBusy) {
     busy = nextBusy;
-    if (hintBtn) hintBtn.disabled = nextBusy;
+    if (hintBtn) {
+      const loldleHintsMaxed = activeMode === "loldle"
+        && state
+        && Number(state.hints_count ?? 0) >= Number(state.max_hints ?? 3);
+      hintBtn.disabled = nextBusy || Boolean(loldleHintsMaxed);
+    }
     if (giveUpOpenBtn) giveUpOpenBtn.disabled = nextBusy;
     if (giveUpConfirmBtn) giveUpConfirmBtn.disabled = nextBusy;
     if (input) input.disabled = nextBusy;
+    if (tabContext) tabContext.disabled = nextBusy;
+    if (tabLoldle) tabLoldle.disabled = nextBusy;
+  }
+
+  function updateModeChrome() {
+    const isLoldle = activeMode === "loldle";
+    root.classList.toggle("max-w-5xl", isLoldle);
+    root.classList.toggle("max-w-2xl", !isLoldle);
+
+    if (tabContext) tabContext.setAttribute("aria-selected", String(!isLoldle));
+    if (tabLoldle) tabLoldle.setAttribute("aria-selected", String(isLoldle));
+
+    if (modeSubtitle) {
+      modeSubtitle.textContent = isLoldle
+        ? "Zgadnij tajny film w stylu LoLdle — porównuj rok, gatunki, reżysera, obsadę, czas i ocenę!"
+        : "Zgadnij tajny film po bliskości kontekstowej wektorów — im bliżej #1, tym cieplej!";
+    }
+
+    if (rulesContextBody) rulesContextBody.hidden = isLoldle;
+    if (rulesLoldleBody) rulesLoldleBody.hidden = !isLoldle;
+
+    if (giveUpDesc) {
+      giveUpDesc.textContent = isLoldle
+        ? "Odkryjemy dzisiejszy tajny film w trybie Atrybuty (LoLdle). Tej rozgrywki nie będzie już można kontynuować."
+        : "Odkryjemy tajny film dnia oraz 10 najbliższych mu tytułów. Dzisiejszej rozgrywki nie będzie już można kontynuować.";
+    }
+
+    if (statsHeading) {
+      statsHeading.textContent = isLoldle
+        ? "Twoje statystyki — Atrybuty (LoLdle)"
+        : "Twoje statystyki — Kontekst";
+    }
+  }
+
+  function updateModeStatusBadges(modesStatus) {
+    if (!modesStatus || typeof modesStatus !== "object") return;
+    const apply = (el, status) => {
+      if (!el) return;
+      if (status === "won") {
+        el.textContent = "✓";
+        el.dataset.tone = "won";
+        el.hidden = false;
+      } else if (status === "gave_up") {
+        el.textContent = "✕";
+        el.dataset.tone = "gave_up";
+        el.hidden = false;
+      } else {
+        el.textContent = "";
+        delete el.dataset.tone;
+        el.hidden = true;
+      }
+    };
+    apply(modeStatusContext, modesStatus.context);
+    apply(modeStatusLoldle, modesStatus.loldle);
   }
 
   function buildGuessRow(item, totalMovies, { highlight = false, linkTitle = false } = {}) {
@@ -183,6 +261,151 @@
     return row;
   }
 
+  function statusSymbol(status, direction) {
+    if (direction === "higher") return "↑";
+    if (direction === "lower") return "↓";
+    if (status === "correct") return "✓";
+    if (status === "partial") return "~";
+    if (status === "wrong") return "✕";
+    return "";
+  }
+
+  function statusAriaWord(status, direction) {
+    let base = "nieznane";
+    if (status === "correct") base = "trafione";
+    else if (status === "partial") base = "częściowo lub blisko";
+    else if (status === "wrong") base = "źle";
+    if (direction === "higher") return `${base}, szukany film ma wyższą wartość`;
+    if (direction === "lower") return `${base}, szukany film ma niższą wartość`;
+    return base;
+  }
+
+  function buildLoldleCell(label, comp, { isList = false } = {}) {
+    const status = comp?.status || "unknown";
+    const direction = comp?.direction || null;
+    const cell = document.createElement("div");
+    cell.className = "loldle-cell";
+    cell.dataset.status = status;
+
+    const headLine = document.createElement("div");
+    headLine.className = "flex items-center justify-between gap-1 md:justify-center";
+
+    const mobileLabel = document.createElement("span");
+    mobileLabel.className = "text-[10px] font-semibold tracking-wide uppercase opacity-80 md:hidden";
+    mobileLabel.textContent = label;
+    headLine.append(mobileLabel);
+
+    const sym = statusSymbol(status, direction);
+    if (sym) {
+      const symEl = document.createElement("span");
+      symEl.className = "loldle-cell-indicator";
+      symEl.setAttribute("aria-hidden", "true");
+      symEl.textContent = sym;
+      headLine.append(symEl);
+    }
+
+    const srStatus = document.createElement("span");
+    srStatus.className = "sr-only";
+    srStatus.textContent = `${label}: ${statusAriaWord(status, direction)}`;
+
+    const valueWrap = document.createElement("div");
+    valueWrap.className = "mt-1 text-xs leading-snug font-semibold wrap-anywhere md:mt-0.5 md:text-center";
+
+    if (isList && Array.isArray(comp?.values) && comp.values.length > 0) {
+      const matchedSet = new Set(
+        (Array.isArray(comp.matched) ? comp.matched : []).map((v) => String(v).toLowerCase()),
+      );
+      comp.values.forEach((val, idx) => {
+        if (idx > 0) {
+          valueWrap.append(document.createTextNode(", "));
+        }
+        const span = document.createElement("span");
+        span.textContent = String(val);
+        if (status === "partial" && matchedSet.has(String(val).toLowerCase())) {
+          span.className = "underline decoration-2 underline-offset-2 font-bold";
+        }
+        valueWrap.append(span);
+      });
+    } else {
+      valueWrap.textContent = comp?.display || "—";
+    }
+
+    cell.append(srStatus, headLine, valueWrap);
+    return cell;
+  }
+
+  function buildLoldleGuessRow(item, { highlight = false, linkTitle = false } = {}) {
+    const li = document.createElement("li");
+    li.className = "loldle-row";
+    if (highlight) li.dataset.latest = "true";
+    if (item.is_exact) li.dataset.exact = "true";
+
+    // Kolumna 1: Film (plakat + tytuł)
+    const movieCell = document.createElement("div");
+    movieCell.className = "loldle-movie-cell";
+
+    const thumbWrap = document.createElement("div");
+    thumbWrap.className = "relative grid h-12 w-8 shrink-0 place-items-center overflow-hidden rounded-md bg-raised";
+    const thumbFallback = document.createElement("span");
+    thumbFallback.className = "text-[0.625rem] text-muted";
+    thumbFallback.textContent = "🎬";
+    thumbWrap.append(thumbFallback);
+
+    if (item.poster) {
+      const img = document.createElement("img");
+      img.src = item.poster;
+      img.alt = "";
+      img.width = 32;
+      img.height = 48;
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.className = "movie-poster";
+      img.addEventListener("load", () => { thumbFallback.hidden = true; });
+      img.addEventListener("error", () => { img.hidden = true; });
+      thumbWrap.append(img);
+    }
+
+    const titleBox = document.createElement("div");
+    titleBox.className = "min-w-0 flex-1";
+
+    if (linkTitle && item.details_url) {
+      const a = document.createElement("a");
+      a.href = item.details_url;
+      a.className = "block text-sm leading-tight font-bold text-ink hover:underline wrap-anywhere";
+      a.textContent = item.title;
+      titleBox.append(a);
+    } else {
+      const titleP = document.createElement("p");
+      titleP.className = "text-sm leading-tight font-bold text-ink wrap-anywhere";
+      titleP.textContent = item.title;
+      titleBox.append(titleP);
+    }
+
+    const attemptMeta = document.createElement("p");
+    attemptMeta.className = "mt-0.5 text-[11px] text-muted";
+    attemptMeta.textContent = item.is_exact ? `Próba #${item.attempt_order} · Trafiony!` : `Próba #${item.attempt_order}`;
+    titleBox.append(attemptMeta);
+
+    movieCell.append(thumbWrap, titleBox);
+
+    // 6 kafelków porównawczych
+    const attrsWrap = document.createElement("div");
+    attrsWrap.className = "loldle-attrs-grid";
+    const comp = item.comparison || {};
+
+    attrsWrap.append(
+      buildLoldleCell("Rok", comp.year),
+      buildLoldleCell("Gatunki", comp.genres, { isList: true }),
+      buildLoldleCell("Reżyser", comp.director, { isList: true }),
+      buildLoldleCell("Obsada", comp.actors, { isList: true }),
+      buildLoldleCell("Czas", comp.runtime),
+      buildLoldleCell("Ocena", comp.rating),
+    );
+
+    li.append(movieCell, attrsWrap);
+    return li;
+  }
+
   function updateCountdown() {
     if (!countdownEl) return;
     const now = new Date();
@@ -206,6 +429,31 @@
   }
 
   function buildShareText(currentState) {
+    if (currentState.mode === "loldle") {
+      const guesses = Array.isArray(currentState.guesses) ? [...currentState.guesses].reverse() : [];
+      const toSquare = (st) => {
+        if (st === "correct") return "🟩";
+        if (st === "partial") return "🟨";
+        return "🟥";
+      };
+      const rows = guesses.map((g) => {
+        const c = g.comparison || {};
+        return [
+          toSquare(c.year?.status),
+          toSquare(c.genres?.status),
+          toSquare(c.director?.status),
+          toSquare(c.actors?.status),
+          toSquare(c.runtime?.status),
+          toSquare(c.rating?.status),
+        ].join("");
+      });
+      const header = `🎬 MovieMatch — Film dnia (Atrybuty) #${currentState.puzzle_number}`;
+      const resultLine = currentState.status === "won"
+        ? `Odgadnięto w ${currentState.attempts_count} próbach${currentState.hints_count > 0 ? ` (${currentState.hints_count} podpow.)` : ""}!`
+        : `Poddano po ${currentState.attempts_count} próbach.`;
+      return rows.length > 0 ? `${header}\n${resultLine}\n${rows.join("\n")}` : `${header}\n${resultLine}`;
+    }
+
     const guesses = Array.isArray(currentState.guesses) ? currentState.guesses : [];
     let green = 0;
     let yellow = 0;
@@ -216,7 +464,7 @@
       else red += 1;
     }
 
-    const header = `🎬 MovieMatch — Film dnia #${currentState.puzzle_number}`;
+    const header = `🎬 MovieMatch — Film dnia (Kontekst) #${currentState.puzzle_number}`;
     const resultLine = currentState.status === "won"
       ? `Odgadnięto w ${currentState.attempts_count} próbach${currentState.hints_count > 0 ? ` (${currentState.hints_count} podpow.)` : ""}!`
       : `Poddano po ${currentState.attempts_count} próbach (najlepszy: ${currentState.best_rank ? `#${currentState.best_rank}` : "—"}).`;
@@ -225,62 +473,142 @@
     return `${header}\n${resultLine}\n${barsLine}`;
   }
 
+  function renderLoldleHints(unlockedHints) {
+    if (!loldleHintsSection) return;
+    const list = Array.isArray(unlockedHints) ? unlockedHints : [];
+    if (activeMode !== "loldle" || list.length === 0) {
+      loldleHintsSection.replaceChildren();
+      loldleHintsSection.hidden = true;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const h of list) {
+      const card = document.createElement("div");
+      card.className = "card-surface rounded-xl border-accent/45 px-4 py-3 text-sm";
+      const label = document.createElement("p");
+      label.className = "text-xs font-bold tracking-wide text-accent uppercase";
+      label.textContent = String(h.label || "Podpowiedź");
+      const text = document.createElement("p");
+      text.className = "mt-1 leading-6 text-ink";
+      text.textContent = String(h.text || "");
+      card.append(label, text);
+      frag.append(card);
+    }
+    loldleHintsSection.replaceChildren(frag);
+    loldleHintsSection.hidden = false;
+  }
+
   function renderState(nextState) {
     state = nextState;
+    activeMode = nextState.mode === "loldle" ? "loldle" : "context";
+    stateCache[activeMode] = nextState;
+
+    updateModeChrome();
+    updateModeStatusBadges(nextState.modes_status);
+
     loadingEl.hidden = true;
     metricsBar.hidden = false;
+
+    const isLoldle = activeMode === "loldle";
+    const isPlaying = state.status === "playing";
 
     puzzleBadge.textContent = `#${state.puzzle_number} · ${formatDatePl(state.puzzle_date)}`;
     puzzleBadge.hidden = false;
 
     attemptsEl.textContent = String(state.attempts_count ?? 0);
-    hintsEl.textContent = String(state.hints_count ?? 0);
-
-    if (typeof state.best_rank === "number" && state.best_rank > 0) {
-      bestEl.textContent = `#${state.best_rank}`;
-      bestWrap.hidden = false;
-    } else {
+    if (isLoldle) {
+      const maxH = Number(state.max_hints ?? 3);
+      const curH = Number(state.hints_count ?? 0);
+      hintsEl.textContent = `${curH} / ${maxH}`;
+      if (hintBtn) {
+        hintBtn.textContent = curH >= maxH ? `Podpowiedzi (${curH}/${maxH})` : `Podpowiedź (${curH}/${maxH})`;
+        hintBtn.disabled = busy || curH >= maxH;
+      }
       bestWrap.hidden = true;
+    } else {
+      hintsEl.textContent = String(state.hints_count ?? 0);
+      if (hintBtn) {
+        hintBtn.textContent = "Podpowiedź";
+        hintBtn.disabled = busy;
+      }
+      if (typeof state.best_rank === "number" && state.best_rank > 0) {
+        bestEl.textContent = `#${state.best_rank}`;
+        bestWrap.hidden = false;
+      } else {
+        bestWrap.hidden = true;
+      }
     }
 
-    const isPlaying = state.status === "playing";
     playActions.hidden = !isPlaying;
     inputSection.hidden = !isPlaying;
 
-    if (!state.ml_available && isPlaying) {
-      errorEl.textContent = "Mikroserwis ML jest chwilowo niedostępny — sprawdzanie strzałów wymaga włączonego silnika wektorowego.";
+    if (!isLoldle && !state.ml_available && isPlaying) {
+      errorEl.textContent = "Mikroserwis ML jest chwilowo niedostępny — tryb Kontekst wymaga silnika wektorowego. Możesz bez problemu zagrać w tryb Atrybuty (LoLdle)!";
     }
 
-    // Ostatni strzał
-    if (state.last_guess) {
-      latestLabel.textContent = state.already_guessed
-        ? "Ten film był już sprawdzony"
-        : (state.last_guess.is_hint ? "Otrzymana podpowiedź" : "Ostatni strzał");
-      latestSlot.replaceChildren(
-        buildGuessRow(state.last_guess, state.total_movies, { highlight: true, linkTitle: !isPlaying }),
-      );
-      latestSection.hidden = false;
-    } else {
+    if (isLoldle) {
       latestSection.hidden = true;
       latestSlot.replaceChildren();
-    }
-
-    // Lista wszystkich strzałów posortowana od najbliższego
-    const guesses = Array.isArray(state.guesses) ? state.guesses : [];
-    if (guesses.length > 0) {
-      totalHintEl.textContent = `Baza: ${Number(state.total_movies || 8243).toLocaleString("pl-PL")} filmów`;
-      const fragment = document.createDocumentFragment();
-      for (const guess of guesses) {
-        const li = document.createElement("li");
-        const isLatest = state.last_guess && state.last_guess.movie_id === guess.movie_id;
-        li.append(buildGuessRow(guess, state.total_movies, { highlight: isLatest, linkTitle: !isPlaying }));
-        fragment.append(li);
-      }
-      guessesList.replaceChildren(fragment);
-      guessesSection.hidden = false;
-    } else {
-      guessesList.replaceChildren();
       guessesSection.hidden = true;
+      guessesList.replaceChildren();
+
+      renderLoldleHints(state.unlocked_hints);
+
+      if (state.already_guessed) {
+        noticeEl.textContent = "Ten film był już sprawdzony w dzisiejszej grze.";
+      }
+
+      const guesses = Array.isArray(state.guesses) ? state.guesses : [];
+      if (guesses.length > 0) {
+        const frag = document.createDocumentFragment();
+        for (const g of guesses) {
+          const isLatest = state.last_guess_movie_id && Number(state.last_guess_movie_id) === Number(g.movie_id);
+          frag.append(buildLoldleGuessRow(g, { highlight: Boolean(isLatest), linkTitle: !isPlaying }));
+        }
+        loldleGuessesList.replaceChildren(frag);
+        loldleHeaderRow.hidden = false;
+        loldleBoardSection.hidden = false;
+      } else {
+        loldleGuessesList.replaceChildren();
+        loldleHeaderRow.hidden = true;
+        loldleBoardSection.hidden = true;
+      }
+    } else {
+      loldleHintsSection.hidden = true;
+      loldleHintsSection.replaceChildren();
+      loldleBoardSection.hidden = true;
+      loldleGuessesList.replaceChildren();
+
+      if (state.last_guess) {
+        latestLabel.textContent = state.already_guessed
+          ? "Ten film był już sprawdzony"
+          : (state.last_guess.is_hint ? "Otrzymana podpowiedź" : "Ostatni strzał");
+        latestSlot.replaceChildren(
+          buildGuessRow(state.last_guess, state.total_movies, { highlight: true, linkTitle: !isPlaying }),
+        );
+        latestSection.hidden = false;
+      } else {
+        latestSection.hidden = true;
+        latestSlot.replaceChildren();
+      }
+
+      const guesses = Array.isArray(state.guesses) ? state.guesses : [];
+      if (guesses.length > 0) {
+        totalHintEl.textContent = `Baza: ${Number(state.total_movies || 8243).toLocaleString("pl-PL")} filmów`;
+        const fragment = document.createDocumentFragment();
+        for (const guess of guesses) {
+          const li = document.createElement("li");
+          const isLatest = state.last_guess && state.last_guess.movie_id === guess.movie_id;
+          li.append(buildGuessRow(guess, state.total_movies, { highlight: isLatest, linkTitle: !isPlaying }));
+          fragment.append(li);
+        }
+        guessesList.replaceChildren(fragment);
+        guessesSection.hidden = false;
+      } else {
+        guessesList.replaceChildren();
+        guessesSection.hidden = true;
+      }
     }
 
     // Karta wygranej / poddania
@@ -304,6 +632,20 @@
       solutionOverview.textContent = sol.overview || "Brak opisu dla tego filmu.";
       solutionLink.href = sol.details_url || `movie.php?id=${sol.id}`;
 
+      if (switchOtherBtn) {
+        const otherMode = isLoldle ? "context" : "loldle";
+        const otherStatus = state.modes_status ? state.modes_status[otherMode] : "playing";
+        if (otherStatus === "playing") {
+          switchOtherBtn.textContent = otherMode === "loldle"
+            ? "Zagraj w tryb Atrybuty (LoLdle)"
+            : "Zagraj w tryb Kontekst";
+          switchOtherBtn.dataset.switchTarget = otherMode;
+          switchOtherBtn.hidden = false;
+        } else {
+          switchOtherBtn.hidden = true;
+        }
+      }
+
       if (typeof showMoviePoster === "function") {
         showMoviePoster(solutionPoster, solutionPosterFallback, sol.poster);
       } else if (sol.poster) {
@@ -312,7 +654,7 @@
         solutionPosterFallback.hidden = true;
       }
 
-      const closest = Array.isArray(state.closest_movies) ? state.closest_movies : [];
+      const closest = !isLoldle && Array.isArray(state.closest_movies) ? state.closest_movies : [];
       if (closest.length > 0) {
         const closestFrag = document.createDocumentFragment();
         for (const c of closest) {
@@ -366,6 +708,7 @@
   async function apiPost(fields) {
     const body = new FormData();
     body.set("csrf_token", csrfToken);
+    body.set("mode", activeMode);
     for (const [k, v] of Object.entries(fields)) {
       body.set(k, String(v));
     }
@@ -491,7 +834,6 @@
       url.searchParams.set("action", "search");
       url.searchParams.set("q", trimmed);
 
-      // Wyklucz już zgadnięte filmy z wyników wyszukiwania
       const guessedIds = Array.isArray(state?.guesses)
         ? state.guesses.map((g) => String(g.movie_id))
         : [];
@@ -549,6 +891,9 @@
     try {
       const nextState = await apiPost({ action: "hint" });
       renderState(nextState);
+      if (activeMode === "loldle") {
+        noticeEl.textContent = `Odblokowano podpowiedź ${nextState.hints_count}/${nextState.max_hints}.`;
+      }
       input.focus({ preventScroll: true });
     } catch (error) {
       errorEl.textContent = error.message;
@@ -576,15 +921,74 @@
     }
   }
 
-  async function loadInitialState() {
+  async function loadMode(mode, { updateUrl = true } = {}) {
+    const targetMode = mode === "loldle" ? "loldle" : "context";
+    activeMode = targetMode;
+    closeDropdown();
+    if (input) input.value = "";
     errorEl.textContent = "";
+    noticeEl.textContent = "";
+    updateModeChrome();
+
+    if (updateUrl) {
+      try {
+        const url = new URL(location.href);
+        if (targetMode === "loldle") {
+          url.searchParams.set("mode", "loldle");
+        } else {
+          url.searchParams.delete("mode");
+        }
+        history.replaceState(history.state, "", url);
+      } catch {
+        // ignoruj
+      }
+    }
+
+    if (stateCache[targetMode]) {
+      renderState(stateCache[targetMode]);
+    } else {
+      loadingEl.hidden = false;
+      metricsBar.hidden = true;
+      inputSection.hidden = true;
+      solutionCard.hidden = true;
+      latestSection.hidden = true;
+      guessesSection.hidden = true;
+      loldleBoardSection.hidden = true;
+      loldleHintsSection.hidden = true;
+    }
+
+    setBusy(true);
     try {
-      const initialState = await apiGet({ action: "state" });
-      renderState(initialState);
+      const freshState = await apiGet({ action: "state", mode: targetMode });
+      if (activeMode === targetMode) {
+        renderState(freshState);
+      }
     } catch (error) {
       loadingEl.hidden = true;
       errorEl.textContent = error.message;
+    } finally {
+      setBusy(false);
     }
+  }
+
+  // Przełączanie trybów gry
+  for (const tabBtn of [tabContext, tabLoldle]) {
+    if (!tabBtn) continue;
+    tabBtn.addEventListener("click", () => {
+      const target = tabBtn.dataset.gameMode;
+      if (!target || target === activeMode || busy) return;
+      loadMode(target);
+    });
+  }
+
+  if (switchOtherBtn) {
+    switchOtherBtn.addEventListener("click", () => {
+      const target = switchOtherBtn.dataset.switchTarget;
+      if (target && !busy) {
+        loadMode(target);
+        root.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
   }
 
   // Wyszukiwanie i obsługa klawiatury
@@ -662,5 +1066,5 @@
     });
   }
 
-  loadInitialState();
+  loadMode(activeMode, { updateUrl: false });
 })();

@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
+require_once __DIR__ . '/config/watchlist_repository.php';
 require_once __DIR__ . '/config/related_movies.php';
 
 start_session();
@@ -72,6 +73,7 @@ if ($rawId === null || (is_string($rawId) && trim($rawId) === '')) {
 }
 
 $watchProviders = null;
+$inWatchlist = false;
 $seriesRelations = [
     'has_prequel' => false,
     'has_sequel' => false,
@@ -88,6 +90,14 @@ $similarMovies = [
 ];
 
 if ($movie !== null) {
+    if ($user !== null) {
+        try {
+            $inWatchlist = is_movie_in_watchlist(get_db(), $user['id'], (int) $movie['id']);
+        } catch (Throwable $exception) {
+            error_log('MovieMatch movie.php watchlist error: ' . $exception->getMessage());
+        }
+    }
+
     try {
         $pdoRelated = get_db();
         $watchProviders = fetch_watch_providers($pdoRelated, $movie['id']);
@@ -144,8 +154,8 @@ $currentMovieUrl = $movie !== null
     ? 'movie.php?' . implode('&', $currentMovieParts)
     : $catalogReturnUrl;
 
-$ratingFlashSuccess = get_flash('rating_success');
-$ratingFlashError = get_flash('rating_error');
+$ratingFlashSuccess = get_flash('rating_success') ?? get_flash('watchlist_success');
+$ratingFlashError = get_flash('rating_error') ?? get_flash('watchlist_error');
 
 $pageTitle = $movie !== null ? $movie['title'] . ' — MovieMatch' : 'Szczegóły filmu — MovieMatch';
 $activeNav = 'movie';
@@ -337,22 +347,49 @@ require __DIR__ . '/templates/header.php';
               <p id="movie-review-value" class="mt-1 leading-relaxed text-ink whitespace-pre-line wrap-anywhere"><?= e((string) ($movie['user_review'] ?? '')) ?></p>
             </div>
 
-            <button
-              id="movie-rating-action"
-              type="button"
-              aria-describedby="movie-rating-hint"
-              aria-haspopup="dialog"
-              data-movie-id="<?= e((string) $movie['id']) ?>"
-              data-movie-title="<?= e($movie['title']) ?>"
-              data-user-rating="<?= $userRating !== null ? e(number_format((float) $userRating, 1, '.', '')) : '' ?>"
-              class="action action-primary mt-2.5 min-h-12 w-full lg:mt-3 lg:min-h-[3.25rem]"
-            ><?= $userRating !== null ? 'Edytuj ocenę' : 'Oceń film' ?></button>
+            <div class="mt-2.5 grid gap-2.5 sm:grid-cols-2 lg:mt-3">
+              <button
+                id="movie-rating-action"
+                type="button"
+                aria-describedby="movie-rating-hint"
+                aria-haspopup="dialog"
+                data-movie-id="<?= e((string) $movie['id']) ?>"
+                data-movie-title="<?= e($movie['title']) ?>"
+                data-user-rating="<?= $userRating !== null ? e(number_format((float) $userRating, 1, '.', '')) : '' ?>"
+                class="action action-primary min-h-12 w-full lg:min-h-[3.25rem]"
+              ><?= $userRating !== null ? 'Edytuj ocenę' : 'Oceń film' ?></button>
+
+              <button
+                id="movie-watchlist-action"
+                type="button"
+                data-watchlist-toggle
+                data-watchlist-variant="button"
+                data-watchlist-status-target="movie-rating-hint"
+                data-movie-id="<?= e((string) $movie['id']) ?>"
+                data-movie-title="<?= e($movie['title']) ?>"
+                data-in-watchlist="<?= $inWatchlist ? '1' : '0' ?>"
+                aria-pressed="<?= $inWatchlist ? 'true' : 'false' ?>"
+                class="action action-outline min-h-12 w-full lg:min-h-[3.25rem]<?= $inWatchlist ? ' border-accent bg-selected text-focus' : '' ?>"
+              >
+                <svg class="icon size-5 text-accent" aria-hidden="true"><use href="<?= $inWatchlist ? '#icon-bookmark-filled' : '#icon-bookmark' ?>"/></svg>
+                <span data-watchlist-label><?= $inWatchlist ? 'Na liście do obejrzenia' : 'Dodaj do obejrzenia' ?></span>
+              </button>
+            </div>
 
             <p id="movie-rating-hint" role="status" class="mt-2 text-sm <?= $ratingFlashError !== null ? 'text-error' : ($ratingFlashSuccess !== null ? 'text-match' : 'text-muted') ?>">
               <?= e($ratingFlashError ?? $ratingFlashSuccess ?? '') ?>
             </p>
 
             <noscript>
+              <form action="api/watchlist.php" method="post" class="mt-2">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="toggle">
+                <input type="hidden" name="movie_id" value="<?= e((string) $movie['id']) ?>">
+                <input type="hidden" name="return_url" value="<?= e($currentMovieUrl) ?>">
+                <button type="submit" class="action action-outline min-h-11 w-full text-sm">
+                  <?= $inWatchlist ? 'Usuń z listy do obejrzenia' : 'Dodaj do listy do obejrzenia' ?>
+                </button>
+              </form>
               <form action="rate_movie.php" method="post" class="card-surface mt-4 grid gap-3 rounded-xl px-4 py-3">
                 <?= csrf_field() ?>
                 <input type="hidden" name="movie_id" value="<?= e((string) $movie['id']) ?>">
@@ -373,14 +410,23 @@ require __DIR__ . '/templates/header.php';
               </form>
             </noscript>
           <?php else: ?>
-            <a
-              id="movie-rating-action"
-              href="<?= e('login.php?next=' . rawurlencode($currentMovieUrl)) ?>"
-              aria-describedby="movie-rating-hint"
-              class="action action-primary mt-4 min-h-12 w-full lg:mt-6 lg:min-h-[3.25rem]"
-            >Oceń film</a>
+            <div class="mt-4 grid gap-2.5 sm:grid-cols-2 lg:mt-6">
+              <a
+                id="movie-rating-action"
+                href="<?= e('login.php?next=' . rawurlencode($currentMovieUrl)) ?>"
+                aria-describedby="movie-rating-hint"
+                class="action action-primary min-h-12 w-full lg:min-h-[3.25rem]"
+              >Oceń film</a>
+              <a
+                href="<?= e('login.php?next=' . rawurlencode($currentMovieUrl)) ?>"
+                class="action action-outline min-h-12 w-full lg:min-h-[3.25rem]"
+              >
+                <svg class="icon size-5 text-accent" aria-hidden="true"><use href="#icon-bookmark"/></svg>
+                Dodaj do obejrzenia
+              </a>
+            </div>
             <p id="movie-rating-hint" role="status" class="mt-2 text-sm text-muted">
-              Zaloguj się, aby wystawić lub zmienić ocenę tego filmu.
+              Zaloguj się, aby wystawić ocenę lub dodać film do swojej listy do obejrzenia.
             </p>
           <?php endif; ?>
 

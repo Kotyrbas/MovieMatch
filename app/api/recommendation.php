@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/auth.php';
 require_once __DIR__ . '/../config/movies_repository.php';
+require_once __DIR__ . '/../config/watchlist_repository.php';
 require_once __DIR__ . '/../config/ml_client.php';
 
 start_session();
@@ -20,6 +21,7 @@ $limit = ctype_digit($rawLimit) ? max(1, min(50, (int) $rawLimit)) : 48;
 try {
     $pdo = get_db();
     $recommendations = fetch_recommendations_for_user($pdo, $user['id'], $limit);
+    $recommendations = attach_watchlist_flags($pdo, $user['id'], $recommendations);
     $rejectedCount = count_rejected_movies_for_user($pdo, $user['id']);
 
     json_response([
