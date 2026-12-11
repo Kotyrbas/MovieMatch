@@ -356,7 +356,8 @@ require __DIR__ . '/templates/header.php';
                         src="<?= e((string) $item['poster_url']) ?>"
                         alt="<?= e($item['title']) ?>"
                         loading="lazy"
-                        class="movie-poster aspect-[2/3] w-14 shrink-0 rounded-lg border border-line/70"
+                        decoding="async"
+                        class="aspect-[2/3] w-14 shrink-0 rounded-lg border border-line/70 object-cover object-center"
                       >
                     <?php else: ?>
                       <div class="grid aspect-[2/3] w-14 shrink-0 place-items-center rounded-lg border border-line/70 bg-page text-xs text-muted">

@@ -479,7 +479,7 @@ require __DIR__ . '/templates/header.php';
                         height="72"
                         loading="lazy"
                         decoding="async"
-                        class="movie-poster aspect-[2/3] w-12 shrink-0 rounded-lg border border-line/70"
+                        class="aspect-[2/3] w-12 shrink-0 rounded-lg border border-line/70 object-cover object-center"
                       >
                     <?php else: ?>
                       <div class="grid aspect-[2/3] w-12 shrink-0 place-items-center rounded-lg border border-line/70 bg-page text-muted">
