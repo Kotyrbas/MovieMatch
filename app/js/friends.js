@@ -55,6 +55,20 @@
     return svg;
   }
 
+  function createProfileLink(username, muted = false, small = false) {
+    const clean = String(username || "");
+    const link = document.createElement("a");
+    link.href = `profile.php?u=${encodeURIComponent(clean)}`;
+    link.className = "flex min-w-0 items-center gap-2.5 hover:text-accent";
+    link.append(createProfileIcon(muted));
+
+    const name = document.createElement("span");
+    name.className = `${small ? "text-sm " : ""}font-semibold wrap-anywhere hover:underline`;
+    name.textContent = clean;
+    link.append(name);
+    return link;
+  }
+
   function renderSearchResults(results, query) {
     if (!searchSection || !searchList || !searchEmpty) return;
     const cleanQuery = (query || "").trim();
@@ -80,14 +94,7 @@
       const li = document.createElement("li");
       li.className = "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/70 px-3.5 py-2.5";
 
-      const left = document.createElement("div");
-      left.className = "flex min-w-0 items-center gap-2.5";
-      left.append(createProfileIcon(false));
-
-      const name = document.createElement("span");
-      name.className = "font-semibold wrap-anywhere";
-      name.textContent = String(item.username || "");
-      left.append(name);
+      const left = createProfileLink(item.username, false, false);
       li.append(left);
 
       if (item.relation_status === "friends") {
@@ -143,13 +150,7 @@
         const li = document.createElement("li");
         li.className = "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/70 p-3.5";
 
-        const left = document.createElement("div");
-        left.className = "flex min-w-0 items-center gap-2.5";
-        left.append(createProfileIcon(false));
-        const name = document.createElement("span");
-        name.className = "font-semibold wrap-anywhere";
-        name.textContent = String(req.username || "");
-        left.append(name);
+        const left = createProfileLink(req.username, false, false);
 
         const actions = document.createElement("div");
         actions.className = "flex items-center gap-2";
@@ -185,13 +186,7 @@
         const li = document.createElement("li");
         li.className = "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-page/50 px-3.5 py-2.5";
 
-        const left = document.createElement("div");
-        left.className = "flex min-w-0 items-center gap-2.5";
-        left.append(createProfileIcon(true));
-        const name = document.createElement("span");
-        name.className = "text-sm font-semibold wrap-anywhere";
-        name.textContent = String(out.username || "");
-        left.append(name);
+        const left = createProfileLink(out.username, true, true);
 
         const cancelBtn = document.createElement("button");
         cancelBtn.type = "button";
@@ -219,13 +214,7 @@
         const li = document.createElement("li");
         li.className = "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/70 px-3.5 py-3";
 
-        const left = document.createElement("div");
-        left.className = "flex min-w-0 items-center gap-2.5";
-        left.append(createProfileIcon(false));
-        const name = document.createElement("span");
-        name.className = "font-semibold wrap-anywhere";
-        name.textContent = String(friend.username || "");
-        left.append(name);
+        const left = createProfileLink(friend.username, false, false);
 
         const removeBtn = document.createElement("button");
         removeBtn.type = "button";

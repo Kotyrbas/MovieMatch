@@ -47,6 +47,17 @@ $notifTotalCount = (int) $notificationsData['total_count'];
 $notifFriendsCount = (int) $notificationsData['friend_requests_count'];
 $notifGroupsCount = (int) $notificationsData['group_invitations_count'] + (int) $notificationsData['group_member_requests_count'];
 
+$headerAvatarUrl = null;
+if ($user !== null) {
+    try {
+        require_once __DIR__ . '/../config/profile_repository.php';
+        $avatarMap = fetch_avatar_urls_for_users(get_db(), [$user['id']]);
+        $headerAvatarUrl = $avatarMap[$user['id']] ?? null;
+    } catch (Throwable $avatarException) {
+        error_log('MovieMatch header.php avatar error: ' . $avatarException->getMessage());
+    }
+}
+
 $notificationsConfigJson = $user !== null ? json_encode(
     [
         'csrfToken' => csrf_token(),
@@ -152,9 +163,13 @@ track_user_activity_cookie(
         type="button"
         popovertarget="<?= e($navPrefix) ?>-profile"
         aria-label="<?= $user !== null ? e('Profil: ' . $user['username']) : 'Profil' ?>"
-        class="app-profile-trigger"
+        class="app-profile-trigger overflow-hidden"
       >
-        <svg class="icon" aria-hidden="true"><use href="#icon-profile"/></svg>
+        <?php if ($headerAvatarUrl !== null): ?>
+          <img src="<?= e($headerAvatarUrl) ?>" alt="" width="40" height="40" class="size-full rounded-full object-cover">
+        <?php else: ?>
+          <svg class="icon" aria-hidden="true"><use href="#icon-profile"/></svg>
+        <?php endif; ?>
       </button>
     </div>
 
@@ -207,6 +222,8 @@ track_user_activity_cookie(
           <p class="font-semibold text-ink wrap-anywhere"><?= e($user['username']) ?></p>
         </div>
         <div class="pt-1">
+          <a href="profile.php" class="panel-action">Mój profil</a>
+          <a href="edit_profile.php" class="panel-action">Edytuj profil</a>
           <a href="recommendations.php" class="panel-action"<?= $activeNav === 'recommendations' ? ' aria-current="page"' : '' ?>>Polecane dla Ciebie</a>
           <a href="my_reviews.php" class="panel-action"<?= $activeNav === 'reviews' ? ' aria-current="page"' : '' ?>>Moje recenzje</a>
           <a href="ranking.php" class="panel-action"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>Ranking ocen</a>
