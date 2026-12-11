@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     if (wants_json()) {
         json_response(['ok' => false, 'error' => 'Metoda niedozwolona. Użyj żądania POST.'], 405);
     }
-    header('Location: ranking.php');
+    header('Location: my_reviews.php');
     exit;
 }
 
@@ -28,8 +28,8 @@ if (str_contains($contentType, 'application/json')) {
 
 $rawReturnUrl = isset($payload['return_url']) && is_string($payload['return_url'])
     ? $payload['return_url']
-    : 'ranking.php';
-$returnUrl = safe_redirect_target($rawReturnUrl, 'ranking.php');
+    : 'my_reviews.php';
+$returnUrl = safe_redirect_target($rawReturnUrl, 'my_reviews.php');
 
 $user = require_login($returnUrl, false, 'Zaloguj się, aby usunąć ocenę.');
 
@@ -45,7 +45,7 @@ if (!verify_csrf($csrfToken)) {
     if (wants_json()) {
         json_response(['ok' => false, 'error' => $error], 403);
     }
-    set_flash('ranking_error', $error);
+    set_flash('rating_error', $error);
     header('Location: ' . $returnUrl);
     exit;
 }
@@ -58,7 +58,7 @@ if ($movieId <= 0) {
     if (wants_json()) {
         json_response(['ok' => false, 'error' => $error], 400);
     }
-    set_flash('ranking_error', $error);
+    set_flash('rating_error', $error);
     header('Location: ' . $returnUrl);
     exit;
 }
@@ -79,7 +79,7 @@ try {
         ]);
     }
 
-    set_flash('ranking_notice', 'Usunięto ocenę.');
+    set_flash('rating_success', 'Usunięto ocenę.');
     header('Location: ' . $returnUrl);
     exit;
 } catch (PDOException $exception) {
@@ -90,7 +90,7 @@ try {
         json_response(['ok' => false, 'error' => $error], 500);
     }
 
-    set_flash('ranking_error', $error);
+    set_flash('rating_error', $error);
     header('Location: ' . $returnUrl);
     exit;
 }

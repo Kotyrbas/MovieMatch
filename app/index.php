@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
+require_once __DIR__ . '/config/watchlist_repository.php';
 require_once __DIR__ . '/templates/quick_rating_dialog.php';
 require_once __DIR__ . '/config/groups_repository.php';
 
@@ -15,6 +16,7 @@ $surveySuccessFlash = get_flash('survey_success');
 
 $featuredMovie = null;
 $popularMovies = [];
+$watchlistMap = [];
 $userGroups = [];
 $incomingGroupInvites = [];
 $dbError = false;
@@ -33,6 +35,10 @@ try {
     $popularMovies = $pageData['movies'];
     $featuredMovie = $popularMovies[0] ?? null;
     if ($user !== null) {
+        if ($popularMovies !== []) {
+            $popIds = array_map(static fn(array $m): int => (int) $m['id'], $popularMovies);
+            $watchlistMap = fetch_user_watchlist_movie_ids($pdo, $user['id'], $popIds);
+        }
         try {
             $userGroups = array_slice(fetch_user_groups($pdo, $user['id']), 0, 4);
             $incomingGroupInvites = fetch_incoming_group_invitations($pdo, $user['id']);
@@ -186,6 +192,9 @@ require __DIR__ . '/templates/header.php';
                 </div>
                 <img alt="" width="300" height="450" loading="lazy" decoding="async" class="movie-poster" data-poster hidden>
               </a>
+              <button type="button" class="watchlist-card-btn" data-watchlist-toggle data-in-watchlist="0" aria-pressed="false" title="Dodaj do listy do obejrzenia">
+                <svg class="icon size-4" aria-hidden="true"><use href="#icon-bookmark"/></svg>
+              </button>
               <button type="button" class="rec-dismiss-btn" data-rec-dismiss title="Nie interesuje mnie">
                 <svg class="icon size-4" aria-hidden="true"><use href="#icon-close"/></svg>
               </button>
@@ -258,26 +267,44 @@ require __DIR__ . '/templates/header.php';
               <?php
               $detailsUrl = 'movie.php?id=' . (int) $movie['id'];
               $hasPoster = is_string($movie['poster']) && $movie['poster'] !== '';
+              $inWatchlist = isset($watchlistMap[(int) $movie['id']]);
               ?>
               <li class="card-surface flex min-w-0 flex-col overflow-hidden rounded-[0.875rem] lg:rounded-2xl" data-movie-card-id="<?= e((string) $movie['id']) ?>">
-                <a href="<?= e($detailsUrl) ?>" tabindex="-1" aria-hidden="true" class="relative grid aspect-[2/3] w-full shrink-0 place-items-center overflow-hidden bg-linear-to-br from-raised to-page">
-                  <div class="grid justify-items-center gap-2 text-sm text-muted" data-poster-fallback<?= $hasPoster ? ' hidden' : '' ?>>
-                    <svg class="icon size-8 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
-                    Brak plakatu
-                  </div>
-                  <?php if ($hasPoster): ?>
-                    <img
-                      src="<?= e($movie['poster']) ?>"
-                      alt=""
-                      width="300"
-                      height="450"
-                      loading="lazy"
-                      decoding="async"
-                      class="movie-poster"
-                      data-poster
+                <div class="relative aspect-[2/3] w-full shrink-0 overflow-hidden bg-linear-to-br from-raised to-page">
+                  <a href="<?= e($detailsUrl) ?>" tabindex="-1" aria-hidden="true" class="relative grid size-full place-items-center">
+                    <div class="grid justify-items-center gap-2 text-sm text-muted" data-poster-fallback<?= $hasPoster ? ' hidden' : '' ?>>
+                      <svg class="icon size-8 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
+                      Brak plakatu
+                    </div>
+                    <?php if ($hasPoster): ?>
+                      <img
+                        src="<?= e($movie['poster']) ?>"
+                        alt=""
+                        width="300"
+                        height="450"
+                        loading="lazy"
+                        decoding="async"
+                        class="movie-poster"
+                        data-poster
+                      >
+                    <?php endif; ?>
+                  </a>
+                  <?php if ($user !== null): ?>
+                    <button
+                      type="button"
+                      class="watchlist-card-btn"
+                      data-watchlist-toggle
+                      data-movie-id="<?= e((string) $movie['id']) ?>"
+                      data-movie-title="<?= e($movie['title']) ?>"
+                      data-in-watchlist="<?= $inWatchlist ? '1' : '0' ?>"
+                      aria-pressed="<?= $inWatchlist ? 'true' : 'false' ?>"
+                      title="<?= $inWatchlist ? 'Usuń z listy do obejrzenia' : 'Dodaj do listy do obejrzenia' ?>"
+                      aria-label="<?= e(($inWatchlist ? 'Usuń z listy do obejrzenia: ' : 'Dodaj do listy do obejrzenia: ') . $movie['title']) ?>"
                     >
+                      <svg class="icon size-4" aria-hidden="true"><use href="<?= $inWatchlist ? '#icon-bookmark-filled' : '#icon-bookmark' ?>"/></svg>
+                    </button>
                   <?php endif; ?>
-                </a>
+                </div>
 
                 <div class="flex flex-1 flex-col p-2.5 sm:p-3 lg:p-3.5">
                   <h3 class="text-base leading-tight font-bold tracking-[-0.018em] wrap-anywhere sm:text-[1.125rem] lg:text-[1.1875rem]">

@@ -237,7 +237,7 @@ require __DIR__ . '/templates/header.php';
             <div class="rounded-xl border border-line/70 bg-raised/50 px-4 py-3">
               <dt class="text-xs text-muted">Ocenione filmy</dt>
               <dd class="mt-0.5 font-semibold">
-                <a href="ranking.php" class="text-focus hover:underline">
+                <a href="my_reviews.php" class="text-focus hover:underline">
                   <?= e((string) $account['rated_movies_count']) ?>
                 </a>
               </dd>

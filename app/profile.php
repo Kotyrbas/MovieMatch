@@ -5,6 +5,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/profile_repository.php';
 require_once __DIR__ . '/config/social_repository.php';
+require_once __DIR__ . '/config/watchlist_repository.php';
 
 start_session();
 $viewer = current_user();
@@ -18,6 +19,8 @@ if ($requestedUsername === '' && $requestedId <= 0) {
 
 $profile = null;
 $recentRatings = [];
+$watchlistPreview = [];
+$watchlistCount = 0;
 $friendStatus = null; // null | 'friends' | 'outgoing' | 'incoming' | 'none'
 $loadError = null;
 $notFound = false;
@@ -38,6 +41,13 @@ try {
         http_response_code(404);
     } else {
         $recentRatings = fetch_user_recent_ratings_for_profile($pdo, (int) $profile['id'], 6);
+        try {
+            $watchlistCount = count_user_watchlist($pdo, (int) $profile['id']);
+            $watchlistPreview = fetch_user_watchlist($pdo, (int) $profile['id'], 'date_desc', false, 6);
+        } catch (Throwable) {
+            $watchlistCount = 0;
+            $watchlistPreview = [];
+        }
 
         if ($viewer !== null && (int) $viewer['id'] !== (int) $profile['id']) {
             try {
@@ -133,7 +143,7 @@ $headingName = $profile !== null
     : 'Profil użytkownika';
 
 $pageTitle = $profile !== null ? $headingName . ' — Profil MovieMatch' : 'Profil — MovieMatch';
-$activeNav = $isOwnProfile ? 'account' : 'friends';
+$activeNav = $isOwnProfile ? 'profile' : 'friends';
 $searchQuery = '';
 $catalogHref = 'movies.php';
 $mainId = 'profile-content';
@@ -262,6 +272,11 @@ require __DIR__ . '/templates/header.php';
                 <dd class="inline font-semibold text-ink"><?= e((string) $profile['rated_movies_count']) ?></dd>
               </div>
 
+              <div class="rounded-full border border-line bg-raised/80 px-3.5 py-1.5">
+                <dt class="inline text-muted">Do obejrzenia: </dt>
+                <dd class="inline font-semibold text-ink"><?= e((string) $watchlistCount) ?></dd>
+              </div>
+
               <?php if ($joinedFormatted !== ''): ?>
                 <div class="rounded-full border border-line bg-raised/80 px-3.5 py-1.5">
                   <dt class="inline text-muted">W MovieMatch od: </dt>
@@ -334,6 +349,57 @@ require __DIR__ . '/templates/header.php';
             </div>
           </div>
         </article>
+
+        <!-- Lista do obejrzenia (Watchlista) -->
+        <section aria-labelledby="profile-watchlist-title" class="card-surface mt-5 rounded-2xl p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="profile-watchlist-title" class="text-xl font-bold text-ink">Do obejrzenia (<?= e((string) $watchlistCount) ?>)</h2>
+            <?php if ($isOwnProfile): ?>
+              <a href="watchlist.php" class="text-sm font-semibold text-accent hover:underline">Zobacz całą listę</a>
+            <?php endif; ?>
+          </div>
+
+          <?php if ($watchlistPreview === []): ?>
+            <p class="mt-3 text-sm text-muted">
+              <?= $isOwnProfile
+                  ? 'Nie masz jeszcze żadnych filmów na liście do obejrzenia. Dodaj je w katalogu lub na stronie filmu.'
+                  : 'Ten użytkownik nie ma jeszcze żadnych filmów na liście do obejrzenia.' ?>
+            </p>
+          <?php else: ?>
+            <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <?php foreach ($watchlistPreview as $wItem): ?>
+                <li class="rounded-xl border border-line/80 bg-raised/60 p-3">
+                  <a href="<?= e('movie.php?id=' . $wItem['id']) ?>" class="flex items-start gap-3">
+                    <?php if ($wItem['poster'] !== null): ?>
+                      <img
+                        src="<?= e((string) $wItem['poster']) ?>"
+                        alt="<?= e($wItem['title']) ?>"
+                        loading="lazy"
+                        decoding="async"
+                        class="aspect-[2/3] w-14 shrink-0 rounded-lg border border-line/70 object-cover object-center"
+                      >
+                    <?php else: ?>
+                      <div class="grid aspect-[2/3] w-14 shrink-0 place-items-center rounded-lg border border-line/70 bg-page text-xs text-muted">
+                        Brak
+                      </div>
+                    <?php endif; ?>
+                    <div class="min-w-0 flex-1">
+                      <p class="line-clamp-2 text-sm font-semibold text-ink"><?= e($wItem['title']) ?></p>
+                      <?php if ($wItem['release_year'] !== null): ?>
+                        <p class="mt-0.5 text-xs text-muted"><?= e((string) $wItem['release_year']) ?></p>
+                      <?php endif; ?>
+                      <?php if ($wItem['vote_average_formatted'] !== null && $wItem['vote_count'] > 0): ?>
+                        <p class="mt-1.5 inline-flex items-center gap-1 rounded-md bg-selected px-2 py-0.5 text-xs font-bold text-accent">
+                          TMDB ★ <?= e($wItem['vote_average_formatted']) ?>
+                        </p>
+                      <?php endif; ?>
+                    </div>
+                  </a>
+                </li>
+              <?php endforeach; ?>
+            </ul>
+          <?php endif; ?>
+        </section>
 
         <!-- Ostatnio ocenione filmy -->
         <section aria-labelledby="profile-ratings-title" class="card-surface mt-5 rounded-2xl p-5 sm:p-6">

@@ -100,6 +100,7 @@
       reason: typeof raw.reason === "string" ? raw.reason : "",
       poster: typeof raw.poster === "string" && raw.poster ? raw.poster : null,
       detailsUrl: sanitizeLocalUrl(raw.details_url, id),
+      inWatchlist: Boolean(raw.in_watchlist),
     };
   }
 
@@ -160,6 +161,7 @@
     const posterImg = card.querySelector("[data-poster]");
     const posterFallback = card.querySelector("[data-poster-fallback]");
     const dismissBtn = card.querySelector("[data-rec-dismiss]");
+    const watchlistBtn = card.querySelector("[data-watchlist-toggle]");
     const matchEl = card.querySelector("[data-rec-match]");
     const titleLink = card.querySelector("[data-rec-title]");
     const metaEl = card.querySelector("[data-rec-meta]");
@@ -192,6 +194,21 @@
     if (item.reason) {
       reasonEl.textContent = item.reason;
       reasonEl.hidden = false;
+    }
+
+    if (watchlistBtn) {
+      const saved = Boolean(item.inWatchlist);
+      watchlistBtn.dataset.movieId = String(item.id);
+      watchlistBtn.dataset.movieTitle = item.title;
+      watchlistBtn.dataset.inWatchlist = saved ? "1" : "0";
+      watchlistBtn.setAttribute("aria-pressed", saved ? "true" : "false");
+      const actionLabel = saved ? "Usuń z listy do obejrzenia" : "Dodaj do listy do obejrzenia";
+      watchlistBtn.title = actionLabel;
+      watchlistBtn.setAttribute("aria-label", `${actionLabel}: ${item.title}`);
+      const iconUse = watchlistBtn.querySelector("svg use");
+      if (iconUse) {
+        iconUse.setAttribute("href", saved ? "#icon-bookmark-filled" : "#icon-bookmark");
+      }
     }
 
     dismissBtn.setAttribute("aria-label", `Nie interesuje mnie: ${item.title}`);
