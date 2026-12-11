@@ -3483,6 +3483,133 @@
       color: var(--color-focus);
     }
   }
+  .brand-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+  }
+  .brand-santa-hat {
+    position: absolute;
+    top: -0.68rem;
+    left: -0.34rem;
+    width: 1.6rem;
+    height: auto;
+    pointer-events: none;
+    transform: rotate(-14deg);
+    filter: drop-shadow(0 2px 4px rgb(0 0 0 / 55%));
+    z-index: 2;
+  }
+  @media (min-width: 1024px) {
+    .app-header .brand-santa-hat, .auth-header .brand-santa-hat {
+      top: -0.74rem;
+      left: -0.38rem;
+      width: 1.75rem;
+    }
+  }
+  .app-seasonal-trigger {
+    position: relative;
+    display: grid;
+    width: calc(var(--spacing) * 11);
+    height: calc(var(--spacing) * 11);
+    place-items: center;
+    border-radius: calc(infinity * 1px);
+    border-style: var(--tw-border-style);
+    border-width: 1px;
+    border-color: color-mix(in srgb, #6d7389 65%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--color-control) 65%, transparent);
+    }
+    background-color: #2a2d3a;
+    color: var(--color-focus);
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events;
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+    &:hover {
+      @media (hover: hover) {
+        background-color: #353849;
+      }
+    }
+    @media (width >= 64rem) {
+      width: 3.125rem;
+      height: 3.125rem;
+    }
+  }
+  .app-seasonal-trigger[aria-pressed="true"] {
+    border-color: color-mix(in srgb, #b8a5ff 70%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--color-accent) 70%, transparent);
+    }
+    background-color: var(--color-selected);
+    color: var(--color-focus);
+    box-shadow: 0 0 14px rgb(184 165 255 / 22%);
+  }
+  .app-seasonal-trigger[aria-pressed="false"] {
+    color: var(--color-muted);
+    opacity: 75%;
+  }
+  .seasonal-snow-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 35;
+  }
+  .seasonal-garland {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 10px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-around;
+    pointer-events: none;
+    z-index: 36;
+    background: linear-gradient(180deg, rgb(184 165 255 / 14%) 0%, transparent 100%);
+    border-top: 1px solid rgb(229 217 255 / 22%);
+  }
+  .seasonal-bulb {
+    width: 6px;
+    height: 6px;
+    margin-top: 1px;
+    border-radius: 9999px;
+    animation: seasonal-twinkle 2.6s ease-in-out infinite;
+  }
+  .seasonal-bulb--gold {
+    background: #ffd166;
+    box-shadow: 0 0 8px 1px rgb(255 209 102 / 75%);
+  }
+  .seasonal-bulb--red {
+    background: #ff6b7a;
+    box-shadow: 0 0 8px 1px rgb(255 107 122 / 75%);
+  }
+  .seasonal-bulb--mint {
+    background: #87e2b6;
+    box-shadow: 0 0 8px 1px rgb(135 226 182 / 75%);
+  }
+  .seasonal-bulb--lavender {
+    background: #b8a5ff;
+    box-shadow: 0 0 8px 1px rgb(184 165 255 / 75%);
+  }
+  @keyframes seasonal-twinkle {
+    0%, 100% {
+      opacity: 0.4;
+      transform: scale(0.92);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .seasonal-bulb {
+      animation: none;
+      opacity: 0.75;
+    }
+  }
 }
 @property --tw-rotate-x {
   syntax: "*";
