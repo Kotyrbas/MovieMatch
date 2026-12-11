@@ -123,6 +123,23 @@ function e(mixed $value): string
 }
 
 /**
+ * Zwraca ścieżkę do lokalnego zasobu (CSS/JS) z automatycznym cache-bustingiem (?v=mtime),
+ * aby przeglądarki Chromium/Edge/Safari/Opera zawsze pobierały najnowszą wersję po deployu.
+ */
+function asset_url(string $relativePath): string
+{
+    $clean = ltrim($relativePath, '/');
+    $fullPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $clean);
+    if (is_file($fullPath)) {
+        $mtime = @filemtime($fullPath);
+        if (is_int($mtime) && $mtime > 0) {
+            return $clean . '?v=' . $mtime;
+        }
+    }
+    return $clean;
+}
+
+/**
  * Zapisuje identyfikator konta oczekującego na weryfikację adresu e-mail.
  */
 function set_pending_verification_user(int $userId, ?string $nextUrl = null): void

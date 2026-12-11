@@ -98,21 +98,21 @@ track_user_activity_cookie(
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101116">
   <title><?= e($pageTitle) ?></title>
-  <script src="js/browser-settings-init.js"></script>
-  <link rel="stylesheet" href="css/output.css">
-  <script src="js/catalog-navigation.js" defer></script>
-  <script src="js/movie-posters.js" defer></script>
-  <script src="js/movie-search.js" defer></script>
-  <script src="js/cookies-consent.js" defer></script>
-  <script src="js/browser-settings.js" defer></script>
+  <script src="<?= e(asset_url('js/browser-settings-init.js')) ?>"></script>
+  <link rel="stylesheet" href="<?= e(asset_url('css/output.css')) ?>">
+  <script src="<?= e(asset_url('js/catalog-navigation.js')) ?>" defer></script>
+  <script src="<?= e(asset_url('js/movie-posters.js')) ?>" defer></script>
+  <script src="<?= e(asset_url('js/movie-search.js')) ?>" defer></script>
+  <script src="<?= e(asset_url('js/cookies-consent.js')) ?>" defer></script>
+  <script src="<?= e(asset_url('js/browser-settings.js')) ?>" defer></script>
   <?php if ($activeSeasonalEvent !== null): ?>
-    <script src="js/seasonal-effects.js" defer></script>
+    <script src="<?= e(asset_url('js/seasonal-effects.js')) ?>" defer></script>
   <?php endif; ?>
   <?php if ($user !== null): ?>
-    <script src="js/notifications.js" defer></script>
+    <script src="<?= e(asset_url('js/notifications.js')) ?>" defer></script>
   <?php endif; ?>
   <?php foreach ($extraScripts as $scriptPath): ?>
-    <script src="<?= e($scriptPath) ?>" defer></script>
+    <script src="<?= e(asset_url($scriptPath)) ?>" defer></script>
   <?php endforeach; ?>
 </head>
 <body class="page-shell app-layout"<?= $activeSeasonalEvent !== null ? ' data-seasonal-event="' . e($activeSeasonalEvent) . '"' : '' ?>>
