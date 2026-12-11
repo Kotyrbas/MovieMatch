@@ -1,0 +1,173 @@
+(() => {
+  const STORAGE_KEY = "mm_browser_settings";
+  const DEFAULTS = {
+    theme: "dark",
+    colorblind: "none",
+    disableEffects: false,
+  };
+
+  const VALID_THEMES = new Set(["dark", "light"]);
+  const VALID_COLORBLIND = new Set(["none", "deuteranopia", "tritanopia", "high-contrast"]);
+
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { ...DEFAULTS };
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return { ...DEFAULTS };
+      return {
+        theme: VALID_THEMES.has(parsed.theme) ? parsed.theme : DEFAULTS.theme,
+        colorblind: VALID_COLORBLIND.has(parsed.colorblind) ? parsed.colorblind : DEFAULTS.colorblind,
+        disableEffects: Boolean(parsed.disableEffects),
+      };
+    } catch {
+      return { ...DEFAULTS };
+    }
+  }
+
+  function applySettings(settings, persist = true) {
+    const clean = {
+      theme: VALID_THEMES.has(settings.theme) ? settings.theme : "dark",
+      colorblind: VALID_COLORBLIND.has(settings.colorblind) ? settings.colorblind : "none",
+      disableEffects: Boolean(settings.disableEffects),
+    };
+
+    const root = document.documentElement;
+    root.dataset.theme = clean.theme;
+    root.dataset.colorblind = clean.colorblind;
+    root.dataset.disableEffects = clean.disableEffects ? "true" : "false";
+
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute("content", clean.theme === "light" ? "#f4f5fa" : "#101116");
+    }
+
+    if (persist) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+        // Synchronizacja z nakładkami sezonowymi z innych branchy (np. Swiateczny_UI)
+        localStorage.setItem("mm_seasonal_fx", clean.disableEffects ? "off" : "on");
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    // Jeśli aktywny jest canvas śniegu z nakładki świątecznej, zatrzymaj/ukryj go natychmiast
+    const snowCanvas = document.getElementById("seasonal-snow-canvas");
+    if (snowCanvas) {
+      snowCanvas.hidden = clean.disableEffects;
+    }
+    const garland = document.querySelector("[data-seasonal-garland]");
+    if (garland) {
+      garland.hidden = clean.disableEffects;
+    }
+
+    window.dispatchEvent(new CustomEvent("moviematch:browser-settings-changed", { detail: clean }));
+    return clean;
+  }
+
+  let current = applySettings(loadSettings(), false);
+
+  const dialog = document.querySelector("[data-browser-settings-dialog]");
+  if (!dialog) {
+    window.MovieMatchBrowserSettings = { load: loadSettings, apply: applySettings };
+    return;
+  }
+
+  const themeRadios = Array.from(dialog.querySelectorAll("[data-setting-theme]"));
+  const colorblindSelect = dialog.querySelector("[data-setting-colorblind]");
+  const disableEffectsCheckbox = dialog.querySelector("[data-setting-disable-effects]");
+  const resetBtn = dialog.querySelector("[data-reset-browser-settings]");
+  const statusEl = dialog.querySelector("[data-browser-settings-status]");
+
+  function showStatus(msg) {
+    if (!statusEl) return;
+    statusEl.textContent = msg;
+  }
+
+  function syncForm(settings) {
+    for (const radio of themeRadios) {
+      radio.checked = radio.value === settings.theme;
+    }
+    if (colorblindSelect) {
+      colorblindSelect.value = settings.colorblind;
+    }
+    if (disableEffectsCheckbox) {
+      disableEffectsCheckbox.checked = Boolean(settings.disableEffects);
+    }
+  }
+
+  function readFormAndApply(message) {
+    const selectedRadio = themeRadios.find((r) => r.checked);
+    current = applySettings({
+      theme: selectedRadio ? selectedRadio.value : current.theme,
+      colorblind: colorblindSelect ? colorblindSelect.value : current.colorblind,
+      disableEffects: disableEffectsCheckbox ? disableEffectsCheckbox.checked : current.disableEffects,
+    }, true);
+    showStatus(message);
+  }
+
+  for (const opener of document.querySelectorAll("[data-open-browser-settings]")) {
+    opener.addEventListener("click", () => {
+      current = loadSettings();
+      syncForm(current);
+      showStatus("");
+      // Zamknij ewentualny otwarty popover (np. menu profilu / Więcej)
+      for (const pop of document.querySelectorAll("[popover]:popover-open")) {
+        try {
+          pop.hidePopover();
+        } catch {
+          // ignore
+        }
+      }
+      if (typeof dialog.showModal === "function" && !dialog.open) {
+        dialog.showModal();
+      }
+    });
+  }
+
+  for (const closer of dialog.querySelectorAll("[data-close-browser-settings]")) {
+    closer.addEventListener("click", () => dialog.close());
+  }
+
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) {
+      dialog.close();
+    }
+  });
+
+  for (const radio of themeRadios) {
+    radio.addEventListener("change", () => {
+      readFormAndApply(radio.value === "light" ? "Włączono jasny motyw." : "Włączono ciemny motyw.");
+    });
+  }
+
+  colorblindSelect?.addEventListener("change", () => {
+    readFormAndApply(
+      colorblindSelect.value === "none"
+        ? "Wyłączono tryb dla daltonistów."
+        : "Zastosowano tryb dla daltonistów."
+    );
+  });
+
+  disableEffectsCheckbox?.addEventListener("change", () => {
+    readFormAndApply(
+      disableEffectsCheckbox.checked
+        ? "Wyłączono efekty wizualne i sezonowe."
+        : "Włączono efekty wizualne i sezonowe."
+    );
+  });
+
+  resetBtn?.addEventListener("click", () => {
+    current = applySettings({ ...DEFAULTS }, true);
+    syncForm(current);
+    showStatus("Przywrócono domyślne ustawienia przeglądarki.");
+  });
+
+  syncForm(current);
+
+  window.MovieMatchBrowserSettings = {
+    load: loadSettings,
+    apply: applySettings,
+  };
+})();

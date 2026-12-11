@@ -13,8 +13,10 @@ require_once __DIR__ . '/../config/cookies.php';
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101116">
   <title><?= e($pageTitle) ?></title>
+  <script src="js/browser-settings-init.js"></script>
   <link rel="stylesheet" href="css/output.css">
   <script src="js/cookies-consent.js" defer></script>
+  <script src="js/browser-settings.js" defer></script>
   <?php if (function_exists('is_turnstile_enabled') && is_turnstile_enabled()): ?>
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   <?php endif; ?>
@@ -28,7 +30,7 @@ require_once __DIR__ . '/../config/cookies.php';
   <?php endif; ?>
 </head>
 <body class="page-shell">
-  <header class="auth-header">
+  <header class="auth-header flex items-center justify-between gap-3">
     <a href="index.php" aria-label="MovieMatch — strona główna" class="brand-link">
       <svg class="brand-icon" aria-hidden="true" viewBox="0 0 28 28">
         <defs>
@@ -41,6 +43,13 @@ require_once __DIR__ . '/../config/cookies.php';
       </svg>
       MovieMatch
     </a>
+    <button
+      type="button"
+      data-open-browser-settings
+      class="action action-outline min-h-10 px-3.5 text-xs sm:text-sm"
+    >
+      Ustawienia przeglądarki
+    </button>
   </header>
 
   <main class="auth-main">
