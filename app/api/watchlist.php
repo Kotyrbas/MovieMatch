@@ -10,12 +10,12 @@ start_session();
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 if ($method === 'GET') {
-    $user = require_login('watchlist.php', true, 'Zaloguj się, aby pobrać swoją listę do obejrzenia.');
+    $user = require_login('watchlist.php', true, tr('Zaloguj się, aby pobrać swoją listę do obejrzenia.', 'Log in to fetch your watchlist.'));
 
     try {
         $pdo = get_db();
         if (!ensure_watchlist_table($pdo)) {
-            json_response(['ok' => false, 'error' => 'Tabela listy do obejrzenia nie jest jeszcze dostępna.'], 503);
+            json_response(['ok' => false, 'error' => tr('Tabela listy do obejrzenia nie jest jeszcze dostępna.', 'The watchlist table is not available yet.')], 503);
         }
 
         $mode = isset($_GET['mode']) && is_string($_GET['mode']) ? trim($_GET['mode']) : 'list';
@@ -41,13 +41,13 @@ if ($method === 'GET') {
         ]);
     } catch (PDOException $exception) {
         error_log('MovieMatch api/watchlist.php GET error: ' . $exception->getMessage());
-        json_response(['ok' => false, 'error' => 'Nie udało się wczytać listy do obejrzenia.'], 500);
+        json_response(['ok' => false, 'error' => tr('Nie udało się wczytać listy do obejrzenia.', 'Failed to load your watchlist.')], 500);
     }
 }
 
 if ($method !== 'POST') {
     if (wants_json()) {
-        json_response(['ok' => false, 'error' => 'Metoda niedozwolona. Użyj żądania GET lub POST.'], 405);
+        json_response(['ok' => false, 'error' => tr('Metoda niedozwolona. Użyj żądania GET lub POST.', 'Method not allowed. Use a GET or POST request.')], 405);
     }
     header('Location: ../watchlist.php');
     exit;
@@ -69,7 +69,7 @@ $rawReturnUrl = isset($payload['return_url']) && is_string($payload['return_url'
 $returnUrl = safe_redirect_target($rawReturnUrl, 'watchlist.php');
 $redirectHref = str_starts_with($returnUrl, '../') ? $returnUrl : '../' . ltrim($returnUrl, '/');
 
-$user = require_login($returnUrl, false, 'Zaloguj się, aby zarządzać swoją listą do obejrzenia.');
+$user = require_login($returnUrl, false, tr('Zaloguj się, aby zarządzać swoją listą do obejrzenia.', 'Log in to manage your watchlist.'));
 
 $csrfToken = null;
 if (isset($payload['csrf_token']) && is_string($payload['csrf_token'])) {
@@ -79,7 +79,7 @@ if (isset($payload['csrf_token']) && is_string($payload['csrf_token'])) {
 }
 
 if (!verify_csrf($csrfToken)) {
-    $error = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+    $error = tr('Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.', 'Form session expired. Refresh the page and try again.');
     if (wants_json()) {
         json_response(['ok' => false, 'error' => $error], 403);
     }
@@ -92,7 +92,7 @@ $rawMovieId = $payload['movie_id'] ?? null;
 $movieId = (is_int($rawMovieId) || (is_string($rawMovieId) && ctype_digit($rawMovieId))) ? (int) $rawMovieId : 0;
 
 if ($movieId <= 0) {
-    $error = 'Nieprawidłowy identyfikator filmu.';
+    $error = tr('Nieprawidłowy identyfikator filmu.', 'Invalid movie ID.');
     if (wants_json()) {
         json_response(['ok' => false, 'error' => $error], 400);
     }
@@ -110,7 +110,7 @@ try {
     $pdo = get_db();
 
     if (!ensure_watchlist_table($pdo)) {
-        $error = 'Tabela listy do obejrzenia nie jest jeszcze dostępna w bazie danych.';
+        $error = tr('Tabela listy do obejrzenia nie jest jeszcze dostępna w bazie danych.', 'The watchlist table is not available in the database yet.');
         if (wants_json()) {
             json_response(['ok' => false, 'error' => $error], 503);
         }
@@ -120,7 +120,7 @@ try {
     }
 
     if ($action !== 'remove' && !movie_exists($pdo, $movieId)) {
-        $error = 'Wybrany film nie istnieje w katalogu.';
+        $error = tr('Wybrany film nie istnieje w katalogu.', 'The selected movie does not exist in the catalog.');
         if (wants_json()) {
             json_response(['ok' => false, 'error' => $error], 404);
         }
@@ -141,8 +141,8 @@ try {
 
     $watchlistCount = count_user_watchlist($pdo, $user['id']);
     $message = $inWatchlist
-        ? 'Dodano film do listy „Do obejrzenia”.'
-        : 'Usunięto film z listy „Do obejrzenia”.';
+        ? tr('Dodano film do listy „Do obejrzenia”.', 'Movie added to your watchlist.')
+        : tr('Usunięto film z listy „Do obejrzenia”.', 'Movie removed from your watchlist.');
 
     if (wants_json()) {
         json_response([
@@ -159,7 +159,7 @@ try {
     exit;
 } catch (PDOException $exception) {
     error_log('MovieMatch api/watchlist.php POST error: ' . $exception->getMessage());
-    $error = 'Nie udało się zaktualizować listy do obejrzenia. Spróbuj ponownie.';
+    $error = tr('Nie udało się zaktualizować listy do obejrzenia. Spróbuj ponownie.', 'Failed to update your watchlist. Please try again.');
     if (wants_json()) {
         json_response(['ok' => false, 'error' => $error], 500);
     }

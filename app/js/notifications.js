@@ -15,6 +15,15 @@
     return;
   }
 
+  const tr = typeof window.mmTr === "function"
+    ? window.mmTr
+    : (pl, _en, params) => {
+        if (!params) return pl;
+        let text = pl;
+        for (const [k, v] of Object.entries(params)) text = text.replaceAll(`:${k}`, String(v));
+        return text;
+      };
+
   const csrfToken = typeof config.csrfToken === "string" ? config.csrfToken : "";
   let pollTimer = null;
   let busy = false;
@@ -45,7 +54,9 @@
 
     trigger.setAttribute(
       "aria-label",
-      total > 0 ? `Powiadomienia (${total} nowe)` : "Powiadomienia"
+      total > 0
+        ? tr("Powiadomienia (:count nowe)", "Notifications (:count new)", { count: total })
+        : tr("Powiadomienia", "Notifications"),
     );
   }
 
@@ -80,18 +91,18 @@
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data || data.ok !== true) {
-        setStatus(data?.error || "Nie udało się wykonać akcji.", true);
+        setStatus(data?.error || tr("Nie udało się wykonać akcji.", "Could not complete the action."), true);
         return;
       }
 
-      setStatus(data.message || successFallback || "Zapisano.");
+      setStatus(data.message || successFallback || tr("Zapisano.", "Saved."));
       if (typeof data.redirect === "string" && data.redirect.startsWith("group.php?id=")) {
         window.location.href = data.redirect;
         return;
       }
       await refreshNotifications();
     } catch {
-      setStatus("Błąd połączenia. Spróbuj ponownie.", true);
+      setStatus(tr("Błąd połączenia. Spróbuj ponownie.", "Connection error. Please try again."), true);
     } finally {
       busy = false;
     }
@@ -113,7 +124,7 @@
 
       const title = document.createElement("p");
       title.className = "text-xs font-semibold text-accent";
-      title.textContent = String(item.title || "Powiadomienie");
+      title.textContent = String(item.title || tr("Powiadomienie", "Notification"));
 
       const desc = document.createElement("p");
       desc.className = "mt-0.5 text-sm leading-5 text-ink wrap-anywhere";
@@ -126,24 +137,24 @@
         const acceptBtn = document.createElement("button");
         acceptBtn.type = "button";
         acceptBtn.className = "action action-primary min-h-9 px-3 text-xs";
-        acceptBtn.textContent = "Akceptuj";
+        acceptBtn.textContent = tr("Akceptuj", "Accept");
         acceptBtn.addEventListener("click", () => {
           runNotificationAction(
             "api/friends.php",
             { action: "accept", friendship_id: item.friendship_id },
-            "Zaakceptowano zaproszenie do znajomych."
+            tr("Zaakceptowano zaproszenie do znajomych.", "Friend request accepted."),
           );
         });
 
         const declineBtn = document.createElement("button");
         declineBtn.type = "button";
         declineBtn.className = "action action-outline min-h-9 px-3 text-xs";
-        declineBtn.textContent = "Odrzuć";
+        declineBtn.textContent = tr("Odrzuć", "Decline");
         declineBtn.addEventListener("click", () => {
           runNotificationAction(
             "api/friends.php",
             { action: "decline", friendship_id: item.friendship_id },
-            "Odrzucono zaproszenie do znajomych."
+            tr("Odrzucono zaproszenie do znajomych.", "Friend request declined."),
           );
         });
 
@@ -152,24 +163,24 @@
         const acceptBtn = document.createElement("button");
         acceptBtn.type = "button";
         acceptBtn.className = "action action-primary min-h-9 px-3 text-xs";
-        acceptBtn.textContent = "Dołącz";
+        acceptBtn.textContent = tr("Dołącz", "Join");
         acceptBtn.addEventListener("click", () => {
           runNotificationAction(
             "api/group_actions.php",
             { action: "respond_group_invite", invitation_id: item.invitation_id, decision: "accept" },
-            "Dołączono do grupy."
+            tr("Dołączono do grupy.", "Joined the group."),
           );
         });
 
         const declineBtn = document.createElement("button");
         declineBtn.type = "button";
         declineBtn.className = "action action-outline min-h-9 px-3 text-xs";
-        declineBtn.textContent = "Odrzuć";
+        declineBtn.textContent = tr("Odrzuć", "Decline");
         declineBtn.addEventListener("click", () => {
           runNotificationAction(
             "api/group_actions.php",
             { action: "respond_group_invite", invitation_id: item.invitation_id, decision: "decline" },
-            "Odrzucono zaproszenie do grupy."
+            tr("Odrzucono zaproszenie do grupy.", "Group invitation declined."),
           );
         });
 
@@ -178,7 +189,7 @@
         const approveBtn = document.createElement("button");
         approveBtn.type = "button";
         approveBtn.className = "action action-primary min-h-9 px-3 text-xs";
-        approveBtn.textContent = "Zaproś";
+        approveBtn.textContent = tr("Zaproś", "Invite");
         approveBtn.addEventListener("click", () => {
           runNotificationAction(
             "api/group_actions.php",
@@ -188,21 +199,21 @@
               request_id: item.request_id,
               decision: "approve",
             },
-            "Zaakceptowano prośbę i wysłano zaproszenie."
+            tr("Zaakceptowano prośbę i wysłano zaproszenie.", "Request approved and invitation sent."),
           );
         });
 
         const openLink = document.createElement("a");
         openLink.href = typeof item.href === "string" ? item.href : `group.php?id=${encodeURIComponent(String(item.group_id))}`;
         openLink.className = "action action-outline min-h-9 px-3 text-xs";
-        openLink.textContent = "Otwórz grupę";
+        openLink.textContent = tr("Otwórz grupę", "Open group");
 
         actions.append(approveBtn, openLink);
       } else if (item.href) {
         const link = document.createElement("a");
         link.href = String(item.href);
         link.className = "action action-outline min-h-9 px-3 text-xs";
-        link.textContent = "Zobacz";
+        link.textContent = tr("Zobacz", "View");
         actions.append(link);
       }
 

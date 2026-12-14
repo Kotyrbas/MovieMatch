@@ -139,8 +139,10 @@ function render_svg_captcha_image(string $code): string
         );
     }
 
+    $svgAriaLabel = e(tr('Kod weryfikacyjny CAPTCHA', 'CAPTCHA verification code'));
+
     return '<?xml version="1.0" encoding="UTF-8"?>'
-        . '<svg xmlns="http://www.w3.org/2000/svg" width="' . $width . '" height="' . $height . '" viewBox="0 0 ' . $width . ' ' . $height . '" role="img" aria-label="Kod weryfikacyjny CAPTCHA">'
+        . '<svg xmlns="http://www.w3.org/2000/svg" width="' . $width . '" height="' . $height . '" viewBox="0 0 ' . $width . ' ' . $height . '" role="img" aria-label="' . $svgAriaLabel . '">'
         . '<rect width="' . $width . '" height="' . $height . '" rx="10" fill="#101116"/>'
         . '<rect x="0.5" y="0.5" width="' . ($width - 1) . '" height="' . ($height - 1) . '" rx="10" fill="none" stroke="#35394a"/>'
         . $dots
@@ -248,7 +250,7 @@ function render_bot_trap_fields(string $context): string
     $sig = hash_hmac('sha256', $ctx . '|' . $ts, bot_protection_session_secret());
 
     return '<div class="sr-only" aria-hidden="true">'
-        . '<label for="hp-website-' . e($ctx) . '">Zostaw to pole puste</label>'
+        . '<label for="hp-website-' . e($ctx) . '">' . e(tr('Zostaw to pole puste', 'Leave this field empty')) . '</label>'
         . '<input id="hp-website-' . e($ctx) . '" name="website_hp" type="text" value="" tabindex="-1" autocomplete="off">'
         . '</div>'
         . '<input type="hidden" name="form_ts" value="' . e($ts) . '">'
@@ -269,7 +271,7 @@ function render_bot_protection_widget(string $context, string $error = ''): stri
         $siteKey = e(trim(env_value('TURNSTILE_SITE_KEY', '')));
         return $traps
             . '<div data-bot-widget="' . e($ctx) . '" data-captcha-mode="turnstile">'
-            . '<p class="mb-2 block text-base leading-6 text-muted">Weryfikacja antybotowa</p>'
+            . '<p class="mb-2 block text-base leading-6 text-muted">' . e(tr('Weryfikacja antybotowa', 'Bot verification')) . '</p>'
             . '<div class="cf-turnstile" data-sitekey="' . $siteKey . '" data-theme="dark"></div>'
             . $errorHtml
             . '</div>';
@@ -280,12 +282,12 @@ function render_bot_protection_widget(string $context, string $error = ''): stri
 
     return $traps
         . '<div data-bot-widget="' . e($ctx) . '" data-captcha-mode="local">'
-        . '<label for="' . e($inputId) . '" class="mb-2 block text-base leading-6 text-muted">Przepisz kod z obrazka</label>'
+        . '<label for="' . e($inputId) . '" class="mb-2 block text-base leading-6 text-muted">' . e(tr('Przepisz kod z obrazka', 'Enter the code from the image')) . '</label>'
         . '<div class="flex flex-wrap items-center gap-2.5">'
-        . '<img src="' . e($imgUrl) . '" width="216" height="64" alt="Kod weryfikacyjny CAPTCHA" data-captcha-img data-captcha-ctx="' . e($ctx) . '" class="h-16 w-[216px] rounded-xl border border-line bg-page object-contain select-none">'
-        . '<button type="button" data-captcha-refresh class="action action-outline min-h-11 px-3.5 text-sm">Odśwież kod</button>'
+        . '<img src="' . e($imgUrl) . '" width="216" height="64" alt="' . e(tr('Kod weryfikacyjny CAPTCHA', 'CAPTCHA verification code')) . '" data-captcha-img data-captcha-ctx="' . e($ctx) . '" class="h-16 w-[216px] rounded-xl border border-line bg-page object-contain select-none">'
+        . '<button type="button" data-captcha-refresh class="action action-outline min-h-11 px-3.5 text-sm">' . e(tr('Odśwież kod', 'Refresh code')) . '</button>'
         . '</div>'
-        . '<input id="' . e($inputId) . '" name="captcha_code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="5 znaków z obrazka" required aria-describedby="' . e($errorId) . '" ' . ($error !== '' ? 'aria-invalid="true" ' : '') . 'class="auth-input mt-2.5 font-mono uppercase tracking-[0.22em]">'
+        . '<input id="' . e($inputId) . '" name="captcha_code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="' . e(tr('5 znaków z obrazka', '5 characters from image')) . '" required aria-describedby="' . e($errorId) . '" ' . ($error !== '' ? 'aria-invalid="true" ' : '') . 'class="auth-input mt-2.5 font-mono uppercase tracking-[0.22em]">'
         . $errorHtml
         . '</div>';
 }
@@ -305,7 +307,10 @@ function verify_bot_protection(string $context, array $post, int $minSubmitSecon
     if ($honeypot !== '') {
         return [
             'ok' => false,
-            'error' => 'Wykryto automatyczne wysłanie formularza. Odśwież stronę i spróbuj ponownie.',
+            'error' => tr(
+                'Wykryto automatyczne wysłanie formularza. Odśwież stronę i spróbuj ponownie.',
+                'Automated form submission detected. Refresh the page and try again.'
+            ),
             'field' => 'form',
         ];
     }
@@ -319,7 +324,10 @@ function verify_bot_protection(string $context, array $post, int $minSubmitSecon
         if ($rawTs === '' || !ctype_digit($rawTs) || !hash_equals($expectedSig, $rawSig)) {
             return [
                 'ok' => false,
-                'error' => 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.',
+                'error' => tr(
+                    'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.',
+                    'Your form session has expired. Refresh the page and try again.'
+                ),
                 'field' => 'form',
             ];
         }
@@ -328,7 +336,10 @@ function verify_bot_protection(string $context, array $post, int $minSubmitSecon
         if ($elapsed < $minSubmitSeconds) {
             return [
                 'ok' => false,
-                'error' => 'Formularz został wysłany zbyt szybko. Odczekaj chwilę i spróbuj ponownie.',
+                'error' => tr(
+                    'Formularz został wysłany zbyt szybko. Odczekaj chwilę i spróbuj ponownie.',
+                    'The form was submitted too quickly. Wait a moment and try again.'
+                ),
                 'field' => 'form',
             ];
         }
@@ -342,7 +353,10 @@ function verify_bot_protection(string $context, array $post, int $minSubmitSecon
         if ($token === '' || !verify_turnstile_token($token)) {
             return [
                 'ok' => false,
-                'error' => 'Potwierdź, że nie jesteś robotem (CAPTCHA).',
+                'error' => tr(
+                    'Potwierdź, że nie jesteś robotem (CAPTCHA).',
+                    'Please confirm that you are not a robot (CAPTCHA).'
+                ),
                 'field' => 'captcha',
             ];
         }
@@ -355,7 +369,10 @@ function verify_bot_protection(string $context, array $post, int $minSubmitSecon
     if (trim($captchaInput) === '') {
         return [
             'ok' => false,
-            'error' => 'Przepisz 5-znakowy kod z obrazka.',
+            'error' => tr(
+                'Przepisz 5-znakowy kod z obrazka.',
+                'Enter the 5-character code from the image.'
+            ),
             'field' => 'captcha',
         ];
     }
@@ -363,7 +380,10 @@ function verify_bot_protection(string $context, array $post, int $minSubmitSecon
     if (!verify_local_captcha_code($ctx, $captchaInput)) {
         return [
             'ok' => false,
-            'error' => 'Nieprawidłowy lub wygasły kod z obrazka. Wpisz nowy kod.',
+            'error' => tr(
+                'Nieprawidłowy lub wygasły kod z obrazka. Wpisz nowy kod.',
+                'Invalid or expired image code. Please enter the new code.'
+            ),
             'field' => 'captcha',
         ];
     }

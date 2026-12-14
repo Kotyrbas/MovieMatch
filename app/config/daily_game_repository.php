@@ -167,8 +167,29 @@ function search_daily_game_movies(PDO $pdo, string $query, int $limit = 8, array
         $prefixPatterns[] = ltrim($p, '%');
     }
 
-    $containsOr = implode(' OR ', array_fill(0, count($containsPatterns), 'title LIKE ?'));
-    $prefixOr   = implode(' OR ', array_fill(0, count($prefixPatterns), 'title LIKE ?'));
+    $searchCols = sql_movie_title_search_columns($pdo, '');
+    $titleExpr = sql_movie_title_expr($pdo, '');
+    $altTitleExpr = sql_movie_alt_title_expr($pdo, '');
+
+    $containsClauses = [];
+    $containsParams = [];
+    foreach ($searchCols as $col) {
+        foreach ($containsPatterns as $p) {
+            $containsClauses[] = "{$col} LIKE ?";
+            $containsParams[] = $p;
+        }
+    }
+    $containsOr = implode(' OR ', $containsClauses);
+
+    $prefixClauses = [];
+    $prefixParams = [];
+    foreach ($searchCols as $col) {
+        foreach ($prefixPatterns as $p) {
+            $prefixClauses[] = "{$col} LIKE ?";
+            $prefixParams[] = $p;
+        }
+    }
+    $prefixOr = implode(' OR ', $prefixClauses);
 
     // Wykluczenie już zgadniętych
     $excludeClause = '';
@@ -179,7 +200,7 @@ function search_daily_game_movies(PDO $pdo, string $query, int $limit = 8, array
     }
 
     $sql = "
-        SELECT id, title, release_year, poster_path
+        SELECT id, {$titleExpr} AS title, {$altTitleExpr} AS alt_title, release_year, poster_path
         FROM movies
         WHERE ($containsOr)
         $excludeClause
@@ -193,13 +214,13 @@ function search_daily_game_movies(PDO $pdo, string $query, int $limit = 8, array
     $stmt = $pdo->prepare($sql);
     $paramIndex = 1;
 
-    foreach ($containsPatterns as $p) {
+    foreach ($containsParams as $p) {
         $stmt->bindValue($paramIndex++, $p, PDO::PARAM_STR);
     }
     foreach ($cleanExclude as $exId) {
         $stmt->bindValue($paramIndex++, $exId, PDO::PARAM_INT);
     }
-    foreach ($prefixPatterns as $p) {
+    foreach ($prefixParams as $p) {
         $stmt->bindValue($paramIndex++, $p, PDO::PARAM_STR);
     }
 
@@ -208,9 +229,13 @@ function search_daily_game_movies(PDO $pdo, string $query, int $limit = 8, array
 
     $movies = [];
     foreach ($stmt->fetchAll() as $row) {
+        $mainTitle = (string) $row['title'];
+        $altRaw = isset($row['alt_title']) && is_string($row['alt_title']) ? trim($row['alt_title']) : '';
+        $alt = ($altRaw !== '' && strcasecmp($altRaw, $mainTitle) !== 0) ? $altRaw : null;
         $movies[] = [
             'id' => (int) $row['id'],
-            'title' => (string) $row['title'],
+            'title' => $mainTitle,
+            'alt_title' => $alt,
             'release_year' => $row['release_year'] !== null ? (int) $row['release_year'] : null,
             'poster' => build_poster_url($row['poster_path'] !== null ? (string) $row['poster_path'] : null),
         ];
@@ -241,7 +266,8 @@ function fetch_daily_game_movie_cards(PDO $pdo, array $movieIds): array
     }
 
     $placeholders = implode(', ', array_fill(0, count($cleanIds), '?'));
-    $stmt = $pdo->prepare("SELECT id, title, release_year, poster_path FROM movies WHERE id IN ($placeholders)");
+    $titleExpr = sql_movie_title_expr($pdo, '');
+    $stmt = $pdo->prepare("SELECT id, {$titleExpr} AS title, release_year, poster_path FROM movies WHERE id IN ($placeholders)");
     foreach ($cleanIds as $idx => $id) {
         $stmt->bindValue($idx + 1, $id, PDO::PARAM_INT);
     }

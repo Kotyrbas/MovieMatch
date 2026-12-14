@@ -47,7 +47,7 @@ const QUICK_FILTER_GENRE_NAMES = [
 ];
 
 /**
- * Tłumaczy angielską nazwę gatunku TMDB na etykietę polską.
+ * Tłumaczy angielską nazwę gatunku TMDB na etykietę polską (fallback gdy brak kolumn i18n w bazie).
  */
 function translate_genre_pl(string $tmdbName): string
 {
@@ -56,10 +56,29 @@ function translate_genre_pl(string $tmdbName): string
 }
 
 /**
- * Porównuje dwa łańcuchy alfabetycznie z uwzględnieniem polskich znaków.
+ * Zwraca nazwę gatunku w bieżącym języku (z kolumny DB name_pl/name_en lub fallbacku).
+ */
+function resolve_genre_name(string $rawName, ?string $localizedDbName = null): string
+{
+    $dbClean = $localizedDbName !== null ? trim($localizedDbName) : '';
+    if (is_english()) {
+        return $dbClean !== '' ? $dbClean : trim($rawName);
+    }
+    if ($dbClean !== '' && $dbClean !== trim($rawName)) {
+        return $dbClean;
+    }
+    return translate_genre_pl($rawName);
+}
+
+/**
+ * Porównuje dwa łańcuchy alfabetycznie z uwzględnieniem aktywnego języka (PL/EN).
  */
 function compare_polish_strings(string $first, string $second): int
 {
+    if (is_english()) {
+        return strcasecmp($first, $second);
+    }
+
     if (class_exists('Collator')) {
         static $collator = null;
         if ($collator === null) {
@@ -81,21 +100,23 @@ function compare_polish_strings(string $first, string $second): int
 }
 
 /**
- * Pobiera wszystkie gatunki z tabeli genres, posortowane alfabetycznie po polskiej nazwie.
+ * Pobiera wszystkie gatunki z tabeli genres, posortowane alfabetycznie po nazwie w aktywnym języku.
  *
  * @return list<array{id: int, tmdb_genre_id: int, raw_name: string, name: string}>
  */
 function fetch_all_genres(PDO $pdo): array
 {
-    $stmt = $pdo->query('SELECT id, tmdb_genre_id, name FROM genres ORDER BY id ASC');
+    $nameExpr = sql_genre_name_expr($pdo, '');
+    $stmt = $pdo->query("SELECT id, tmdb_genre_id, name, {$nameExpr} AS localized_name FROM genres ORDER BY id ASC");
     $genres = [];
     foreach ($stmt->fetchAll() as $row) {
         $rawName = (string) $row['name'];
+        $localized = isset($row['localized_name']) && is_string($row['localized_name']) ? $row['localized_name'] : null;
         $genres[] = [
             'id' => (int) $row['id'],
             'tmdb_genre_id' => (int) $row['tmdb_genre_id'],
             'raw_name' => $rawName,
-            'name' => translate_genre_pl($rawName),
+            'name' => resolve_genre_name($rawName, $localized),
         ];
     }
 
@@ -431,8 +452,9 @@ function fetch_genres_for_movies(PDO $pdo, array $movieIds): array
     }
 
     $placeholders = implode(', ', array_fill(0, count($movieIds), '?'));
+    $nameExpr = sql_genre_name_expr($pdo, 'g');
     $sql = "
-        SELECT mg.movie_id, g.name
+        SELECT mg.movie_id, g.name, {$nameExpr} AS localized_name
         FROM movie_genres mg
         INNER JOIN genres g ON g.id = mg.genre_id
         WHERE mg.movie_id IN ($placeholders)
@@ -445,7 +467,8 @@ function fetch_genres_for_movies(PDO $pdo, array $movieIds): array
     $map = [];
     foreach ($stmt->fetchAll() as $row) {
         $movieId = (int) $row['movie_id'];
-        $map[$movieId][] = translate_genre_pl((string) $row['name']);
+        $localized = isset($row['localized_name']) && is_string($row['localized_name']) ? $row['localized_name'] : null;
+        $map[$movieId][] = resolve_genre_name((string) $row['name'], $localized);
     }
 
     foreach ($map as &$genreList) {
@@ -498,11 +521,15 @@ function fetch_catalog_page(
     $whereParams = [];
 
     if ($hasQuery && $titlePatterns !== []) {
-        $titleOr = implode(' OR ', array_fill(0, count($titlePatterns), 'm.title LIKE ?'));
-        $whereConditions[] = "($titleOr)";
-        foreach ($titlePatterns as $p) {
-            $whereParams[] = $p;
+        $searchCols = sql_movie_title_search_columns($pdo, 'm');
+        $colClauses = [];
+        foreach ($searchCols as $col) {
+            foreach ($titlePatterns as $p) {
+                $colClauses[] = "{$col} LIKE ?";
+                $whereParams[] = $p;
+            }
         }
+        $whereConditions[] = '(' . implode(' OR ', $colClauses) . ')';
     }
 
     if ($hasGenres) {
@@ -563,10 +590,11 @@ function fetch_catalog_page(
         $params[] = $value;
     }
 
+    $titleExpr = sql_movie_title_expr($pdo, 'm');
     $sql = "
         SELECT
             m.id,
-            m.title,
+            {$titleExpr} AS title,
             m.release_year,
             $selectRuntime,
             m.poster_path,
@@ -639,14 +667,18 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
     $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
     $hasReviewColumn = ratings_has_review_text_column($pdo);
     $selectReview = $hasReviewColumn ? 'r.review_text AS user_review' : 'NULL AS user_review';
+    $titleExpr = sql_movie_title_expr($pdo, 'm');
+    $altTitleExpr = sql_movie_alt_title_expr($pdo, 'm');
+    $overviewExpr = sql_movie_overview_expr($pdo, 'm');
 
     if ($userId !== null) {
         $sql = "
             SELECT
                 m.id,
                 m.tmdb_id,
-                m.title,
-                m.overview,
+                {$titleExpr} AS title,
+                {$altTitleExpr} AS alt_title,
+                {$overviewExpr} AS overview,
                 m.release_year,
                 $selectRuntime,
                 m.poster_path,
@@ -667,8 +699,9 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
             SELECT
                 m.id,
                 m.tmdb_id,
-                m.title,
-                m.overview,
+                {$titleExpr} AS title,
+                {$altTitleExpr} AS alt_title,
+                {$overviewExpr} AS overview,
                 m.release_year,
                 $selectRuntime,
                 m.poster_path,
@@ -690,15 +723,22 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
         return null;
     }
 
-    $genresStmt = $pdo->prepare('
-        SELECT g.name
+    $genreNameExpr = sql_genre_name_expr($pdo, 'g');
+    $genresStmt = $pdo->prepare("
+        SELECT g.name, {$genreNameExpr} AS localized_name
         FROM movie_genres mg
         INNER JOIN genres g ON g.id = mg.genre_id
         WHERE mg.movie_id = ?
         ORDER BY g.name ASC
-    ');
+    ");
     $genresStmt->execute([$movieId]);
-    $genres = array_map(static fn(array $item): string => translate_genre_pl((string) $item['name']), $genresStmt->fetchAll());
+    $genres = array_map(
+        static fn(array $item): string => resolve_genre_name(
+            (string) $item['name'],
+            isset($item['localized_name']) && is_string($item['localized_name']) ? $item['localized_name'] : null
+        ),
+        $genresStmt->fetchAll()
+    );
     usort($genres, static fn(string $a, string $b): int => compare_polish_strings($a, $b));
 
     $castStmt = $pdo->prepare('
@@ -718,10 +758,15 @@ function fetch_movie_details(PDO $pdo, int $movieId, ?int $userId): ?array
     $runtime = hydrate_movie_runtime($pdo, (int) $row['id'], $tmdbId, $runtime, $hasRuntimeColumn);
     $userRating = $row['user_rating'] !== null ? round((float) $row['user_rating'], 1) : null;
 
+    $titleStr = (string) $row['title'];
+    $altTitleRaw = isset($row['alt_title']) && is_string($row['alt_title']) ? trim($row['alt_title']) : '';
+    $altTitle = ($altTitleRaw !== '' && strcasecmp($altTitleRaw, $titleStr) !== 0) ? $altTitleRaw : null;
+
     return [
         'id' => (int) $row['id'],
         'tmdb_id' => $tmdbId,
-        'title' => (string) $row['title'],
+        'title' => $titleStr,
+        'alt_title' => $altTitle,
         'overview' => trim((string) ($row['overview'] ?? '')),
         'release_year' => $year,
         'runtime' => $runtime,
@@ -887,11 +932,12 @@ function fetch_user_ratings(PDO $pdo, int $userId, string $sort = 'rating_desc')
         return [];
     }
 
+    $titleExpr = sql_movie_title_expr($pdo, 'm');
     $orderBy = match ($sort) {
-        'rating_asc' => 'r.rating ASC, m.title ASC, m.id ASC',
-        'date_desc' => 'r.created_at DESC, m.title ASC, m.id ASC',
-        'date_asc' => 'r.created_at ASC, m.title ASC, m.id ASC',
-        default => 'r.rating DESC, m.title ASC, m.id ASC',
+        'rating_asc' => "r.rating ASC, {$titleExpr} ASC, m.id ASC",
+        'date_desc' => "r.created_at DESC, {$titleExpr} ASC, m.id ASC",
+        'date_asc' => "r.created_at ASC, {$titleExpr} ASC, m.id ASC",
+        default => "r.rating DESC, {$titleExpr} ASC, m.id ASC",
     };
 
     $hasRuntimeColumn = movies_has_runtime_column($pdo);
@@ -902,7 +948,7 @@ function fetch_user_ratings(PDO $pdo, int $userId, string $sort = 'rating_desc')
     $sql = "
         SELECT
             m.id,
-            m.title,
+            {$titleExpr} AS title,
             m.release_year,
             $selectRuntime,
             m.poster_path,
@@ -992,13 +1038,15 @@ function fetch_onboarding_sample_movies(PDO $pdo, array $genreIds = [], int $per
 
     $hasRuntimeColumn = movies_has_runtime_column($pdo);
     $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
+    $titleExpr = sql_movie_title_expr($pdo, 'm');
+    $genreNameExpr = sql_genre_name_expr($pdo, '');
 
     $rows = [];
     $selectedGenreNames = [];
 
     if ($cleanGenreIds !== []) {
         $genrePlaceholders = implode(', ', array_fill(0, count($cleanGenreIds), '?'));
-        $genreNameStmt = $pdo->prepare("SELECT id, name FROM genres WHERE id IN ($genrePlaceholders)");
+        $genreNameStmt = $pdo->prepare("SELECT id, name, {$genreNameExpr} AS localized_name FROM genres WHERE id IN ($genrePlaceholders)");
         foreach ($cleanGenreIds as $idx => $gid) {
             $genreNameStmt->bindValue($idx + 1, $gid, PDO::PARAM_INT);
         }
@@ -1006,7 +1054,10 @@ function fetch_onboarding_sample_movies(PDO $pdo, array $genreIds = [], int $per
 
         $orderedGenres = [];
         foreach ($genreNameStmt->fetchAll() as $gRow) {
-            $translated = translate_genre_pl((string) $gRow['name']);
+            $translated = resolve_genre_name(
+                (string) $gRow['name'],
+                isset($gRow['localized_name']) && is_string($gRow['localized_name']) ? $gRow['localized_name'] : null
+            );
             $orderedGenres[] = [
                 'id' => (int) $gRow['id'],
                 'name' => $translated,
@@ -1021,7 +1072,7 @@ function fetch_onboarding_sample_movies(PDO $pdo, array $genreIds = [], int $per
         $perGenreSql = "
             SELECT
                 m.id,
-                m.title,
+                {$titleExpr} AS title,
                 m.release_year,
                 $selectRuntime,
                 m.poster_path
@@ -1058,7 +1109,7 @@ function fetch_onboarding_sample_movies(PDO $pdo, array $genreIds = [], int $per
         $sql = "
             SELECT
                 m.id,
-                m.title,
+                {$titleExpr} AS title,
                 m.release_year,
                 $selectRuntime,
                 m.poster_path
@@ -1257,12 +1308,13 @@ function fetch_movie_summaries_by_ids(PDO $pdo, array $movieIds): array
 
     $hasRuntimeColumn = movies_has_runtime_column($pdo);
     $selectRuntime = $hasRuntimeColumn ? 'm.runtime' : 'NULL AS runtime';
+    $titleExpr = sql_movie_title_expr($pdo, 'm');
     $placeholders = implode(', ', array_fill(0, count($cleanIds), '?'));
 
     $stmt = $pdo->prepare("
         SELECT
             m.id,
-            m.title,
+            {$titleExpr} AS title,
             m.release_year,
             $selectRuntime,
             m.poster_path
@@ -1328,7 +1380,7 @@ function format_recommendation_payload(array $movie, ?int $matchPercent, ?string
         'id' => $id,
         'title' => (string) $movie['title'],
         'match_percent' => $matchPercent,
-        'match' => $matchPercent !== null ? ($matchPercent . '% dopasowania') : null,
+        'match' => $matchPercent !== null ? ($matchPercent . tr('% dopasowania', '% match')) : null,
         'meta' => (string) ($movie['meta'] ?? ''),
         'reason' => $reason,
         'poster' => $movie['poster'] ?? null,
@@ -1367,10 +1419,11 @@ function fetch_fallback_sql_recommendations(PDO $pdo, int $userId, int $limit = 
         )
     ';
 
+    $titleExpr = sql_movie_title_expr($pdo, 'm');
     $genreSql = "
         SELECT
             m.id,
-            m.title,
+            {$titleExpr} AS title,
             m.release_year,
             $selectRuntime,
             m.poster_path
@@ -1398,7 +1451,7 @@ function fetch_fallback_sql_recommendations(PDO $pdo, int $userId, int $limit = 
     foreach ($stmt->fetchAll() as $row) {
         $id = (int) $row['id'];
         $seenIds[$id] = true;
-        $row['_reason'] = 'Na podstawie ankiety preferencji';
+        $row['_reason'] = tr('Na podstawie ankiety preferencji', 'Based on your preferences');
         $selectedRows[] = $row;
     }
 
@@ -1407,7 +1460,7 @@ function fetch_fallback_sql_recommendations(PDO $pdo, int $userId, int $limit = 
         $fallbackSql = "
             SELECT
                 m.id,
-                m.title,
+                {$titleExpr} AS title,
                 m.release_year,
                 $selectRuntime,
                 m.poster_path
@@ -1429,7 +1482,7 @@ function fetch_fallback_sql_recommendations(PDO $pdo, int $userId, int $limit = 
                 continue;
             }
             $seenIds[$id] = true;
-            $row['_reason'] = 'Popularny w katalogu';
+            $row['_reason'] = tr('Popularny w katalogu', 'Popular in catalog');
             $selectedRows[] = $row;
             if (count($selectedRows) >= $limit) {
                 break;

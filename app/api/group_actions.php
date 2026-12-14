@@ -8,16 +8,17 @@ require_once __DIR__ . '/../config/groups_repository.php';
 start_session();
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
-    json_response(['ok' => false, 'error' => 'Metoda niedozwolona. Użyj żądania POST.'], 405);
+    json_response(['ok' => false, 'error' => tr('Metoda niedozwolona. Użyj żądania POST.', 'Method not allowed. Use a POST request.')], 405);
 }
 
 $isJson = wants_json();
 $user = current_user();
 if ($user === null) {
+    $loginMsg = tr('Zaloguj się, aby zarządzać grupami.', 'Sign in to manage groups.');
     if ($isJson) {
-        require_login('groups.php', true, 'Zaloguj się, aby zarządzać grupami.');
+        require_login('groups.php', true, $loginMsg);
     }
-    set_flash('login_notice', 'Zaloguj się, aby zarządzać grupami.');
+    set_flash('login_notice', $loginMsg);
     header('Location: ../login.php?next=' . rawurlencode('groups.php'));
     exit;
 }
@@ -47,7 +48,7 @@ $returnTo = safe_redirect_target(
 );
 
 if (!verify_csrf($csrfToken)) {
-    $errMsg = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+    $errMsg = tr('Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.', 'Form session expired. Refresh the page and try again.');
     if ($isJson) {
         json_response(['ok' => false, 'error' => $errMsg], 403);
     }
@@ -166,7 +167,7 @@ try {
             break;
 
         default:
-            $result = ['ok' => false, 'message' => 'Nieznana akcja grupy.', 'status' => 400];
+            $result = ['ok' => false, 'message' => tr('Nieznana akcja grupy.', 'Unknown group action.'), 'status' => 400];
             break;
     }
 
@@ -217,11 +218,23 @@ try {
     $driverCode = isset($exception->errorInfo[1]) ? (string) $exception->errorInfo[1] : '';
     $codeTag = $driverCode !== '' ? $sqlState . '/' . $driverCode : $sqlState;
     if ($sqlState === '42S02') {
-        $errMsg = 'Brakuje tabel grup w bazie danych (kod ' . $codeTag . '). Uruchom migrację 007_friends_groups_lobby.sql.';
+        $errMsg = tr(
+            'Brakuje tabel grup w bazie danych (kod :code). Uruchom migrację 007_friends_groups_lobby.sql.',
+            'Group tables are missing in the database (code :code). Run migration 007_friends_groups_lobby.sql.',
+            ['code' => $codeTag]
+        );
     } elseif ($sqlState === '42S22') {
-        $errMsg = 'Nieaktualna struktura tabeli grup w bazie danych (kod ' . $codeTag . '). Zaktualizuj schemat migracją 007.';
+        $errMsg = tr(
+            'Nieaktualna struktura tabeli grup w bazie danych (kod :code). Zaktualizuj schemat migracją 007.',
+            'Outdated group table structure in the database (code :code). Update the schema with migration 007.',
+            ['code' => $codeTag]
+        );
     } else {
-        $errMsg = 'Nie udało się wykonać akcji w grupie (kod błędu bazy: ' . $codeTag . '). Spróbuj ponownie.';
+        $errMsg = tr(
+            'Nie udało się wykonać akcji w grupie (kod błędu bazy: :code). Spróbuj ponownie.',
+            'Failed to complete the group action (database error code: :code). Please try again.',
+            ['code' => $codeTag]
+        );
     }
     if ($isJson) {
         json_response(['ok' => false, 'error' => $errMsg], 500);

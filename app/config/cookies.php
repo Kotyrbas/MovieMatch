@@ -394,31 +394,57 @@ function render_cookie_consent_ui(): string
     $prefCheckedAttr = $prefChecked ? ' checked' : '';
     $analyticsCheckedAttr = $analyticsChecked ? ' checked' : '';
 
+    $bannerAria = e(tr('Zgoda na pliki cookies', 'Cookie consent'));
+    $bannerTitle = e(tr('Pliki cookies i personalizacja w MovieMatch', 'Cookies and personalization in MovieMatch'));
+    $bannerDesc = e(tr(
+        'Używamy niezbędnych ciasteczek do logowania i bezpieczeństwa oraz — za Twoją zgodą — ciasteczek śledzących preferencje (filtry, oglądane filmy) i aktywność w serwisie.',
+        'We use essential cookies for sign-in and security, plus — with your consent — preference cookies (filters, viewed movies) and activity analytics.'
+    ));
+    $acceptAll = e(tr('Akceptuj wszystkie', 'Accept all'));
+    $essentialOnly = e(tr('Tylko niezbędne', 'Essential only'));
+    $settingsBtn = e(tr('Ustawienia', 'Settings'));
+    $dialogTitle = e(tr('Ustawienia plików cookies', 'Cookie settings'));
+    $dialogDesc = e(tr(
+        'Zarządzaj zgodą na ciasteczka preferencji i śledzenia aktywności w MovieMatch.',
+        'Manage your consent for preference and activity tracking cookies in MovieMatch.'
+    ));
+    $closeLabel = e(tr('Zamknij ustawienia cookies', 'Close cookie settings'));
+    $essTitle = e(tr('Niezbędne (zawsze aktywne)', 'Essential (always active)'));
+    $essDesc = e(tr('Sesja logowania, język, ochrona CSRF i weryfikacja CAPTCHA.', 'Login session, language, CSRF protection, and CAPTCHA verification.'));
+    $prefTitle = e(tr('Preferencje użytkownika', 'User preferences'));
+    $prefDesc = e(tr('Zapamiętuje wybrane filtry katalogu (gatunki, nieocenione) i ostatnio oglądane filmy.', 'Remembers catalog filters (genres, unrated) and recently viewed movies.'));
+    $anaTitle = e(tr('Analityczne i śledzące', 'Analytics & tracking'));
+    $anaDesc = e(tr('Śledzi statystyki wizyt, odwiedzane sekcje oraz ostatnie wyszukiwania filmów.', 'Tracks visit counts, visited sections, and recent movie searches.'));
+    $savedHeading = e(tr('Zapisane dane w Twoich ciasteczkach:', 'Data stored in your cookies:'));
+    $loadingSummary = e(tr('Ładowanie podsumowania…', 'Loading summary…'));
+    $clearBtn = e(tr('Wyczyść dane śledzące', 'Clear tracking data'));
+    $saveBtn = e(tr('Zapisz ustawienia', 'Save settings'));
+
     return <<<HTML
   <aside
     id="cookie-consent-banner"
     role="region"
-    aria-label="Zgoda na pliki cookies"
+    aria-label="{$bannerAria}"
     data-cookie-banner
     data-csrf="{$csrf}"
     class="cookie-consent-banner"{$bannerHiddenAttr}
   >
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0">
-        <p class="text-sm font-semibold text-ink">Pliki cookies i personalizacja w MovieMatch</p>
+        <p class="text-sm font-semibold text-ink">{$bannerTitle}</p>
         <p class="mt-1 text-xs leading-5 text-muted">
-          Używamy niezbędnych ciasteczek do logowania i bezpieczeństwa oraz — za Twoją zgodą — ciasteczek śledzących preferencje (filtry, oglądane filmy) i aktywność w serwisie.
+          {$bannerDesc}
         </p>
       </div>
       <div class="flex shrink-0 flex-wrap gap-2">
         <button type="button" data-cookie-accept-all class="action action-primary min-h-10 px-4 text-xs font-semibold">
-          Akceptuj wszystkie
+          {$acceptAll}
         </button>
         <button type="button" data-cookie-essential-only class="action action-outline min-h-10 px-3.5 text-xs">
-          Tylko niezbędne
+          {$essentialOnly}
         </button>
         <button type="button" data-open-cookie-settings class="action action-outline min-h-10 px-3.5 text-xs">
-          Ustawienia
+          {$settingsBtn}
         </button>
       </div>
     </div>
@@ -433,13 +459,13 @@ function render_cookie_consent_ui(): string
   >
     <header class="flex items-start justify-between gap-3">
       <div>
-        <h2 id="cookie-settings-title" class="text-xl font-bold tracking-tight text-ink">Ustawienia plików cookies</h2>
-        <p class="mt-1 text-xs leading-5 text-muted">Zarządzaj zgodą na ciasteczka preferencji i śledzenia aktywności w MovieMatch.</p>
+        <h2 id="cookie-settings-title" class="text-xl font-bold tracking-tight text-ink">{$dialogTitle}</h2>
+        <p class="mt-1 text-xs leading-5 text-muted">{$dialogDesc}</p>
       </div>
       <button
         type="button"
         data-close-cookie-dialog
-        aria-label="Zamknij ustawienia cookies"
+        aria-label="{$closeLabel}"
         class="grid size-10 shrink-0 place-items-center rounded-xl border border-control/60 bg-raised text-ink hover:bg-ink/8"
       >
         <span aria-hidden="true">✕</span>
@@ -449,31 +475,31 @@ function render_cookie_consent_ui(): string
     <div class="mt-4 grid gap-3">
       <label class="flex items-start justify-between gap-3 rounded-xl border border-line/70 bg-page/60 p-3">
         <div>
-          <span class="block text-sm font-semibold text-ink">Niezbędne (zawsze aktywne)</span>
-          <span class="mt-0.5 block text-xs leading-5 text-muted">Sesja logowania, ochrona CSRF i weryfikacja CAPTCHA.</span>
+          <span class="block text-sm font-semibold text-ink">{$essTitle}</span>
+          <span class="mt-0.5 block text-xs leading-5 text-muted">{$essDesc}</span>
         </div>
         <input type="checkbox" checked disabled class="mt-1 size-4 accent-accent">
       </label>
 
       <label class="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-line/70 bg-page/60 p-3">
         <div>
-          <span class="block text-sm font-semibold text-ink">Preferencje użytkownika (<code class="font-mono text-[11px] text-accent">mm_prefs</code>)</span>
-          <span class="mt-0.5 block text-xs leading-5 text-muted">Zapamiętuje wybrane filtry katalogu (gatunki, nieocenione) i ostatnio oglądane filmy.</span>
+          <span class="block text-sm font-semibold text-ink">{$prefTitle} (<code class="font-mono text-[11px] text-accent">mm_prefs</code>)</span>
+          <span class="mt-0.5 block text-xs leading-5 text-muted">{$prefDesc}</span>
         </div>
         <input type="checkbox" data-cookie-toggle="preferences"{$prefCheckedAttr} class="mt-1 size-4 accent-accent">
       </label>
 
       <label class="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-line/70 bg-page/60 p-3">
         <div>
-          <span class="block text-sm font-semibold text-ink">Analityczne i śledzące (<code class="font-mono text-[11px] text-accent">mm_analytics</code>)</span>
-          <span class="mt-0.5 block text-xs leading-5 text-muted">Śledzi statystyki wizyt, odwiedzane sekcje oraz ostatnie wyszukiwania filmów.</span>
+          <span class="block text-sm font-semibold text-ink">{$anaTitle} (<code class="font-mono text-[11px] text-accent">mm_analytics</code>)</span>
+          <span class="mt-0.5 block text-xs leading-5 text-muted">{$anaDesc}</span>
         </div>
         <input type="checkbox" data-cookie-toggle="analytics"{$analyticsCheckedAttr} class="mt-1 size-4 accent-accent">
       </label>
 
       <div class="rounded-xl border border-line/70 bg-page/40 p-3 text-xs leading-5 text-muted">
-        <p class="font-semibold text-ink">Zapisane dane w Twoich ciasteczkach:</p>
-        <p data-cookie-summary class="mt-1">Ładowanie podsumowania…</p>
+        <p class="font-semibold text-ink">{$savedHeading}</p>
+        <p data-cookie-summary class="mt-1">{$loadingSummary}</p>
       </div>
     </div>
 
@@ -481,11 +507,11 @@ function render_cookie_consent_ui(): string
 
     <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
       <button type="button" data-cookie-clear class="action action-outline min-h-10 px-3.5 text-xs">
-        Wyczyść dane śledzące
+        {$clearBtn}
       </button>
       <div class="flex flex-wrap gap-2">
         <button type="button" data-cookie-save class="action action-primary min-h-10 px-4 text-xs font-semibold">
-          Zapisz ustawienia
+          {$saveBtn}
         </button>
       </div>
     </div>

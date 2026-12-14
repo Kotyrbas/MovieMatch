@@ -46,9 +46,9 @@ function fetch_user_notifications(PDO $pdo, int $userId): array
             $items[] = [
                 'id' => 'friend:' . (int) $req['friendship_id'],
                 'type' => 'friend_request',
-                'title' => 'Zaproszenie do znajomych',
+                'title' => tr('Zaproszenie do znajomych', 'Friend request'),
                 'actor' => (string) $req['username'],
-                'description' => (string) $req['username'] . ' chce dodać Cię do znajomych.',
+                'description' => tr(':user chce dodać Cię do znajomych.', ':user wants to add you as a friend.', ['user' => (string) $req['username']]),
                 'href' => 'friends.php',
                 'created_at' => $req['created_at'] ?? null,
                 'friendship_id' => (int) $req['friendship_id'],
@@ -66,10 +66,13 @@ function fetch_user_notifications(PDO $pdo, int $userId): array
             $items[] = [
                 'id' => 'group_invite:' . (int) $invite['id'],
                 'type' => 'group_invitation',
-                'title' => 'Zaproszenie do grupy',
+                'title' => tr('Zaproszenie do grupy', 'Group invitation'),
                 'actor' => (string) $invite['invited_by_username'],
                 'group_name' => (string) $invite['group_name'],
-                'description' => (string) $invite['invited_by_username'] . ' zaprasza Cię do „' . (string) $invite['group_name'] . '”.',
+                'description' => tr(':user zaprasza Cię do „:group”.', ':user invited you to “:group”.', [
+                    'user' => (string) $invite['invited_by_username'],
+                    'group' => (string) $invite['group_name'],
+                ]),
                 'href' => 'groups.php',
                 'created_at' => $invite['created_at'] ?? null,
                 'invitation_id' => (int) $invite['id'],
@@ -108,10 +111,13 @@ function fetch_user_notifications(PDO $pdo, int $userId): array
             $items[] = [
                 'id' => 'member_request:' . (int) $row['request_id'],
                 'type' => 'group_member_request',
-                'title' => 'Prośba w grupie „' . (string) $row['group_name'] . '”',
+                'title' => tr('Prośba w grupie „:group”', 'Request in “:group”', ['group' => (string) $row['group_name']]),
                 'actor' => (string) $row['requester_username'],
                 'group_name' => (string) $row['group_name'],
-                'description' => (string) $row['requester_username'] . ' prosi o zaproszenie ' . (string) $row['target_username'] . '.',
+                'description' => tr(':requester prosi o zaproszenie :target.', ':requester requests to invite :target.', [
+                    'requester' => (string) $row['requester_username'],
+                    'target' => (string) $row['target_username'],
+                ]),
                 'href' => 'group.php?id=' . $gid,
                 'created_at' => format_timestamp_iso($row['created_at'] !== null ? (string) $row['created_at'] : null),
                 'request_id' => (int) $row['request_id'],

@@ -102,12 +102,20 @@ function normalize_social_link(string $platform, string $raw): array
     }
 
     if (strlen($trimmed) > 240) {
-        return ['ok' => false, 'value' => null, 'error' => 'Adres lub nazwa profilu jest zbyt długa.'];
+        return [
+            'ok' => false,
+            'value' => null,
+            'error' => tr('Adres lub nazwa profilu jest zbyt długa.', 'Profile URL or handle is too long.'),
+        ];
     }
 
     // Ochrona przed schematami javascript:, data:, vbscript: itp.
     if (preg_match('/^\s*(javascript|data|vbscript|file):/i', $trimmed)) {
-        return ['ok' => false, 'value' => null, 'error' => 'Nieprawidłowy adres linku.'];
+        return [
+            'ok' => false,
+            'value' => null,
+            'error' => tr('Nieprawidłowy adres linku.', 'Invalid link URL.'),
+        ];
     }
 
     if ($platform === 'discord') {
@@ -116,7 +124,14 @@ function normalize_social_link(string $platform, string $raw): array
             $host = strtolower((string) ($parsed['host'] ?? ''));
             $allowed = ['discord.com', 'www.discord.com', 'discord.gg', 'discordapp.com', 'www.discordapp.com'];
             if (!in_array($host, $allowed, true)) {
-                return ['ok' => false, 'value' => null, 'error' => 'Link Discord musi prowadzić do domeny discord.com lub discord.gg.'];
+                return [
+                    'ok' => false,
+                    'value' => null,
+                    'error' => tr(
+                        'Link Discord musi prowadzić do domeny discord.com lub discord.gg.',
+                        'Discord link must point to discord.com or discord.gg.'
+                    ),
+                ];
             }
             $httpsUrl = preg_replace('#^http://#i', 'https://', $trimmed) ?? $trimmed;
             return ['ok' => true, 'value' => $httpsUrl, 'error' => ''];
@@ -124,7 +139,14 @@ function normalize_social_link(string $platform, string $raw): array
 
         $handle = ltrim($trimmed, '@');
         if (utf8_strlen($handle) < 2 || utf8_strlen($handle) > 64 || !preg_match('/^[a-zA-Z0-9._#\- ]+$/', $handle)) {
-            return ['ok' => false, 'value' => null, 'error' => 'Podaj poprawny nick Discord (np. twojnick) albo link discord.com / discord.gg.'];
+            return [
+                'ok' => false,
+                'value' => null,
+                'error' => tr(
+                    'Podaj poprawny nick Discord (np. twojnick) albo link discord.com / discord.gg.',
+                    'Enter a valid Discord handle (e.g. yourhandle) or a discord.com / discord.gg link.'
+                ),
+            ];
         }
 
         return ['ok' => true, 'value' => $handle, 'error' => ''];
@@ -152,7 +174,7 @@ function normalize_social_link(string $platform, string $raw): array
     ];
 
     if (!isset($platformRules[$platform])) {
-        return ['ok' => false, 'value' => null, 'error' => 'Nieznana platforma.'];
+        return ['ok' => false, 'value' => null, 'error' => tr('Nieznana platforma.', 'Unknown platform.')];
     }
 
     $rule = $platformRules[$platform];
@@ -179,7 +201,11 @@ function normalize_social_link(string $platform, string $raw): array
             return [
                 'ok' => false,
                 'value' => null,
-                'error' => 'Link ' . $rule['label'] . ' musi wskazywać na oficjalną domenę ' . $rule['label'] . '.',
+                'error' => tr(
+                    'Link :label musi wskazywać na oficjalną domenę :label.',
+                    ':label link must point to an official :label domain.',
+                    ['label' => $rule['label']]
+                ),
             ];
         }
 
@@ -187,7 +213,11 @@ function normalize_social_link(string $platform, string $raw): array
             return [
                 'ok' => false,
                 'value' => null,
-                'error' => 'Podaj pełny link do swojego profilu ' . $rule['label'] . ' (nie samą stronę główną).',
+                'error' => tr(
+                    'Podaj pełny link do swojego profilu :label (nie samą stronę główną).',
+                    'Enter the full link to your :label profile (not just the homepage).',
+                    ['label' => $rule['label']]
+                ),
             ];
         }
 
@@ -201,7 +231,11 @@ function normalize_social_link(string $platform, string $raw): array
         return [
             'ok' => false,
             'value' => null,
-            'error' => 'Podaj poprawny link do profilu ' . $rule['label'] . ' lub samą nazwę użytkownika.',
+            'error' => tr(
+                'Podaj poprawny link do profilu :label lub samą nazwę użytkownika.',
+                'Enter a valid :label profile link or just your username.',
+                ['label' => $rule['label']]
+            ),
         ];
     }
 
@@ -426,13 +460,14 @@ function fetch_avatar_urls_for_users(PDO $pdo, array $userIds): array
 function fetch_user_recent_ratings_for_profile(PDO $pdo, int $userId, int $limit = 6): array
 {
     $safeLimit = max(1, min(12, $limit));
-    $stmt = $pdo->prepare('
+    $titleExpr = sql_movie_title_expr($pdo, 'm');
+    $stmt = $pdo->prepare("
         SELECT
             r.rating,
             r.review_text,
             r.updated_at,
             m.id AS movie_id,
-            m.title,
+            {$titleExpr} AS title,
             m.release_year,
             m.poster_path
         FROM ratings r
@@ -440,7 +475,7 @@ function fetch_user_recent_ratings_for_profile(PDO $pdo, int $userId, int $limit
         WHERE r.user_id = ?
         ORDER BY r.updated_at DESC, r.id DESC
         LIMIT ?
-    ');
+    ");
     $stmt->bindValue(1, $userId, PDO::PARAM_INT);
     $stmt->bindValue(2, $safeLimit, PDO::PARAM_INT);
     $stmt->execute();
@@ -493,26 +528,46 @@ function process_avatar_upload(int $userId, array $file): array
     }
 
     if ($errorCode === UPLOAD_ERR_INI_SIZE || $errorCode === UPLOAD_ERR_FORM_SIZE) {
-        return ['ok' => false, 'path' => null, 'error' => 'Zdjęcie jest zbyt duże. Maksymalny rozmiar to 2 MB.'];
+        return [
+            'ok' => false,
+            'path' => null,
+            'error' => tr('Zdjęcie jest zbyt duże. Maksymalny rozmiar to 2 MB.', 'Image is too large. Maximum size is 2 MB.'),
+        ];
     }
 
     if ($errorCode !== UPLOAD_ERR_OK) {
-        return ['ok' => false, 'path' => null, 'error' => 'Nie udało się przesłać pliku zdjęcia. Spróbuj ponownie.'];
+        return [
+            'ok' => false,
+            'path' => null,
+            'error' => tr('Nie udało się przesłać pliku zdjęcia. Spróbuj ponownie.', 'Failed to upload the image file. Please try again.'),
+        ];
     }
 
     $tmpPath = isset($file['tmp_name']) && is_string($file['tmp_name']) ? $file['tmp_name'] : '';
     $size = (int) ($file['size'] ?? 0);
     if ($tmpPath === '' || !is_file($tmpPath) || $size <= 0) {
-        return ['ok' => false, 'path' => null, 'error' => 'Przesłany plik jest pusty lub nieprawidłowy.'];
+        return [
+            'ok' => false,
+            'path' => null,
+            'error' => tr('Przesłany plik jest pusty lub nieprawidłowy.', 'The uploaded file is empty or invalid.'),
+        ];
     }
 
     if ($size > PROFILE_AVATAR_MAX_BYTES) {
-        return ['ok' => false, 'path' => null, 'error' => 'Zdjęcie jest zbyt duże. Maksymalny rozmiar to 2 MB.'];
+        return [
+            'ok' => false,
+            'path' => null,
+            'error' => tr('Zdjęcie jest zbyt duże. Maksymalny rozmiar to 2 MB.', 'Image is too large. Maximum size is 2 MB.'),
+        ];
     }
 
     $imageInfo = @getimagesize($tmpPath);
     if ($imageInfo === false || empty($imageInfo[0]) || empty($imageInfo[1])) {
-        return ['ok' => false, 'path' => null, 'error' => 'Plik nie jest prawidłowym obrazem (dozwolone: JPG, PNG, WebP).'];
+        return [
+            'ok' => false,
+            'path' => null,
+            'error' => tr('Plik nie jest prawidłowym obrazem (dozwolone: JPG, PNG, WebP).', 'The file is not a valid image (allowed: JPG, PNG, WebP).'),
+        ];
     }
 
     $width = (int) $imageInfo[0];
@@ -520,7 +575,14 @@ function process_avatar_upload(int $userId, array $file): array
     $mime = strtolower((string) ($imageInfo['mime'] ?? ''));
 
     if ($width < 32 || $height < 32 || $width > 4096 || $height > 4096) {
-        return ['ok' => false, 'path' => null, 'error' => 'Wymiary zdjęcia muszą mieścić się między 32×32 a 4096×4096 px.'];
+        return [
+            'ok' => false,
+            'path' => null,
+            'error' => tr(
+                'Wymiary zdjęcia muszą mieścić się między 32×32 a 4096×4096 px.',
+                'Image dimensions must be between 32×32 and 4096×4096 px.'
+            ),
+        ];
     }
 
     $mimeToExt = [
@@ -529,12 +591,26 @@ function process_avatar_upload(int $userId, array $file): array
         'image/webp' => 'webp',
     ];
     if (!isset($mimeToExt[$mime])) {
-        return ['ok' => false, 'path' => null, 'error' => 'Dozwolone są wyłącznie zdjęcia w formacie JPG, PNG lub WebP.'];
+        return [
+            'ok' => false,
+            'path' => null,
+            'error' => tr(
+                'Dozwolone są wyłącznie zdjęcia w formacie JPG, PNG lub WebP.',
+                'Only JPG, PNG, or WebP images are allowed.'
+            ),
+        ];
     }
 
     $avatarsDir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'avatars';
     if (!is_dir($avatarsDir) && !@mkdir($avatarsDir, 0755, true)) {
-        return ['ok' => false, 'path' => null, 'error' => 'Brak uprawnień zapisu w katalogu awatarów na serwerze.'];
+        return [
+            'ok' => false,
+            'path' => null,
+            'error' => tr(
+                'Brak uprawnień zapisu w katalogu awatarów na serwerze.',
+                'Missing write permissions for the server avatars directory.'
+            ),
+        ];
     }
 
     $randomToken = bin2hex(random_bytes(8));
@@ -597,7 +673,14 @@ function process_avatar_upload(int $userId, array $file): array
 
     $moved = is_uploaded_file($tmpPath) ? @move_uploaded_file($tmpPath, $destPath) : @copy($tmpPath, $destPath);
     if (!$moved || !is_file($destPath)) {
-        return ['ok' => false, 'path' => null, 'error' => 'Nie udało się zapisać zdjęcia profilowego na serwerze.'];
+        return [
+            'ok' => false,
+            'path' => null,
+            'error' => tr(
+                'Nie udało się zapisać zdjęcia profilowego na serwerze.',
+                'Failed to save the profile picture on the server.'
+            ),
+        ];
     }
 
     return ['ok' => true, 'path' => 'uploads/avatars/' . $filename, 'error' => ''];
@@ -634,24 +717,34 @@ function validate_and_save_user_profile(
         return [
             'ok' => false,
             'errors' => $errors,
-            'message' => 'Tabela profili nie istnieje. Uruchom migrację 011_user_profiles.sql.',
+            'message' => tr(
+                'Tabela profili nie istnieje. Uruchom migrację 011_user_profiles.sql.',
+                'Profiles table does not exist. Run migration 011_user_profiles.sql.'
+            ),
         ];
     }
 
     $displayName = trim((string) ($post['display_name'] ?? ''));
     if (utf8_strlen($displayName) > 80) {
-        $errors['display_name'] = 'Nazwa wyświetlana może mieć maksymalnie 80 znaków.';
+        $errors['display_name'] = tr(
+            'Nazwa wyświetlana może mieć maksymalnie 80 znaków.',
+            'Display name can be at most 80 characters.'
+        );
     }
 
     $rawAge = trim((string) ($post['age'] ?? ''));
     $ageValue = null;
     if ($rawAge !== '') {
         if (!ctype_digit($rawAge)) {
-            $errors['age'] = 'Wiek musi być liczbą całkowitą.';
+            $errors['age'] = tr('Wiek musi być liczbą całkowitą.', 'Age must be a whole number.');
         } else {
             $ageInt = (int) $rawAge;
             if ($ageInt < PROFILE_AGE_MIN || $ageInt > PROFILE_AGE_MAX) {
-                $errors['age'] = sprintf('Wiek musi mieścić się w przedziale %d–%d lat.', PROFILE_AGE_MIN, PROFILE_AGE_MAX);
+                $errors['age'] = tr(
+                    'Wiek musi mieścić się w przedziale :min–:max lat.',
+                    'Age must be between :min and :max years.',
+                    ['min' => PROFILE_AGE_MIN, 'max' => PROFILE_AGE_MAX]
+                );
             } else {
                 $ageValue = $ageInt;
             }
@@ -660,17 +753,27 @@ function validate_and_save_user_profile(
 
     $location = trim((string) ($post['location'] ?? ''));
     if (utf8_strlen($location) > 100) {
-        $errors['location'] = 'Lokalizacja może mieć maksymalnie 100 znaków.';
+        $errors['location'] = tr(
+            'Lokalizacja może mieć maksymalnie 100 znaków.',
+            'Location can be at most 100 characters.'
+        );
     }
 
     $favoriteGenre = trim((string) ($post['favorite_genre'] ?? ''));
     if (utf8_strlen($favoriteGenre) > 80) {
-        $errors['favorite_genre'] = 'Ulubiony gatunek / motto może mieć maksymalnie 80 znaków.';
+        $errors['favorite_genre'] = tr(
+            'Ulubiony gatunek / motto może mieć maksymalnie 80 znaków.',
+            'Favorite genre / vibe can be at most 80 characters.'
+        );
     }
 
     $bio = trim(str_replace(["\r\n", "\r"], "\n", (string) ($post['bio'] ?? '')));
     if (utf8_strlen($bio) > PROFILE_BIO_MAX_LENGTH) {
-        $errors['bio'] = sprintf('Opis może mieć maksymalnie %d znaków.', PROFILE_BIO_MAX_LENGTH);
+        $errors['bio'] = tr(
+            'Opis może mieć maksymalnie :max znaków.',
+            'Bio can be at most :max characters.',
+            ['max' => PROFILE_BIO_MAX_LENGTH]
+        );
     }
 
     $fbCheck = normalize_social_link('facebook', (string) ($post['facebook_url'] ?? ''));
@@ -698,7 +801,7 @@ function validate_and_save_user_profile(
         return [
             'ok' => false,
             'errors' => $errors,
-            'message' => 'Popraw oznaczone pola profilu.',
+            'message' => tr('Popraw oznaczone pola profilu.', 'Please fix the highlighted profile fields.'),
         ];
     }
 
@@ -776,6 +879,6 @@ function validate_and_save_user_profile(
     return [
         'ok' => true,
         'errors' => $errors,
-        'message' => 'Twój profil został zaktualizowany.',
+        'message' => tr('Twój profil został zaktualizowany.', 'Your profile has been updated.'),
     ];
 }

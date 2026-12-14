@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/i18n.php';
+
 /**
  * Szablony wiadomości HTML dla MovieMatch inspirowane czystym, ciemnym stylem powiadomień Steam Guard.
  * Używają tabelarycznego layoutu z pełnym inline CSS oraz osadzonego logo (cid:moviematch-logo),
@@ -63,8 +65,14 @@ function get_moviematch_email_logo_attachments(): array
 function render_moviematch_email_html(array $data): string
 {
     $preheader = email_esc($data['preheader'] ?? '');
-    $greeting = email_esc($data['greeting'] ?? 'Cześć');
+    $greeting = email_esc($data['greeting'] ?? tr('Cześć', 'Hi'));
     $hasLogo = !empty($data['has_logo']);
+    $htmlLang = is_english() ? 'en' : 'pl';
+    $footerTeam = email_esc(tr('Zespół MovieMatch', 'The MovieMatch Team'));
+    $footerAutoNotice = email_esc(tr(
+        'Ta wiadomość została wygenerowana automatycznie — prosimy na nią nie odpowiadać.',
+        'This email was generated automatically — please do not reply to it.'
+    ));
 
     $leadHtml = '';
     foreach ($data['lead_paragraphs'] as $paragraph) {
@@ -75,7 +83,7 @@ function render_moviematch_email_html(array $data): string
 
     $codeBlockHtml = '';
     if (!empty($data['code_value'])) {
-        $codeLabel = email_esc((string) ($data['code_label'] ?? 'Twój kod'));
+        $codeLabel = email_esc((string) ($data['code_label'] ?? tr('Twój kod', 'Your code')));
         $codeValue = email_esc((string) $data['code_value']);
         $codeNote = !empty($data['code_note'])
             ? '<p style="margin:12px 0 0 0;font-size:13px;line-height:1.5;color:#9ea3b8;">' . email_esc((string) $data['code_note']) . '</p>'
@@ -132,7 +140,7 @@ HTML;
 
     return <<<HTML
 <!doctype html>
-<html lang="pl">
+<html lang="{$htmlLang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -173,8 +181,8 @@ HTML;
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:32px;border-top:1px solid #2e3242;">
                 <tr>
                   <td style="padding-top:18px;font-size:12px;line-height:1.6;color:#858aa0;">
-                    Zespół MovieMatch · <a href="https://moviematch.pl" target="_blank" style="color:#b8a5ff;text-decoration:none;">moviematch.pl</a><br>
-                    Ta wiadomość została wygenerowana automatycznie — prosimy na nią nie odpowiadać.
+                    {$footerTeam} · <a href="https://moviematch.pl" target="_blank" style="color:#b8a5ff;text-decoration:none;">moviematch.pl</a><br>
+                    {$footerAutoNotice}
                   </td>
                 </tr>
               </table>
@@ -200,19 +208,36 @@ function build_email_verification_html(
     bool $hasLogo = true
 ): string {
     return render_moviematch_email_html([
-        'preheader' => 'Twój kod weryfikacyjny MovieMatch: ' . $code . ' (ważny ' . $ttlMinutes . ' min).',
-        'greeting' => 'Cześć ' . $username,
+        'preheader' => tr(
+            'Twój kod weryfikacyjny MovieMatch: :code (ważny :minutes min).',
+            'Your MovieMatch verification code: :code (valid for :minutes min).',
+            ['code' => $code, 'minutes' => $ttlMinutes]
+        ),
+        'greeting' => tr('Cześć :username', 'Hi :username', ['username' => $username]),
         'lead_paragraphs' => [
-            'Wysłaliśmy kod weryfikacyjny wymagany do potwierdzenia adresu e-mail i odblokowania dostępu do Twojego konta w MovieMatch.',
-            'Jeśli to Ty zakładałeś/aś konto lub logowałeś/aś się w MovieMatch, wpisz poniższy kod w oknie weryfikacji:',
+            tr(
+                'Wysłaliśmy kod weryfikacyjny wymagany do potwierdzenia adresu e-mail i odblokowania dostępu do Twojego konta w MovieMatch.',
+                'We have sent the verification code required to confirm your email address and unlock access to your MovieMatch account.'
+            ),
+            tr(
+                'Jeśli to Ty zakładałeś/aś konto lub logowałeś/aś się w MovieMatch, wpisz poniższy kod w oknie weryfikacji:',
+                'If you just created an account or signed in to MovieMatch, enter the code below on the verification screen:'
+            ),
         ],
-        'code_label' => 'Kod weryfikacyjny MovieMatch',
+        'code_label' => tr('Kod weryfikacyjny MovieMatch', 'MovieMatch verification code'),
         'code_value' => $code,
-        'code_note' => 'Kod wygaśnie automatycznie za ' . $ttlMinutes . ' minut.',
+        'code_note' => tr(
+            'Kod wygaśnie automatycznie za :minutes minut.',
+            'This code will expire automatically in :minutes minutes.',
+            ['minutes' => $ttlMinutes]
+        ),
         'security_paragraphs' => [
-            'Jeśli nie wykonywałeś/aś tej czynności, możesz bezpiecznie zignorować tę wiadomość. Bez wpisania tego kodu nikt nie uzyska dostępu do Twojego konta.',
+            tr(
+                'Jeśli nie wykonywałeś/aś tej czynności, możesz bezpiecznie zignorować tę wiadomość. Bez wpisania tego kodu nikt nie uzyska dostępu do Twojego konta.',
+                'If you did not request this, you can safely ignore this email. Nobody can access your account without entering this code.'
+            ),
         ],
-        'footer_link_label' => 'Otwórz stronę weryfikacji e-maila',
+        'footer_link_label' => tr('Otwórz stronę weryfikacji e-maila', 'Open the email verification page'),
         'footer_link_url' => $verifyUrl,
         'has_logo' => $hasLogo,
     ]);
@@ -229,21 +254,38 @@ function build_password_reset_html(
     bool $hasLogo = true
 ): string {
     return render_moviematch_email_html([
-        'preheader' => 'Przywracanie hasła MovieMatch — kod: ' . $resetCode . ' (ważny ' . $ttlMinutes . ' min).',
-        'greeting' => 'Cześć ' . $username,
+        'preheader' => tr(
+            'Przywracanie hasła MovieMatch — kod: :code (ważny :minutes min).',
+            'MovieMatch password recovery — code: :code (valid for :minutes min).',
+            ['code' => $resetCode, 'minutes' => $ttlMinutes]
+        ),
+        'greeting' => tr('Cześć :username', 'Hi :username', ['username' => $username]),
         'lead_paragraphs' => [
-            'Otrzymaliśmy prośbę o zmianę hasła do Twojego konta MovieMatch.',
-            'Jeśli to Ty wysłałeś/aś tę prośbę, kliknij poniższy przycisk albo wpisz ręcznie jednorazowy kod na stronie resetowania hasła:',
+            tr(
+                'Otrzymaliśmy prośbę o zmianę hasła do Twojego konta MovieMatch.',
+                'We received a request to reset the password for your MovieMatch account.'
+            ),
+            tr(
+                'Jeśli to Ty wysłałeś/aś tę prośbę, kliknij poniższy przycisk albo wpisz ręcznie jednorazowy kod na stronie resetowania hasła:',
+                'If you made this request, click the button below or manually enter this one-time code on the password reset page:'
+            ),
         ],
-        'code_label' => 'Jednorazowy kod przywracania hasła',
+        'code_label' => tr('Jednorazowy kod przywracania hasła', 'One-time password reset code'),
         'code_value' => $resetCode,
-        'code_note' => 'Link oraz kod są ważne przez ' . $ttlMinutes . ' minut i działają tylko raz.',
-        'cta_label' => 'Ustaw nowe hasło',
+        'code_note' => tr(
+            'Link oraz kod są ważne przez :minutes minut i działają tylko raz.',
+            'The link and code are valid for :minutes minutes and can only be used once.',
+            ['minutes' => $ttlMinutes]
+        ),
+        'cta_label' => tr('Ustaw nowe hasło', 'Set new password'),
         'cta_url' => $resetUrl,
         'security_paragraphs' => [
-            'Jeśli nie prosiłeś/aś o zresetowanie hasła, zignoruj tę wiadomość — Twoje obecne hasło pozostaje bez zmian i nikt nie ma dostępu do Twojego konta.',
+            tr(
+                'Jeśli nie prosiłeś/aś o zresetowanie hasła, zignoruj tę wiadomość — Twoje obecne hasło pozostaje bez zmian i nikt nie ma dostępu do Twojego konta.',
+                'If you did not request a password reset, you can ignore this email — your current password remains unchanged and nobody has access to your account.'
+            ),
         ],
-        'footer_link_label' => 'Przejdź do formularza zmiany hasła',
+        'footer_link_label' => tr('Przejdź do formularza zmiany hasła', 'Go to the password reset form'),
         'footer_link_url' => $resetUrl,
         'has_logo' => $hasLogo,
     ]);

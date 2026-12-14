@@ -12,6 +12,17 @@
     return;
   }
 
+  const tr = typeof window.mmTr === "function"
+    ? window.mmTr
+    : (pl, _en, params) => {
+        if (!params) return pl;
+        let text = pl;
+        for (const [k, v] of Object.entries(params)) text = text.replaceAll(`:${k}`, String(v));
+        return text;
+      };
+  const activeLocale = typeof window.mmLocale === "function" ? window.mmLocale() : "pl-PL";
+  const isEn = typeof window.mmIsEn === "function" ? window.mmIsEn() : false;
+
   const apiUrl = typeof config.apiUrl === "string" && config.apiUrl ? config.apiUrl : "api/daily_game.php";
   const csrfToken = typeof config.csrfToken === "string" ? config.csrfToken : "";
   let activeMode = config.initialMode === "loldle" ? "loldle" : "context";
@@ -106,8 +117,19 @@
     return Math.round(Math.max(5, Math.min(98, 5 + ratio * 93)));
   }
 
-  function formatDatePl(isoDate) {
+  function formatPuzzleDate(isoDate) {
     if (typeof isoDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || "";
+    if (isEn) {
+      const parsed = new Date(`${isoDate}T00:00:00Z`);
+      if (Number.isFinite(parsed.getTime())) {
+        return new Intl.DateTimeFormat(activeLocale, {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          timeZone: "UTC",
+        }).format(parsed);
+      }
+    }
     const [year, month, day] = isoDate.split("-");
     return `${day}.${month}.${year}`;
   }
@@ -137,8 +159,14 @@
 
     if (modeSubtitle) {
       modeSubtitle.textContent = isLoldle
-        ? "Zgadnij tajny film w stylu LoLdle — porównuj rok, gatunki, reżysera, obsadę, czas i ocenę!"
-        : "Zgadnij tajny film po bliskości kontekstowej wektorów — im bliżej #1, tym cieplej!";
+        ? tr(
+            "Zgadnij tajny film w stylu LoLdle — porównuj rok, gatunki, reżysera, obsadę, czas i ocenę!",
+            "Guess the secret movie LoLdle-style — compare year, genres, director, cast, runtime, and rating!",
+          )
+        : tr(
+            "Zgadnij tajny film po bliskości kontekstowej wektorów — im bliżej #1, tym cieplej!",
+            "Guess the secret movie by semantic similarity — the closer to #1, the warmer you get!",
+          );
     }
 
     if (rulesContextBody) rulesContextBody.hidden = isLoldle;
@@ -146,14 +174,20 @@
 
     if (giveUpDesc) {
       giveUpDesc.textContent = isLoldle
-        ? "Odkryjemy dzisiejszy tajny film w trybie Atrybuty (LoLdle). Tej rozgrywki nie będzie już można kontynuować."
-        : "Odkryjemy tajny film dnia oraz 10 najbliższych mu tytułów. Dzisiejszej rozgrywki nie będzie już można kontynuować.";
+        ? tr(
+            "Odkryjemy dzisiejszy tajny film w trybie Atrybuty (LoLdle). Tej rozgrywki nie będzie już można kontynuować.",
+            "We'll reveal today's secret movie in Attributes (LoLdle) mode. You won't be able to continue today's round.",
+          )
+        : tr(
+            "Odkryjemy tajny film dnia oraz 10 najbliższych mu tytułów. Dzisiejszej rozgrywki nie będzie już można kontynuować.",
+            "We'll reveal today's secret movie and its 10 closest titles. You won't be able to continue today's round.",
+          );
     }
 
     if (statsHeading) {
       statsHeading.textContent = isLoldle
-        ? "Twoje statystyki — Atrybuty (LoLdle)"
-        : "Twoje statystyki — Kontekst";
+        ? tr("Twoje statystyki — Atrybuty (LoLdle)", "Your stats — Attributes (LoLdle)")
+        : tr("Twoje statystyki — Kontekst", "Your stats — Context");
     }
   }
 
@@ -246,7 +280,7 @@
     if (item.is_hint) {
       const hintBadge = document.createElement("span");
       hintBadge.className = "rounded-full border border-accent/40 bg-selected px-2 py-0.5 text-[0.6875rem] font-semibold text-focus";
-      hintBadge.textContent = "Podpowiedź";
+      hintBadge.textContent = tr("Podpowiedź", "Hint");
       titleLine.append(hintBadge);
     }
 
@@ -271,12 +305,16 @@
   }
 
   function statusAriaWord(status, direction) {
-    let base = "nieznane";
-    if (status === "correct") base = "trafione";
-    else if (status === "partial") base = "częściowo lub blisko";
-    else if (status === "wrong") base = "źle";
-    if (direction === "higher") return `${base}, szukany film ma wyższą wartość`;
-    if (direction === "lower") return `${base}, szukany film ma niższą wartość`;
+    let base = tr("nieznane", "unknown");
+    if (status === "correct") base = tr("trafione", "correct");
+    else if (status === "partial") base = tr("częściowo lub blisko", "partial or close");
+    else if (status === "wrong") base = tr("źle", "wrong");
+    if (direction === "higher") {
+      return tr(":base, szukany film ma wyższą wartość", ":base, target movie has a higher value", { base });
+    }
+    if (direction === "lower") {
+      return tr(":base, szukany film ma niższą wartość", ":base, target movie has a lower value", { base });
+    }
     return base;
   }
 
@@ -383,7 +421,9 @@
 
     const attemptMeta = document.createElement("p");
     attemptMeta.className = "mt-0.5 text-[11px] text-muted";
-    attemptMeta.textContent = item.is_exact ? `Próba #${item.attempt_order} · Trafiony!` : `Próba #${item.attempt_order}`;
+    attemptMeta.textContent = item.is_exact
+      ? tr("Próba #:n · Trafiony!", "Attempt #:n · Correct!", { n: item.attempt_order })
+      : tr("Próba #:n", "Attempt #:n", { n: item.attempt_order });
     titleBox.append(attemptMeta);
 
     movieCell.append(thumbWrap, titleBox);
@@ -394,12 +434,12 @@
     const comp = item.comparison || {};
 
     attrsWrap.append(
-      buildLoldleCell("Rok", comp.year),
-      buildLoldleCell("Gatunki", comp.genres, { isList: true }),
-      buildLoldleCell("Reżyser", comp.director, { isList: true }),
-      buildLoldleCell("Obsada", comp.actors, { isList: true }),
-      buildLoldleCell("Czas", comp.runtime),
-      buildLoldleCell("Ocena", comp.rating),
+      buildLoldleCell(tr("Rok", "Year"), comp.year),
+      buildLoldleCell(tr("Gatunki", "Genres"), comp.genres, { isList: true }),
+      buildLoldleCell(tr("Reżyser", "Director"), comp.director, { isList: true }),
+      buildLoldleCell(tr("Obsada", "Cast"), comp.actors, { isList: true }),
+      buildLoldleCell(tr("Czas", "Runtime"), comp.runtime),
+      buildLoldleCell(tr("Ocena", "Rating"), comp.rating),
     );
 
     li.append(movieCell, attrsWrap);
@@ -425,10 +465,18 @@
     const rh = String(Math.floor(remainingSec / 3600)).padStart(2, "0");
     const rm = String(Math.floor((remainingSec % 3600) / 60)).padStart(2, "0");
     const rs = String(remainingSec % 60).padStart(2, "0");
-    countdownEl.textContent = `Następny film za ${rh}:${rm}:${rs}`;
+    countdownEl.textContent = tr("Następny film za :time", "Next movie in :time", {
+      time: `${rh}:${rm}:${rs}`,
+    });
   }
 
   function buildShareText(currentState) {
+    const attempts = Number(currentState.attempts_count || 0);
+    const hints = Number(currentState.hints_count || 0);
+    const hintsSuffix = hints > 0
+      ? tr(" (:h podpow.)", hints === 1 ? " (1 hint)" : " (:h hints)", { h: hints })
+      : "";
+
     if (currentState.mode === "loldle") {
       const guesses = Array.isArray(currentState.guesses) ? [...currentState.guesses].reverse() : [];
       const toSquare = (st) => {
@@ -447,10 +495,22 @@
           toSquare(c.rating?.status),
         ].join("");
       });
-      const header = `🎬 MovieMatch — Film dnia (Atrybuty) #${currentState.puzzle_number}`;
+      const header = tr(
+        "🎬 MovieMatch — Film dnia (Atrybuty) #:n",
+        "🎬 MovieMatch — Daily Movie (Attributes) #:n",
+        { n: currentState.puzzle_number },
+      );
       const resultLine = currentState.status === "won"
-        ? `Odgadnięto w ${currentState.attempts_count} próbach${currentState.hints_count > 0 ? ` (${currentState.hints_count} podpow.)` : ""}!`
-        : `Poddano po ${currentState.attempts_count} próbach.`;
+        ? tr(
+            attempts === 1 ? "Odgadnięto w 1 próbie:hints!" : "Odgadnięto w :a próbach:hints!",
+            attempts === 1 ? "Guessed in 1 attempt:hints!" : "Guessed in :a attempts:hints!",
+            { a: attempts, hints: hintsSuffix },
+          )
+        : tr(
+            attempts === 1 ? "Poddano po 1 próbie." : "Poddano po :a próbach.",
+            attempts === 1 ? "Gave up after 1 attempt." : "Gave up after :a attempts.",
+            { a: attempts },
+          );
       return rows.length > 0 ? `${header}\n${resultLine}\n${rows.join("\n")}` : `${header}\n${resultLine}`;
     }
 
@@ -464,10 +524,23 @@
       else red += 1;
     }
 
-    const header = `🎬 MovieMatch — Film dnia (Kontekst) #${currentState.puzzle_number}`;
+    const header = tr(
+      "🎬 MovieMatch — Film dnia (Kontekst) #:n",
+      "🎬 MovieMatch — Daily Movie (Context) #:n",
+      { n: currentState.puzzle_number },
+    );
+    const bestLabel = currentState.best_rank ? `#${currentState.best_rank}` : "—";
     const resultLine = currentState.status === "won"
-      ? `Odgadnięto w ${currentState.attempts_count} próbach${currentState.hints_count > 0 ? ` (${currentState.hints_count} podpow.)` : ""}!`
-      : `Poddano po ${currentState.attempts_count} próbach (najlepszy: ${currentState.best_rank ? `#${currentState.best_rank}` : "—"}).`;
+      ? tr(
+          attempts === 1 ? "Odgadnięto w 1 próbie:hints!" : "Odgadnięto w :a próbach:hints!",
+          attempts === 1 ? "Guessed in 1 attempt:hints!" : "Guessed in :a attempts:hints!",
+          { a: attempts, hints: hintsSuffix },
+        )
+      : tr(
+          attempts === 1 ? "Poddano po 1 próbie (najlepszy: :best)." : "Poddano po :a próbach (najlepszy: :best).",
+          attempts === 1 ? "Gave up after 1 attempt (best: :best)." : "Gave up after :a attempts (best: :best).",
+          { a: attempts, best: bestLabel },
+        );
 
     const barsLine = `🟩 ${green}   🟨 ${yellow}   🟥 ${red}`;
     return `${header}\n${resultLine}\n${barsLine}`;
@@ -488,7 +561,7 @@
       card.className = "card-surface rounded-xl border-accent/45 px-4 py-3 text-sm";
       const label = document.createElement("p");
       label.className = "text-xs font-bold tracking-wide text-accent uppercase";
-      label.textContent = String(h.label || "Podpowiedź");
+      label.textContent = String(h.label || tr("Podpowiedź", "Hint"));
       const text = document.createElement("p");
       text.className = "mt-1 leading-6 text-ink";
       text.textContent = String(h.text || "");
@@ -513,7 +586,7 @@
     const isLoldle = activeMode === "loldle";
     const isPlaying = state.status === "playing";
 
-    puzzleBadge.textContent = `#${state.puzzle_number} · ${formatDatePl(state.puzzle_date)}`;
+    puzzleBadge.textContent = `#${state.puzzle_number} · ${formatPuzzleDate(state.puzzle_date)}`;
     puzzleBadge.hidden = false;
 
     attemptsEl.textContent = String(state.attempts_count ?? 0);
@@ -522,14 +595,16 @@
       const curH = Number(state.hints_count ?? 0);
       hintsEl.textContent = `${curH} / ${maxH}`;
       if (hintBtn) {
-        hintBtn.textContent = curH >= maxH ? `Podpowiedzi (${curH}/${maxH})` : `Podpowiedź (${curH}/${maxH})`;
+        hintBtn.textContent = curH >= maxH
+          ? tr("Podpowiedzi (:cur/:max)", "Hints (:cur/:max)", { cur: curH, max: maxH })
+          : tr("Podpowiedź (:cur/:max)", "Hint (:cur/:max)", { cur: curH, max: maxH });
         hintBtn.disabled = busy || curH >= maxH;
       }
       bestWrap.hidden = true;
     } else {
       hintsEl.textContent = String(state.hints_count ?? 0);
       if (hintBtn) {
-        hintBtn.textContent = "Podpowiedź";
+        hintBtn.textContent = tr("Podpowiedź", "Hint");
         hintBtn.disabled = busy;
       }
       if (typeof state.best_rank === "number" && state.best_rank > 0) {
@@ -544,7 +619,10 @@
     inputSection.hidden = !isPlaying;
 
     if (!isLoldle && !state.ml_available && isPlaying) {
-      errorEl.textContent = "Mikroserwis ML jest chwilowo niedostępny — tryb Kontekst wymaga silnika wektorowego. Możesz bez problemu zagrać w tryb Atrybuty (LoLdle)!";
+      errorEl.textContent = tr(
+        "Mikroserwis ML jest chwilowo niedostępny — tryb Kontekst wymaga silnika wektorowego. Możesz bez problemu zagrać w tryb Atrybuty (LoLdle)!",
+        "The ML microservice is temporarily unavailable — Context mode requires the vector engine. You can still play Attributes (LoLdle) mode!",
+      );
     }
 
     if (isLoldle) {
@@ -556,7 +634,10 @@
       renderLoldleHints(state.unlocked_hints);
 
       if (state.already_guessed) {
-        noticeEl.textContent = "Ten film był już sprawdzony w dzisiejszej grze.";
+        noticeEl.textContent = tr(
+          "Ten film był już sprawdzony w dzisiejszej grze.",
+          "You've already guessed this movie today.",
+        );
       }
 
       const guesses = Array.isArray(state.guesses) ? state.guesses : [];
@@ -582,8 +663,8 @@
 
       if (state.last_guess) {
         latestLabel.textContent = state.already_guessed
-          ? "Ten film był już sprawdzony"
-          : (state.last_guess.is_hint ? "Otrzymana podpowiedź" : "Ostatni strzał");
+          ? tr("Ten film był już sprawdzony", "Already guessed")
+          : (state.last_guess.is_hint ? tr("Otrzymana podpowiedź", "Hint received") : tr("Ostatni strzał", "Latest guess"));
         latestSlot.replaceChildren(
           buildGuessRow(state.last_guess, state.total_movies, { highlight: true, linkTitle: !isPlaying }),
         );
@@ -595,7 +676,10 @@
 
       const guesses = Array.isArray(state.guesses) ? state.guesses : [];
       if (guesses.length > 0) {
-        totalHintEl.textContent = `Baza: ${Number(state.total_movies || 8243).toLocaleString("pl-PL")} filmów`;
+        const totalFormatted = typeof window.mmFormatNumber === "function"
+          ? window.mmFormatNumber(state.total_movies || 8243)
+          : Number(state.total_movies || 8243).toLocaleString(activeLocale);
+        totalHintEl.textContent = tr("Baza: :count filmów", "Database: :count movies", { count: totalFormatted });
         const fragment = document.createDocumentFragment();
         for (const guess of guesses) {
           const li = document.createElement("li");
@@ -614,22 +698,29 @@
     // Karta wygranej / poddania
     if (!isPlaying && state.solution) {
       const sol = state.solution;
+      const attempts = Number(state.attempts_count || 0);
       solutionHeading.textContent = state.status === "won"
-        ? `Brawo! Odgadłeś w ${state.attempts_count} próbach!`
-        : "Tajny film dnia to:";
+        ? tr(
+            attempts === 1 ? "Brawo! Odgadłeś w 1 próbie!" : "Brawo! Odgadłeś w :n próbach!",
+            attempts === 1 ? "Well done! Guessed in 1 attempt!" : "Well done! Guessed in :n attempts!",
+            { n: attempts },
+          )
+        : tr("Tajny film dnia to:", "Today's secret movie is:");
       solutionHeading.classList.toggle("text-match", state.status === "won");
       solutionTitle.textContent = sol.title;
       solutionMeta.textContent = sol.meta || "";
       solutionMeta.hidden = !sol.meta;
 
       if (sol.director) {
-        solutionDirector.textContent = `Reżyseria: ${sol.director}`;
+        solutionDirector.textContent = tr("Reżyseria: :director", "Directed by: :director", {
+          director: sol.director,
+        });
         solutionDirector.hidden = false;
       } else {
         solutionDirector.hidden = true;
       }
 
-      solutionOverview.textContent = sol.overview || "Brak opisu dla tego filmu.";
+      solutionOverview.textContent = sol.overview || tr("Brak opisu dla tego filmu.", "No overview available for this movie.");
       solutionLink.href = sol.details_url || `movie.php?id=${sol.id}`;
 
       if (switchOtherBtn) {
@@ -637,8 +728,8 @@
         const otherStatus = state.modes_status ? state.modes_status[otherMode] : "playing";
         if (otherStatus === "playing") {
           switchOtherBtn.textContent = otherMode === "loldle"
-            ? "Zagraj w tryb Atrybuty (LoLdle)"
-            : "Zagraj w tryb Kontekst";
+            ? tr("Zagraj w tryb Atrybuty (LoLdle)", "Play Attributes (LoLdle) mode")
+            : tr("Zagraj w tryb Kontekst", "Play Context mode");
           switchOtherBtn.dataset.switchTarget = otherMode;
           switchOtherBtn.hidden = false;
         } else {
@@ -700,7 +791,7 @@
     });
     const data = await response.json().catch(() => null);
     if (!response.ok || !data || data.ok !== true) {
-      throw new Error(data?.error || "Nie udało się połączyć z serwerem gry.");
+      throw new Error(data?.error || tr("Nie udało się połączyć z serwerem gry.", "Could not connect to the game server."));
     }
     return data;
   }
@@ -719,7 +810,9 @@
     });
     const data = await response.json().catch(() => null);
     if (!response.ok || !data || data.ok !== true) {
-      throw new Error(data?.error || "Nie udało się zapisać ruchu. Spróbuj ponownie.");
+      throw new Error(
+        data?.error || tr("Nie udało się zapisać ruchu. Spróbuj ponownie.", "Could not save your move. Please try again."),
+      );
     }
     return data;
   }
@@ -761,7 +854,7 @@
     if (!movies.length) {
       const emptyLi = document.createElement("li");
       emptyLi.className = "px-3.5 py-3 text-sm text-muted";
-      emptyLi.textContent = "Nie znaleziono pasującego filmu.";
+      emptyLi.textContent = tr("Nie znaleziono pasującego filmu.", "No matching movie found.");
       dropdown.append(emptyLi);
       suggestions = [];
       dropdown.hidden = false;
@@ -798,6 +891,13 @@
       const titleSpan = document.createElement("span");
       titleSpan.className = "min-w-0 flex-1 font-medium text-ink wrap-anywhere";
       titleSpan.textContent = movie.title;
+      const altTitle = typeof movie.alt_title === "string" ? movie.alt_title.trim() : "";
+      if (altTitle && altTitle.toLowerCase() !== String(movie.title || "").trim().toLowerCase()) {
+        const altSpan = document.createElement("span");
+        altSpan.className = "ml-1.5 text-xs font-normal text-muted";
+        altSpan.textContent = `· ${altTitle}`;
+        titleSpan.append(altSpan);
+      }
 
       li.append(thumbWrap, titleSpan);
 
@@ -892,7 +992,10 @@
       const nextState = await apiPost({ action: "hint" });
       renderState(nextState);
       if (activeMode === "loldle") {
-        noticeEl.textContent = `Odblokowano podpowiedź ${nextState.hints_count}/${nextState.max_hints}.`;
+        noticeEl.textContent = tr("Odblokowano podpowiedź :cur/:max.", "Unlocked hint :cur/:max.", {
+          cur: nextState.hints_count,
+          max: nextState.max_hints,
+        });
       }
       input.focus({ preventScroll: true });
     } catch (error) {
@@ -1041,7 +1144,10 @@
     const text = buildShareText(state);
     try {
       await navigator.clipboard.writeText(text);
-      noticeEl.textContent = "Skopiowano wynik do schowka! Możesz go wkleić na czat.";
+      noticeEl.textContent = tr(
+        "Skopiowano wynik do schowka! Możesz go wkleić na czat.",
+        "Result copied to clipboard! Ready to paste and share.",
+      );
     } catch {
       noticeEl.textContent = text;
     }

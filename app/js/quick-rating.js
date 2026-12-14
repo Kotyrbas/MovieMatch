@@ -17,7 +17,16 @@
     return;
   }
 
-  const ratingFormat = new Intl.NumberFormat("pl-PL", {
+  const tr = typeof window.mmTr === "function"
+    ? window.mmTr
+    : (pl, _en, params) => {
+        if (!params) return pl;
+        let text = pl;
+        for (const [k, v] of Object.entries(params)) text = text.replaceAll(`:${k}`, String(v));
+        return text;
+      };
+  const activeLocale = typeof window.mmLocale === "function" ? window.mmLocale() : "pl-PL";
+  const ratingFormat = new Intl.NumberFormat(activeLocale, {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   });
@@ -54,11 +63,16 @@
     const entered = numberInput.value.trim();
     const value = Number(entered.replace(",", "."));
     if (!entered) {
-      showError("Wpisz ocenę.");
+      showError(tr("Wpisz ocenę.", "Enter a rating."));
       return null;
     }
     if (!/^\d+(?:[.,]\d)?$/.test(entered) || value < 1 || value > 10) {
-      showError("Wpisz ocenę od 1,0 do 10,0 z dokładnością do 0,1.");
+      showError(
+        tr(
+          "Wpisz ocenę od 1,0 do 10,0 z dokładnością do 0,1.",
+          "Enter a rating from 1.0 to 10.0 in 0.1 increments.",
+        ),
+      );
       return null;
     }
     syncRange(value);
@@ -106,11 +120,11 @@
         btn.dataset.userRating = Number(numericRating).toFixed(1);
         const label = btn.querySelector("[data-quick-rate-label]");
         if (label) {
-          label.textContent = "Zmień ocenę";
+          label.textContent = tr("Zmień ocenę", "Edit rating");
         }
         const mTitle = btn.dataset.movieTitle || activeMovieTitle;
         if (mTitle) {
-          btn.setAttribute("aria-label", `Zmień ocenę filmu: ${mTitle}`);
+          btn.setAttribute("aria-label", tr("Zmień ocenę filmu: :title", "Edit rating for: :title", { title: mTitle }));
         }
       }
     }
@@ -132,7 +146,7 @@
     const hasExisting = Number.isFinite(existing) && existing >= 1 && existing <= 10;
 
     movieIdInput.value = movieId;
-    if (titleEl) titleEl.textContent = hasExisting ? "Zmień ocenę" : "Oceń film";
+    if (titleEl) titleEl.textContent = hasExisting ? tr("Zmień ocenę", "Edit rating") : tr("Oceń film", "Rate movie");
     if (movieTitleEl) movieTitleEl.textContent = activeMovieTitle;
     if (reviewInput) reviewInput.value = "";
 
@@ -205,7 +219,7 @@
 
     saveRequest = new AbortController();
     setBusy(true);
-    setStatus("Zapisywanie oceny…", "muted");
+    setStatus(tr("Zapisywanie oceny…", "Saving rating…"), "muted");
 
     try {
       const response = await fetch(form.getAttribute("action") || "rate_movie.php", {
@@ -228,7 +242,10 @@
       }
 
       if (!response.ok || !data?.ok) {
-        setStatus(data?.error || "Nie udało się zapisać oceny. Spróbuj ponownie.", "error");
+        setStatus(
+          data?.error || tr("Nie udało się zapisać oceny. Spróbuj ponownie.", "Could not save rating. Please try again."),
+          "error",
+        );
         return;
       }
 
@@ -246,7 +263,7 @@
       closeDialog();
     } catch (err) {
       if (err && err.name === "AbortError") return;
-      setStatus("Nie udało się połączyć z serwerem. Spróbuj ponownie.", "error");
+      setStatus(tr("Nie udało się połączyć z serwerem. Spróbuj ponownie.", "Could not connect to the server. Please try again."), "error");
     } finally {
       saveRequest = null;
       setBusy(false);

@@ -58,7 +58,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = (string) ($_POST['password'] ?? '');
 
     if (!verify_csrf($csrf)) {
-        $statusMessage = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+        $statusMessage = tr(
+            'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.',
+            'Your form session has expired. Refresh the page and try again.'
+        );
         $statusTone = 'error';
         if (wants_json()) {
             json_response([
@@ -79,7 +82,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$ipLimit['allowed'] || !$accountLimit['allowed']) {
             $retryAfter = max($ipLimit['retry_after'], $accountLimit['retry_after']);
             header('Retry-After: ' . $retryAfter);
-            $statusMessage = 'Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za ' . format_retry_after_pl($retryAfter) . '.';
+            $statusMessage = tr(
+                'Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za :time.',
+                'Too many failed login attempts. Please try again in :time.',
+                ['time' => format_retry_after_pl($retryAfter)]
+            );
             $statusTone = 'error';
             if (wants_json()) {
                 json_response([
@@ -91,10 +98,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         } else {
             if ($identifier === '') {
-                $errors['identifier'] = 'Podaj e-mail lub nazwę użytkownika.';
+                $errors['identifier'] = tr('Podaj e-mail lub nazwę użytkownika.', 'Enter your email or username.');
             }
             if ($password === '') {
-                $errors['password'] = 'Podaj hasło.';
+                $errors['password'] = tr('Podaj hasło.', 'Enter your password.');
             }
 
             $botCheck = verify_bot_protection('login', $_POST, 0);
@@ -110,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($hasFieldErrors) {
                 if ($statusMessage === '') {
-                    $statusMessage = 'Sprawdź oznaczone pola.';
+                    $statusMessage = tr('Sprawdź oznaczone pola.', 'Please check the highlighted fields.');
                 }
                 $statusTone = 'error';
                 if (wants_json()) {
@@ -153,11 +160,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     if (!empty($issue['dev_code'])) {
                                         set_flash('verify_dev_code', (string) $issue['dev_code']);
                                     }
-                                    $verifyNotice = 'Twoje konto wymaga weryfikacji adresu e-mail. Wysłaliśmy nowy kod (XXXX-XXXX) na adres '
-                                        . mask_email_address($verState['email']) . '.';
+                                    $verifyNotice = tr(
+                                        'Twoje konto wymaga weryfikacji adresu e-mail. Wysłaliśmy nowy kod (XXXX-XXXX) na adres :email.',
+                                        'Your account requires email verification. We have sent a new code (XXXX-XXXX) to :email.',
+                                        ['email' => mask_email_address($verState['email'])]
+                                    );
                                 } else {
-                                    $verifyNotice = 'Twoje konto wymaga weryfikacji adresu e-mail. Wpisz kod XXXX-XXXX wysłany na adres '
-                                        . mask_email_address($verState['email']) . ' lub wyślij nowy.';
+                                    $verifyNotice = tr(
+                                        'Twoje konto wymaga weryfikacji adresu e-mail. Wpisz kod XXXX-XXXX wysłany na adres :email lub wyślij nowy.',
+                                        'Your account requires email verification. Enter the XXXX-XXXX code sent to :email or request a new one.',
+                                        ['email' => mask_email_address($verState['email'])]
+                                    );
                                 }
 
                                 set_flash('verify_notice', $verifyNotice);
@@ -203,7 +216,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     rate_limit_hit('login_account', $loginKey, 5, 900);
 
                     // Ogólny komunikat — nie zdradzamy, czy konto istnieje.
-                    $statusMessage = 'Nieprawidłowy login lub hasło.';
+                    $statusMessage = tr('Nieprawidłowy login lub hasło.', 'Invalid login or password.');
                     $statusTone = 'error';
                     if (wants_json()) {
                         json_response([
@@ -214,7 +227,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 } catch (PDOException $exception) {
                     error_log('MovieMatch login.php DB error: ' . $exception->getMessage());
-                    $statusMessage = 'Nie udało się zalogować. Spróbuj ponownie za chwilę.';
+                    $statusMessage = tr(
+                        'Nie udało się zalogować. Spróbuj ponownie za chwilę.',
+                        'Unable to sign in right now. Please try again in a moment.'
+                    );
                     $statusTone = 'error';
                     if (wants_json()) {
                         json_response([
@@ -235,13 +251,13 @@ $statusClass = match ($statusTone) {
     default => 'text-muted',
 };
 
-$pageTitle = 'Zaloguj się — MovieMatch';
+$pageTitle = tr('Zaloguj się — MovieMatch', 'Sign in — MovieMatch');
 $authExtraScripts = ['js/captcha.js'];
 $authScript = 'js/login.js';
 require __DIR__ . '/templates/auth_header.php';
 ?>
     <section aria-labelledby="login-title" class="card-surface auth-card">
-      <h1 id="login-title" class="auth-title">Zaloguj się</h1>
+      <h1 id="login-title" class="auth-title"><?= e(tr('Zaloguj się', 'Sign in')) ?></h1>
 
       <form id="login-form" action="login.php" method="post" data-php-form="true" novalidate class="mt-7 grid gap-4 md:mt-8">
         <?= csrf_field() ?>
@@ -250,7 +266,7 @@ require __DIR__ . '/templates/auth_header.php';
         <?php endif; ?>
 
         <div>
-          <label for="login-identifier" class="mb-2 block text-base leading-6 text-muted">E-mail lub nazwa użytkownika</label>
+          <label for="login-identifier" class="mb-2 block text-base leading-6 text-muted"><?= e(tr('E-mail lub nazwa użytkownika', 'Email or username')) ?></label>
           <input
             id="login-identifier"
             class="auth-input"
@@ -269,7 +285,7 @@ require __DIR__ . '/templates/auth_header.php';
         </div>
 
         <div>
-          <label for="login-password" class="mb-2 block text-base leading-6 text-muted">Hasło</label>
+          <label for="login-password" class="mb-2 block text-base leading-6 text-muted"><?= e(tr('Hasło', 'Password')) ?></label>
           <input
             id="login-password"
             class="auth-input"
@@ -285,16 +301,16 @@ require __DIR__ . '/templates/auth_header.php';
 
         <?= render_bot_protection_widget('login', $errors['captcha']) ?>
 
-        <button type="submit" class="action action-primary mt-8 w-full min-h-12 text-lg md:mt-4 md:min-h-14">Zaloguj się</button>
+        <button type="submit" class="action action-primary mt-8 w-full min-h-12 text-lg md:mt-4 md:min-h-14"><?= e(tr('Zaloguj się', 'Sign in')) ?></button>
       </form>
 
       <p id="login-status" role="status" class="mt-4 text-sm leading-5 <?= e($statusClass) ?> empty:sr-only"><?= e($statusMessage) ?></p>
       <div class="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-        <a href="forgot_password.php" class="auth-alternate">Nie pamiętasz hasła?</a>
-        <a href="register.php" class="auth-alternate">Załóż konto</a>
+        <a href="forgot_password.php" class="auth-alternate"><?= e(tr('Nie pamiętasz hasła?', 'Forgot your password?')) ?></a>
+        <a href="register.php" class="auth-alternate"><?= e(tr('Załóż konto', 'Create account')) ?></a>
       </div>
       <div class="mt-1 flex justify-center">
-        <a href="verify_email.php" class="text-sm text-muted underline underline-offset-4 hover:text-accent">Mam kod weryfikacyjny e-mail</a>
+        <a href="verify_email.php" class="text-sm text-muted underline underline-offset-4 hover:text-accent"><?= e(tr('Mam kod weryfikacyjny e-mail', 'I have an email verification code')) ?></a>
       </div>
     </section>
 <?php

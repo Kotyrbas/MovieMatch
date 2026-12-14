@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/i18n.php';
 
 /**
  * Zwraca listę znanych domen tymczasowej poczty (disposable / burner email).
@@ -211,53 +212,75 @@ function validate_registration_email(string $email, bool $checkDns = true): ?str
 {
     $trimmed = trim($email);
     if ($trimmed === '') {
-        return 'Podaj adres e-mail.';
+        return tr('Podaj adres e-mail.', 'Enter your email address.');
     }
 
     if (strlen($trimmed) > 255 || filter_var($trimmed, FILTER_VALIDATE_EMAIL) === false) {
-        return 'Podaj adres e-mail w poprawnym formacie, np. adres@example.com.';
+        return tr(
+            'Podaj adres e-mail w poprawnym formacie, np. adres@example.com.',
+            'Enter a valid email address, e.g. you@example.com.'
+        );
     }
 
     $atPos = strrpos($trimmed, '@');
     if ($atPos === false) {
-        return 'Podaj poprawny adres e-mail.';
+        return tr('Podaj poprawny adres e-mail.', 'Enter a valid email address.');
     }
 
     $localPart = substr($trimmed, 0, $atPos);
     $domain = strtolower(substr($trimmed, $atPos + 1));
 
     if ($localPart === '' || strlen($localPart) > 64 || strlen($domain) > 253 || !str_contains($domain, '.')) {
-        return 'Podaj adres e-mail w poprawnym formacie.';
+        return tr('Podaj adres e-mail w poprawnym formacie.', 'Enter an email address in a valid format.');
     }
 
     // Zarezerwowane końcówki RFC 2606 / lokalne
     $reservedTlds = ['.test', '.example', '.invalid', '.localhost', '.local', '.lan'];
     foreach ($reservedTlds as $tld) {
         if (str_ends_with($domain, $tld)) {
-            return 'Podaj prawdziwy adres e-mail — adresy testowe i lokalne nie są dozwolone.';
+            return tr(
+                'Podaj prawdziwy adres e-mail — adresy testowe i lokalne nie są dozwolone.',
+                'Enter a real email address — test and local addresses are not allowed.'
+            );
         }
     }
 
     // Domeny placeholderowe (example.com, fake.com, test.pl itp.)
     $reserved = get_reserved_fake_email_domains();
     if (isset($reserved[$domain])) {
-        return 'Podaj prawdziwy adres e-mail — domena ' . $domain . ' jest zablokowana jako adres testowy.';
+        return tr(
+            'Podaj prawdziwy adres e-mail — domena :domain jest zablokowana jako adres testowy.',
+            'Enter a real email address — the domain :domain is blocked as a test domain.',
+            ['domain' => $domain]
+        );
     }
 
     // Tymczasowe / jednorazowe skrzynki (10minutemail, tempmail, mailinator, yopmail...)
     if (is_disposable_email_domain($domain)) {
-        return 'Tymczasowe i jednorazowe adresy e-mail (np. ' . $domain . ') nie są dozwolone. Użyj swojej stałej skrzynki.';
+        return tr(
+            'Tymczasowe i jednorazowe adresy e-mail (np. :domain) nie są dozwolone. Użyj swojej stałej skrzynki.',
+            'Temporary and disposable email addresses (e.g. :domain) are not allowed. Please use your permanent email.',
+            ['domain' => $domain]
+        );
     }
 
     // Literówki w popularnych domenach (np. gamil.com -> gmail.com)
     $typoMap = get_email_domain_typo_map();
     if (isset($typoMap[$domain])) {
-        return 'Sprawdź pisownię adresu e-mail — czy chodziło Ci o @' . $typoMap[$domain] . '?';
+        return tr(
+            'Sprawdź pisownię adresu e-mail — czy chodziło Ci o @:suggestion?',
+            'Check your email spelling — did you mean @:suggestion?',
+            ['suggestion' => $typoMap[$domain]]
+        );
     }
 
     // Weryfikacja istnienia domeny pocztowej w DNS (MX / A)
     if ($checkDns && !email_domain_has_valid_dns($domain)) {
-        return 'Domena „' . $domain . '” nie istnieje lub nie obsługuje poczty e-mail. Sprawdź adres.';
+        return tr(
+            'Domena „:domain” nie istnieje lub nie obsługuje poczty e-mail. Sprawdź adres.',
+            'The domain ":domain" does not exist or does not accept email. Please check the address.',
+            ['domain' => $domain]
+        );
     }
 
     return null;

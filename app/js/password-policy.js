@@ -1,4 +1,12 @@
 (() => {
+  const tr = typeof window.mmTr === "function"
+    ? window.mmTr
+    : (pl, _en, params) => {
+        if (!params) return pl;
+        let text = pl;
+        for (const [k, v] of Object.entries(params)) text = text.replaceAll(`:${k}`, String(v));
+        return text;
+      };
   const LETTERS_RE = /\p{L}/gu;
   const DIGITS_RE = /[0-9]/g;
   const SPECIAL_RE = /[^\p{L}\p{N}\s]/gu;
@@ -29,19 +37,23 @@
     };
   }
 
-  function errorMessage(password, emptyMessage = "Podaj hasło.") {
+  function errorMessage(password, emptyMessage = tr("Podaj hasło.", "Enter a password.")) {
     const value = String(password || "");
     if (!value) return emptyMessage;
-    if (value.length > 128) return "Hasło jest zbyt długie (maksymalnie 128 znaków).";
+    if (value.length > 128) {
+      return tr("Hasło jest zbyt długie (maksymalnie 128 znaków).", "Password is too long (maximum 128 characters).");
+    }
 
     const result = evaluate(value);
     const missing = [];
-    if (!result.rules.letters) missing.push("min. 8 liter");
-    if (!result.rules.digits) missing.push("min. 1 cyfrę");
-    if (!result.rules.special) missing.push("min. 1 znak specjalny");
+    if (!result.rules.letters) missing.push(tr("min. 8 liter", "at least 8 letters"));
+    if (!result.rules.digits) missing.push(tr("min. 1 cyfrę", "at least 1 digit"));
+    if (!result.rules.special) missing.push(tr("min. 1 znak specjalny", "at least 1 special character"));
 
     if (missing.length > 0) {
-      return `Hasło musi zawierać: ${missing.join(", ")}.`;
+      return tr("Hasło musi zawierać: :list.", "Password must contain: :list.", {
+        list: missing.join(", "),
+      });
     }
     return "";
   }

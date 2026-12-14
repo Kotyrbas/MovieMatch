@@ -50,10 +50,10 @@ $httpStatus = 200;
 $canRetry = false;
 
 if ($rawId === null || (is_string($rawId) && trim($rawId) === '')) {
-    $stateMessage = 'Brakuje identyfikatora filmu. Wybierz film z katalogu.';
+    $stateMessage = tr('Brakuje identyfikatora filmu. Wybierz film z katalogu.', 'Movie ID is missing. Choose a movie from the catalog.');
     $httpStatus = 400;
 } elseif (!is_string($rawId) || !ctype_digit($rawId) || (int) $rawId <= 0) {
-    $stateMessage = 'Nieprawidłowy identyfikator filmu.';
+    $stateMessage = tr('Nieprawidłowy identyfikator filmu.', 'Invalid movie ID.');
     $httpStatus = 400;
 } else {
     $movieId = (int) $rawId;
@@ -61,12 +61,12 @@ if ($rawId === null || (is_string($rawId) && trim($rawId) === '')) {
         $pdo = get_db();
         $movie = fetch_movie_details($pdo, $movieId, $user !== null ? $user['id'] : null);
         if ($movie === null) {
-            $stateMessage = 'Nie znaleziono filmu.';
+            $stateMessage = tr('Nie znaleziono filmu.', 'Movie not found.');
             $httpStatus = 404;
         }
     } catch (PDOException $exception) {
         error_log('MovieMatch movie.php DB error: ' . $exception->getMessage());
-        $stateMessage = 'Nie udało się wczytać szczegółów filmu.';
+        $stateMessage = tr('Nie udało się wczytać szczegółów filmu.', 'Failed to load movie details.');
         $httpStatus = 500;
         $canRetry = true;
     }
@@ -136,7 +136,7 @@ if ($movie !== null) {
 $isJsonRequest = wants_json() || (isset($_GET['format']) && $_GET['format'] === 'json');
 if ($isJsonRequest) {
     if ($movie === null) {
-        json_response(['ok' => false, 'error' => $stateMessage ?? 'Nie znaleziono filmu.'], $httpStatus);
+        json_response(['ok' => false, 'error' => $stateMessage ?? tr('Nie znaleziono filmu.', 'Movie not found.')], $httpStatus);
     }
     json_response([
         'ok' => true,
@@ -157,7 +157,7 @@ $currentMovieUrl = $movie !== null
 $ratingFlashSuccess = get_flash('rating_success') ?? get_flash('watchlist_success');
 $ratingFlashError = get_flash('rating_error') ?? get_flash('watchlist_error');
 
-$pageTitle = $movie !== null ? $movie['title'] . ' — MovieMatch' : 'Szczegóły filmu — MovieMatch';
+$pageTitle = $movie !== null ? $movie['title'] . ' — MovieMatch' : tr('Szczegóły filmu — MovieMatch', 'Movie details — MovieMatch');
 $activeNav = 'movie';
 $searchQuery = $catalogQuery;
 $searchGenreIds = $catalogGenreIds;
@@ -185,13 +185,13 @@ if ($movie !== null && $user !== null) {
     <header class="flex items-start justify-between gap-3">
       <div class="min-w-0">
         <h2 id="rating-title" class="text-[1.625rem] leading-tight font-bold tracking-tight lg:text-[1.875rem]">
-          <?= $movie['user_rating'] !== null ? 'Edytuj ocenę' : 'Oceń film' ?>
+          <?= e($movie['user_rating'] !== null ? tr('Edytuj ocenę', 'Edit rating') : tr('Oceń film', 'Rate movie')) ?>
         </h2>
         <p id="rating-movie-title" class="mt-1.5 text-sm text-muted wrap-anywhere lg:text-[0.9375rem]">
           <?= e($movie['title']) ?>
         </p>
       </div>
-      <button id="rating-close" type="button" aria-label="Zamknij" class="grid size-11 shrink-0 place-items-center rounded-xl border border-control/60 bg-raised hover:bg-ink/8">
+      <button id="rating-close" type="button" aria-label="<?= e(tr('Zamknij', 'Close')) ?>" class="grid size-11 shrink-0 place-items-center rounded-xl border border-control/60 bg-raised hover:bg-ink/8">
         <svg class="icon size-[1.4375rem]" aria-hidden="true"><use href="#icon-close"/></svg>
       </button>
     </header>
@@ -201,7 +201,7 @@ if ($movie !== null && $user !== null) {
       <input type="hidden" name="movie_id" value="<?= e((string) $movie['id']) ?>">
       <input type="hidden" name="return_url" value="<?= e($currentMovieUrl) ?>">
 
-      <label for="rating-number" class="block font-semibold">Twoja ocena</label>
+      <label for="rating-number" class="block font-semibold"><?= e(tr('Twoja ocena', 'Your rating')) ?></label>
       <div class="mt-2 flex items-center gap-2.5">
         <input
           id="rating-number"
@@ -217,7 +217,7 @@ if ($movie !== null && $user !== null) {
         <span class="text-muted">/ 10</span>
       </div>
 
-      <label for="rating-range" class="sr-only">Ustaw ocenę od 1,0 do 10,0</label>
+      <label for="rating-range" class="sr-only"><?= e(tr('Ustaw ocenę od 1,0 do 10,0', 'Set rating from 1.0 to 10.0')) ?></label>
       <input
         id="rating-range"
         type="range"
@@ -228,16 +228,16 @@ if ($movie !== null && $user !== null) {
         style="--rating-fill: <?= e(number_format($fillPercent, 2, '.', '')) ?>%;"
         class="rating-range mt-3.5 block h-11 w-full cursor-pointer rounded-lg disabled:cursor-default"
       >
-      <div class="mt-1.5 flex justify-between px-2 text-sm text-muted" aria-hidden="true"><span>1,0</span><span>10,0</span></div>
+      <div class="mt-1.5 flex justify-between px-2 text-sm text-muted" aria-hidden="true"><span><?= e(tr('1,0', '1.0')) ?></span><span><?= e(tr('10,0', '10.0')) ?></span></div>
 
       <div class="mt-4">
-        <label for="rating-review-text" class="mb-1.5 block text-sm font-semibold">Twoja recenzja <span class="font-normal text-muted">(opcjonalnie)</span></label>
+        <label for="rating-review-text" class="mb-1.5 block text-sm font-semibold"><?= e(tr('Twoja recenzja', 'Your review')) ?> <span class="font-normal text-muted"><?= e(tr('(opcjonalnie)', '(optional)')) ?></span></label>
         <textarea
           id="rating-review-text"
           name="review_text"
           rows="3"
           maxlength="2000"
-          placeholder="Napisz kilka zdań o tym filmie..."
+          placeholder="<?= e(tr('Napisz kilka zdań o tym filmie...', 'Write a few sentences about this movie...')) ?>"
           class="block w-full rounded-xl border border-control bg-raised/80 px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/80"
         ><?= e((string) ($movie['user_review'] ?? '')) ?></textarea>
       </div>
@@ -246,8 +246,8 @@ if ($movie !== null && $user !== null) {
       <p id="rating-status" role="status" class="mt-3 text-sm leading-5 text-muted empty:sr-only"></p>
 
       <div class="mt-5 grid grid-cols-[1fr_1.3fr] gap-2.5 lg:mt-6 lg:gap-3">
-        <button id="rating-cancel" type="button" class="action action-outline min-h-12 px-2">Anuluj</button>
-        <button id="rating-save" type="submit" class="action action-primary min-h-12 px-2 transition-none disabled:bg-[#3f3857] disabled:bg-none disabled:text-focus">Zapisz ocenę</button>
+        <button id="rating-cancel" type="button" class="action action-outline min-h-12 px-2"><?= e(tr('Anuluj', 'Cancel')) ?></button>
+        <button id="rating-save" type="submit" class="action action-primary min-h-12 px-2 transition-none disabled:bg-[#3f3857] disabled:bg-none disabled:text-focus"><?= e(tr('Zapisz ocenę', 'Save rating')) ?></button>
       </div>
     </form>
   </dialog>
@@ -259,15 +259,15 @@ require __DIR__ . '/templates/header.php';
 ?>
     <a id="movie-back" href="<?= e($catalogReturnUrl) ?>" class="inline-flex min-h-11 items-center gap-1.5 rounded-lg text-[0.9375rem] font-semibold text-focus hover:underline">
       <svg class="icon size-[1.0625rem] rotate-180" aria-hidden="true"><use href="#icon-chevron"/></svg>
-      Wróć do katalogu
+      <?= e(tr('Wróć do katalogu', 'Back to catalog')) ?>
     </a>
 
     <?php if ($movie === null): ?>
       <section id="movie-state" aria-labelledby="movie-state-title" class="mt-4 lg:mt-5">
-        <h1 id="movie-state-title" tabindex="-1" class="app-title">Szczegóły filmu</h1>
-        <p id="movie-status" role="status" class="mt-2 text-muted"><?= e($stateMessage ?? 'Nie znaleziono filmu.') ?></p>
+        <h1 id="movie-state-title" tabindex="-1" class="app-title"><?= e(tr('Szczegóły filmu', 'Movie details')) ?></h1>
+        <p id="movie-status" role="status" class="mt-2 text-muted"><?= e($stateMessage ?? tr('Nie znaleziono filmu.', 'Movie not found.')) ?></p>
         <?php if ($canRetry): ?>
-          <a href="<?= e($currentMovieUrl) ?>" class="action action-outline mt-4">Spróbuj ponownie</a>
+          <a href="<?= e($currentMovieUrl) ?>" class="action action-outline mt-4"><?= e(tr('Spróbuj ponownie', 'Try again')) ?></a>
         <?php endif; ?>
       </section>
     <?php else: ?>
@@ -279,13 +279,13 @@ require __DIR__ . '/templates/header.php';
         <div class="card-surface relative mx-auto grid aspect-[2/3] w-full max-w-[16rem] min-w-0 place-items-center overflow-hidden rounded-[0.9375rem] sm:max-w-[18rem] lg:mx-0 lg:max-w-none lg:rounded-[1.125rem]">
           <div id="movie-poster-fallback" class="grid justify-items-center gap-2 text-sm text-muted" data-poster-fallback<?= $hasPoster ? ' hidden' : '' ?>>
             <svg class="icon size-9 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
-            Brak plakatu
+            <?= e(tr('Brak plakatu', 'No poster')) ?>
           </div>
           <?php if ($hasPoster): ?>
             <img
               id="movie-poster"
               src="<?= e($movie['poster']) ?>"
-              alt="<?= e('Plakat filmu ' . $movie['title']) ?>"
+              alt="<?= e(tr('Plakat filmu :title', 'Poster for :title', ['title' => $movie['title']])) ?>"
               width="320"
               height="480"
               class="movie-poster"
@@ -296,6 +296,9 @@ require __DIR__ . '/templates/header.php';
 
         <div class="min-w-0">
           <h1 id="movie-title" tabindex="-1" class="app-title"><?= e($movie['title']) ?></h1>
+          <?php if (!empty($movie['alt_title'])): ?>
+            <p class="mt-1 text-sm text-muted"><?= e((string) $movie['alt_title']) ?></p>
+          <?php endif; ?>
 
           <?php if ($movie['meta'] !== ''): ?>
             <p id="movie-meta" class="mt-1.5 text-[0.9375rem] leading-6 text-muted lg:mt-3 lg:text-lg">
@@ -305,24 +308,24 @@ require __DIR__ . '/templates/header.php';
 
           <?php if ($movie['vote_average'] !== null && $movie['vote_count'] > 0): ?>
             <p class="mt-1.5 text-sm text-muted">
-              Średnia TMDB: <strong class="font-semibold text-ink"><?= e(format_rating_pl((float) $movie['vote_average'])) ?> / 10</strong>
-              (<?= e(number_format((int) $movie['vote_count'], 0, ',', ' ')) ?> głosów)
+              <?= e(tr('Średnia TMDB:', 'TMDB average:')) ?> <strong class="font-semibold text-ink"><?= e(format_rating_pl((float) $movie['vote_average'])) ?> / 10</strong>
+              (<?= e(tr(':count głosów', ':count votes', ['count' => format_int_localized((int) $movie['vote_count'])])) ?>)
             </p>
           <?php endif; ?>
 
           <p id="movie-overview" class="mt-3.5 max-w-[36em] text-[0.9375rem] leading-relaxed lg:mt-5 lg:text-[1.0625rem]<?= $movie['overview'] === '' ? ' text-muted' : '' ?>">
-            <?= e($movie['overview'] !== '' ? $movie['overview'] : 'Opis niedostępny.') ?>
+            <?= e($movie['overview'] !== '' ? $movie['overview'] : tr('Opis niedostępny.', 'Overview unavailable.')) ?>
           </p>
 
           <?php if ($movie['director'] !== ''): ?>
             <p class="mt-3 text-sm text-muted">
-              Reżyseria: <span class="text-ink"><?= e($movie['director']) ?></span>
+              <?= e(tr('Reżyseria:', 'Director:')) ?> <span class="text-ink"><?= e($movie['director']) ?></span>
             </p>
           <?php endif; ?>
 
           <?php if ($movie['cast'] !== []): ?>
             <p class="mt-1.5 text-sm text-muted">
-              Obsada: <span class="text-ink"><?= e(implode(', ', $movie['cast'])) ?></span>
+              <?= e(tr('Obsada:', 'Cast:')) ?> <span class="text-ink"><?= e(implode(', ', $movie['cast'])) ?></span>
             </p>
           <?php endif; ?>
 
@@ -332,7 +335,7 @@ require __DIR__ . '/templates/header.php';
               class="card-surface mt-4 flex min-h-12 items-center gap-3 rounded-xl px-4 py-2 text-[0.9375rem] lg:mt-6 lg:min-h-[3.3125rem] lg:text-base"
               <?= $userRating === null ? 'hidden' : '' ?>
             >
-              Twoja ocena
+              <?= e(tr('Twoja ocena', 'Your rating')) ?>
               <strong id="movie-rating-value" class="text-lg font-bold text-match lg:text-xl">
                 <?= $userRating !== null ? e(format_rating_pl((float) $userRating) . ' / 10') : '' ?>
               </strong>
@@ -343,7 +346,7 @@ require __DIR__ . '/templates/header.php';
               class="card-surface mt-2.5 rounded-xl px-4 py-3 text-sm"
               <?= empty($movie['user_review']) ? 'hidden' : '' ?>
             >
-              <p class="text-xs font-semibold text-muted">Twoja recenzja</p>
+              <p class="text-xs font-semibold text-muted"><?= e(tr('Twoja recenzja', 'Your review')) ?></p>
               <p id="movie-review-value" class="mt-1 leading-relaxed text-ink whitespace-pre-line wrap-anywhere"><?= e((string) ($movie['user_review'] ?? '')) ?></p>
             </div>
 
@@ -357,7 +360,7 @@ require __DIR__ . '/templates/header.php';
                 data-movie-title="<?= e($movie['title']) ?>"
                 data-user-rating="<?= $userRating !== null ? e(number_format((float) $userRating, 1, '.', '')) : '' ?>"
                 class="action action-primary min-h-12 w-full lg:min-h-[3.25rem]"
-              ><?= $userRating !== null ? 'Edytuj ocenę' : 'Oceń film' ?></button>
+              ><?= e($userRating !== null ? tr('Edytuj ocenę', 'Edit rating') : tr('Oceń film', 'Rate movie')) ?></button>
 
               <button
                 id="movie-watchlist-action"
@@ -372,7 +375,7 @@ require __DIR__ . '/templates/header.php';
                 class="action action-outline min-h-12 w-full lg:min-h-[3.25rem]<?= $inWatchlist ? ' border-accent bg-selected text-focus' : '' ?>"
               >
                 <svg class="icon size-5 text-accent" aria-hidden="true"><use href="<?= $inWatchlist ? '#icon-bookmark-filled' : '#icon-bookmark' ?>"/></svg>
-                <span data-watchlist-label><?= $inWatchlist ? 'Na liście do obejrzenia' : 'Dodaj do obejrzenia' ?></span>
+                <span data-watchlist-label><?= e($inWatchlist ? tr('Na liście do obejrzenia', 'On your watchlist') : tr('Dodaj do obejrzenia', 'Add to watchlist')) ?></span>
               </button>
             </div>
 
@@ -387,14 +390,14 @@ require __DIR__ . '/templates/header.php';
                 <input type="hidden" name="movie_id" value="<?= e((string) $movie['id']) ?>">
                 <input type="hidden" name="return_url" value="<?= e($currentMovieUrl) ?>">
                 <button type="submit" class="action action-outline min-h-11 w-full text-sm">
-                  <?= $inWatchlist ? 'Usuń z listy do obejrzenia' : 'Dodaj do listy do obejrzenia' ?>
+                  <?= e($inWatchlist ? tr('Usuń z listy do obejrzenia', 'Remove from watchlist') : tr('Dodaj do listy do obejrzenia', 'Add to watchlist')) ?>
                 </button>
               </form>
               <form action="rate_movie.php" method="post" class="card-surface mt-4 grid gap-3 rounded-xl px-4 py-3">
                 <?= csrf_field() ?>
                 <input type="hidden" name="movie_id" value="<?= e((string) $movie['id']) ?>">
                 <input type="hidden" name="return_url" value="<?= e($currentMovieUrl) ?>">
-                <label for="noscript-rating" class="font-semibold">Wystaw ocenę (1,0–10,0, krok 0,1)</label>
+                <label for="noscript-rating" class="font-semibold"><?= e(tr('Wystaw ocenę (1,0–10,0, krok 0,1)', 'Rate movie (1.0–10.0, step 0.1)')) ?></label>
                 <input
                   id="noscript-rating"
                   name="rating"
@@ -406,7 +409,7 @@ require __DIR__ . '/templates/header.php';
                   value="<?= e($userRating !== null ? number_format((float) $userRating, 1, '.', '') : '5.5') ?>"
                   class="auth-input"
                 >
-                <button type="submit" class="action action-primary min-h-12 w-full">Zapisz ocenę</button>
+                <button type="submit" class="action action-primary min-h-12 w-full"><?= e(tr('Zapisz ocenę', 'Save rating')) ?></button>
               </form>
             </noscript>
           <?php else: ?>
@@ -416,30 +419,30 @@ require __DIR__ . '/templates/header.php';
                 href="<?= e('login.php?next=' . rawurlencode($currentMovieUrl)) ?>"
                 aria-describedby="movie-rating-hint"
                 class="action action-primary min-h-12 w-full lg:min-h-[3.25rem]"
-              >Oceń film</a>
+              ><?= e(tr('Oceń film', 'Rate movie')) ?></a>
               <a
                 href="<?= e('login.php?next=' . rawurlencode($currentMovieUrl)) ?>"
                 class="action action-outline min-h-12 w-full lg:min-h-[3.25rem]"
               >
                 <svg class="icon size-5 text-accent" aria-hidden="true"><use href="#icon-bookmark"/></svg>
-                Dodaj do obejrzenia
+                <?= e(tr('Dodaj do obejrzenia', 'Add to watchlist')) ?>
               </a>
             </div>
             <p id="movie-rating-hint" role="status" class="mt-2 text-sm text-muted">
-              Zaloguj się, aby wystawić ocenę lub dodać film do swojej listy do obejrzenia.
+              <?= e(tr('Zaloguj się, aby wystawić ocenę lub dodać film do swojej listy do obejrzenia.', 'Log in to rate this movie or add it to your watchlist.')) ?>
             </p>
           <?php endif; ?>
 
           <?php if ($watchProviders !== null): ?>
             <?php
             $wpTypeLabels = [
-                'flatrate' => 'Streaming',
-                'rent'     => 'Wypożyczenie',
-                'buy'      => 'Zakup',
+                'flatrate' => tr('Streaming', 'Streaming'),
+                'rent'     => tr('Wypożyczenie', 'Rent'),
+                'buy'      => tr('Zakup', 'Buy'),
             ];
             ?>
             <section id="movie-watch-providers" aria-labelledby="watch-providers-title" class="mt-4 lg:mt-6">
-              <h2 id="watch-providers-title" class="text-xs font-semibold tracking-tight text-muted">Gdzie obejrzeć</h2>
+              <h2 id="watch-providers-title" class="text-xs font-semibold tracking-tight text-muted"><?= e(tr('Gdzie obejrzeć', 'Where to watch')) ?></h2>
               <div class="mt-3 grid gap-4">
                 <?php foreach (['flatrate', 'rent', 'buy'] as $wpType): ?>
                   <?php if ($watchProviders[$wpType] !== []): ?>
@@ -478,21 +481,21 @@ require __DIR__ . '/templates/header.php';
           <section id="movie-series" aria-labelledby="movie-series-title" class="mt-6 border-t border-line/70 pt-5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 id="movie-series-title" class="text-sm font-semibold tracking-tight text-muted">
-                Sequel i prequel
+                <?= e(tr('Sequel i prequel', 'Sequel & prequel')) ?>
               </h2>
               <?php if (!empty($seriesRelations['collection_name'])): ?>
                 <span class="rounded-full border border-line bg-raised px-2.5 py-0.5 text-xs text-muted">
-                  Seria: <?= e((string) $seriesRelations['collection_name']) ?>
+                  <?= e(tr('Seria: :name', 'Series: :name', ['name' => (string) $seriesRelations['collection_name']])) ?>
                 </span>
               <?php endif; ?>
             </div>
 
             <div class="mt-2.5 flex flex-wrap gap-2 text-xs">
               <span class="inline-flex items-center gap-1.5 rounded-full border <?= $seriesRelations['has_prequel'] ? 'border-match/40 bg-selected text-match' : 'border-line bg-raised/70 text-muted' ?> px-3 py-1 font-semibold">
-                Prequel: <?= $seriesRelations['has_prequel'] ? 'Tak' : 'Brak' ?>
+                <?= e($seriesRelations['has_prequel'] ? tr('Prequel: Tak', 'Prequel: Yes') : tr('Prequel: Brak', 'Prequel: None')) ?>
               </span>
               <span class="inline-flex items-center gap-1.5 rounded-full border <?= $seriesRelations['has_sequel'] ? 'border-match/40 bg-selected text-match' : 'border-line bg-raised/70 text-muted' ?> px-3 py-1 font-semibold">
-                Sequel: <?= $seriesRelations['has_sequel'] ? 'Tak' : 'Brak' ?>
+                <?= e($seriesRelations['has_sequel'] ? tr('Sequel: Tak', 'Sequel: Yes') : tr('Sequel: Brak', 'Sequel: None')) ?>
               </span>
             </div>
 
@@ -501,10 +504,10 @@ require __DIR__ . '/templates/header.php';
                 <?php
                 $seriesCards = [];
                 if (is_array($seriesRelations['prequel'])) {
-                    $seriesCards[] = ['label' => 'Prequel (poprzednia część)', 'movie' => $seriesRelations['prequel']];
+                    $seriesCards[] = ['label' => tr('Prequel (poprzednia część)', 'Prequel (previous part)'), 'movie' => $seriesRelations['prequel']];
                 }
                 if (is_array($seriesRelations['sequel'])) {
-                    $seriesCards[] = ['label' => 'Sequel (kolejna część)', 'movie' => $seriesRelations['sequel']];
+                    $seriesCards[] = ['label' => tr('Sequel (kolejna część)', 'Sequel (next part)'), 'movie' => $seriesRelations['sequel']];
                 }
                 ?>
                 <?php foreach ($seriesCards as $card): ?>
@@ -549,7 +552,7 @@ require __DIR__ . '/templates/header.php';
               if ($otherParts !== []):
               ?>
                 <div class="mt-3">
-                  <p class="text-xs text-muted">Pozostałe części serii:</p>
+                  <p class="text-xs text-muted"><?= e(tr('Pozostałe części serii:', 'Other parts in the series:')) ?></p>
                   <div class="mt-1.5 flex flex-wrap gap-1.5">
                     <?php foreach ($otherParts as $part): ?>
                       <a
@@ -567,7 +570,7 @@ require __DIR__ . '/templates/header.php';
               <?php endif; ?>
             <?php else: ?>
               <p class="mt-2.5 text-sm text-muted">
-                Ten film jest samodzielną produkcją — brak powiązanego prequela i sequela w katalogu.
+                <?= e(tr('Ten film jest samodzielną produkcją — brak powiązanego prequela i sequela w katalogu.', 'This is a standalone movie — no linked prequel or sequel in the catalog.')) ?>
               </p>
             <?php endif; ?>
           </section>
@@ -580,10 +583,12 @@ require __DIR__ . '/templates/header.php';
         <section id="movie-similar" aria-labelledby="movie-similar-title" class="mt-8 border-t border-line/70 pt-6 lg:mt-10 lg:pt-8">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="movie-similar-title" class="text-xl font-bold tracking-tight text-ink lg:text-2xl">
-              Podobne filmy
+              <?= e(tr('Podobne filmy', 'Similar movies')) ?>
             </h2>
             <p class="text-xs text-muted sm:text-sm">
-              <?= $similarMovies['source'] === 'ml' ? 'Dobrane na podstawie klimatu, fabuły i gatunku' : 'Dobrane na podstawie gatunków, reżysera i obsady' ?>
+              <?= e($similarMovies['source'] === 'ml'
+                  ? tr('Dobrane na podstawie klimatu, fabuły i gatunku', 'Matched by mood, plot, and genre')
+                  : tr('Dobrane na podstawie gatunków, reżysera i obsady', 'Matched by genres, director, and cast')) ?>
             </p>
           </div>
 
@@ -598,12 +603,12 @@ require __DIR__ . '/templates/header.php';
                   <div class="relative grid aspect-[2/3] w-full shrink-0 place-items-center overflow-hidden bg-linear-to-br from-raised to-page">
                     <div class="grid justify-items-center gap-1.5 text-xs text-muted" data-poster-fallback<?= $simHasPoster ? ' hidden' : '' ?>>
                       <svg class="icon size-7 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
-                      Brak plakatu
+                      <?= e(tr('Brak plakatu', 'No poster')) ?>
                     </div>
                     <?php if ($simHasPoster): ?>
                       <img
                         src="<?= e((string) $sim['poster']) ?>"
-                        alt="<?= e('Plakat filmu ' . $sim['title']) ?>"
+                        alt="<?= e(tr('Plakat filmu :title', 'Poster for :title', ['title' => (string) $sim['title']])) ?>"
                         width="240"
                         height="360"
                         loading="lazy"
@@ -615,7 +620,7 @@ require __DIR__ . '/templates/header.php';
                   </div>
                   <div class="flex flex-1 flex-col p-2.5">
                     <?php if ($sim['match_percent'] !== null && $sim['match_percent'] > 0): ?>
-                      <p class="text-[11px] font-semibold text-match"><?= e((string) $sim['match_percent']) ?>% podobieństwa</p>
+                      <p class="text-[11px] font-semibold text-match"><?= e(tr(':pct% podobieństwa', ':pct% match', ['pct' => (string) $sim['match_percent']])) ?></p>
                     <?php endif; ?>
                     <h3 class="mt-0.5 line-clamp-2 text-sm leading-snug font-bold text-ink wrap-anywhere">
                       <?= e((string) $sim['title']) ?>

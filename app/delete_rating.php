@@ -10,7 +10,7 @@ start_session();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     if (wants_json()) {
-        json_response(['ok' => false, 'error' => 'Metoda niedozwolona. Użyj żądania POST.'], 405);
+        json_response(['ok' => false, 'error' => tr('Metoda niedozwolona. Użyj żądania POST.', 'Method not allowed. Use a POST request.')], 405);
     }
     header('Location: my_reviews.php');
     exit;
@@ -31,7 +31,7 @@ $rawReturnUrl = isset($payload['return_url']) && is_string($payload['return_url'
     : 'my_reviews.php';
 $returnUrl = safe_redirect_target($rawReturnUrl, 'my_reviews.php');
 
-$user = require_login($returnUrl, false, 'Zaloguj się, aby usunąć ocenę.');
+$user = require_login($returnUrl, false, tr('Zaloguj się, aby usunąć ocenę.', 'Log in to delete your rating.'));
 
 $csrfToken = null;
 if (isset($payload['csrf_token']) && is_string($payload['csrf_token'])) {
@@ -41,7 +41,7 @@ if (isset($payload['csrf_token']) && is_string($payload['csrf_token'])) {
 }
 
 if (!verify_csrf($csrfToken)) {
-    $error = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+    $error = tr('Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.', 'Form session expired. Refresh the page and try again.');
     if (wants_json()) {
         json_response(['ok' => false, 'error' => $error], 403);
     }
@@ -54,7 +54,7 @@ $rawMovieId = $payload['movie_id'] ?? null;
 $movieId = (is_int($rawMovieId) || (is_string($rawMovieId) && ctype_digit($rawMovieId))) ? (int) $rawMovieId : 0;
 
 if ($movieId <= 0) {
-    $error = 'Nieprawidłowy identyfikator filmu.';
+    $error = tr('Nieprawidłowy identyfikator filmu.', 'Invalid movie ID.');
     if (wants_json()) {
         json_response(['ok' => false, 'error' => $error], 400);
     }
@@ -70,21 +70,23 @@ try {
     // Fail-safe przeliczenie wektora preferencji po usunięciu oceny
     ml_recompute_user($user['id']);
 
+    $deletedMessage = tr('Usunięto ocenę.', 'Rating deleted.');
+
     if (wants_json()) {
         json_response([
             'ok' => true,
             'movie_id' => $movieId,
             'deleted' => $deleted,
-            'message' => 'Usunięto ocenę.',
+            'message' => $deletedMessage,
         ]);
     }
 
-    set_flash('rating_success', 'Usunięto ocenę.');
+    set_flash('rating_success', $deletedMessage);
     header('Location: ' . $returnUrl);
     exit;
 } catch (PDOException $exception) {
     error_log('MovieMatch delete_rating.php DB error: ' . $exception->getMessage());
-    $error = 'Nie udało się usunąć oceny. Spróbuj ponownie.';
+    $error = tr('Nie udało się usunąć oceny. Spróbuj ponownie.', 'Failed to delete rating. Please try again.');
 
     if (wants_json()) {
         json_response(['ok' => false, 'error' => $error], 500);

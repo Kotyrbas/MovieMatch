@@ -43,7 +43,10 @@ try {
         $tokenResetRecord = find_valid_password_reset_by_token($pdo, $token);
         if ($tokenResetRecord === null) {
             $tokenInvalid = true;
-            $statusMessage = 'Link do przywracania hasła jest nieprawidłowy lub wygasł. Wyślij nową prośbę o reset hasła.';
+            $statusMessage = tr(
+                'Link do przywracania hasła jest nieprawidłowy lub wygasł. Wyślij nową prośbę o reset hasła.',
+                'This password reset link is invalid or has expired. Please request a new password reset.'
+            );
             $statusTone = 'error';
         }
     }
@@ -54,32 +57,38 @@ try {
         $confirmation = (string) ($_POST['password_confirm'] ?? '');
 
         if (!verify_csrf($csrf)) {
-            $statusMessage = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+            $statusMessage = tr(
+                'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.',
+                'Your form session has expired. Refresh the page and try again.'
+            );
             $statusTone = 'error';
         } else {
             if ($token === '') {
                 if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-                    $errors['email'] = 'Podaj poprawny adres e-mail.';
+                    $errors['email'] = tr('Podaj poprawny adres e-mail.', 'Enter a valid email address.');
                 }
                 if (normalize_verification_code($code) === '') {
-                    $errors['code'] = 'Podaj 8-znakowy kod z e-maila w formacie XXXX-XXXX.';
+                    $errors['code'] = tr(
+                        'Podaj 8-znakowy kod z e-maila w formacie XXXX-XXXX.',
+                        'Enter the 8-character code from your email in XXXX-XXXX format.'
+                    );
                 }
             }
 
-            $passwordError = validate_strong_password($password, 'Podaj nowe hasło.');
+            $passwordError = validate_strong_password($password, tr('Podaj nowe hasło.', 'Enter a new password.'));
             if ($passwordError !== null) {
                 $errors['password'] = $passwordError;
             }
 
             if ($confirmation === '') {
-                $errors['confirmation'] = 'Powtórz nowe hasło.';
+                $errors['confirmation'] = tr('Powtórz nowe hasło.', 'Confirm your new password.');
             } elseif ($confirmation !== $password) {
-                $errors['confirmation'] = 'Hasła muszą być identyczne.';
+                $errors['confirmation'] = tr('Hasła muszą być identyczne.', 'Passwords must match.');
             }
 
             $hasErrors = array_filter($errors, static fn(string $e): bool => $e !== '') !== [];
             if ($hasErrors) {
-                $statusMessage = 'Sprawdź oznaczone pola.';
+                $statusMessage = tr('Sprawdź oznaczone pola.', 'Please check the highlighted fields.');
                 $statusTone = 'error';
             } else {
                 $resetIp = get_client_ip();
@@ -87,7 +96,11 @@ try {
                 if (!$resetLimit['allowed']) {
                     http_response_code(429);
                     header('Retry-After: ' . $resetLimit['retry_after']);
-                    $statusMessage = 'Zbyt wiele prób resetowania hasła. Spróbuj ponownie za ' . format_retry_after_pl($resetLimit['retry_after']) . '.';
+                    $statusMessage = tr(
+                        'Zbyt wiele prób resetowania hasła. Spróbuj ponownie za :time.',
+                        'Too many password reset attempts. Please try again in :time.',
+                        ['time' => format_retry_after_pl($resetLimit['retry_after'])]
+                    );
                     $statusTone = 'error';
                 } else {
                     $resetRecord = $token !== ''
@@ -96,12 +109,21 @@ try {
 
                     if ($resetRecord === null) {
                         rate_limit_hit('reset_password_ip', $resetIp, 10, 900);
-                        $statusMessage = 'Nieprawidłowy lub wygasły kod resetowania hasła. Wyślij nową prośbę.';
+                        $statusMessage = tr(
+                            'Nieprawidłowy lub wygasły kod resetowania hasła. Wyślij nową prośbę.',
+                            'Invalid or expired password reset code. Please request a new one.'
+                        );
                         $statusTone = 'error';
                     } else {
                         rate_limit_clear('reset_password_ip', $resetIp);
                         complete_password_reset($pdo, $resetRecord['reset_id'], $resetRecord['user_id'], $password);
-                        set_flash('password_reset_success', 'Hasło zostało zmienione. Możesz się teraz zalogować nowym hasłem.');
+                        set_flash(
+                            'password_reset_success',
+                            tr(
+                                'Hasło zostało zmienione. Możesz się teraz zalogować nowym hasłem.',
+                                'Your password has been changed. You can now sign in with your new password.'
+                            )
+                        );
                         header('Location: login.php');
                         exit;
                     }
@@ -111,7 +133,10 @@ try {
     }
 } catch (PDOException $exception) {
     error_log('MovieMatch reset_password.php DB error: ' . $exception->getMessage());
-    $statusMessage = 'Nie udało się zmienić hasła. Spróbuj ponownie za chwilę.';
+    $statusMessage = tr(
+        'Nie udało się zmienić hasła. Spróbuj ponownie za chwilę.',
+        'Unable to change your password right now. Please try again in a moment.'
+    );
     $statusTone = 'error';
 }
 
@@ -121,27 +146,36 @@ $statusClass = match ($statusTone) {
     default => 'text-muted',
 };
 
-$pageTitle = 'Ustaw nowe hasło — MovieMatch';
+$pageTitle = tr('Ustaw nowe hasło — MovieMatch', 'Set new password — MovieMatch');
 $authExtraScripts = ['js/password-policy.js'];
 $authScript = 'js/verify-code.js';
 require __DIR__ . '/templates/auth_header.php';
 ?>
     <section aria-labelledby="reset-title" class="card-surface auth-card">
-      <h1 id="reset-title" class="auth-title">Nowe hasło</h1>
+      <h1 id="reset-title" class="auth-title"><?= e(tr('Nowe hasło', 'New password')) ?></h1>
 
       <?php if ($tokenInvalid): ?>
         <p role="alert" class="mt-3 text-sm leading-6 text-error"><?= e($statusMessage) ?></p>
         <div class="mt-6 grid gap-2.5">
-          <a href="forgot_password.php" class="action action-primary min-h-12 w-full">Wyślij nowy link resetujący</a>
-          <a href="login.php" class="action action-outline min-h-12 w-full">Wróć do logowania</a>
+          <a href="forgot_password.php" class="action action-primary min-h-12 w-full"><?= e(tr('Wyślij nowy link resetujący', 'Send new reset link')) ?></a>
+          <a href="login.php" class="action action-outline min-h-12 w-full"><?= e(tr('Wróć do logowania', 'Back to sign in')) ?></a>
         </div>
       <?php else: ?>
         <p class="mt-2 text-sm leading-6 text-muted md:text-base">
           <?php if ($tokenResetRecord !== null): ?>
-            Ustaw nowe hasło dla konta <strong class="text-ink"><?= e($tokenResetRecord['username']) ?></strong>
-            (<?= e(mask_email_address($tokenResetRecord['email'])) ?>).
+            <?php if (is_english()): ?>
+              Set a new password for account <strong class="text-ink"><?= e($tokenResetRecord['username']) ?></strong>
+              (<?= e(mask_email_address($tokenResetRecord['email'])) ?>).
+            <?php else: ?>
+              Ustaw nowe hasło dla konta <strong class="text-ink"><?= e($tokenResetRecord['username']) ?></strong>
+              (<?= e(mask_email_address($tokenResetRecord['email'])) ?>).
+            <?php endif; ?>
           <?php else: ?>
-            Podaj swój adres e-mail, kod <strong class="font-mono text-ink">XXXX-XXXX</strong> otrzymany w wiadomości oraz nowe hasło.
+            <?php if (is_english()): ?>
+              Enter your email address, the <strong class="font-mono text-ink">XXXX-XXXX</strong> code from your email, and your new password.
+            <?php else: ?>
+              Podaj swój adres e-mail, kod <strong class="font-mono text-ink">XXXX-XXXX</strong> otrzymany w wiadomości oraz nowe hasło.
+            <?php endif; ?>
           <?php endif; ?>
         </p>
 
@@ -151,7 +185,7 @@ require __DIR__ . '/templates/auth_header.php';
             <input type="hidden" name="token" value="<?= e($token) ?>">
           <?php else: ?>
             <div>
-              <label for="reset-email" class="mb-2 block text-base leading-6 text-muted">Adres e-mail</label>
+              <label for="reset-email" class="mb-2 block text-base leading-6 text-muted"><?= e(tr('Adres e-mail', 'Email address')) ?></label>
               <input
                 id="reset-email"
                 name="email"
@@ -161,7 +195,7 @@ require __DIR__ . '/templates/auth_header.php';
                 autocomplete="email"
                 autocapitalize="none"
                 spellcheck="false"
-                placeholder="adres@example.com"
+                placeholder="<?= e(tr('adres@example.com', 'you@example.com')) ?>"
                 class="auth-input"
                 required
                 aria-describedby="reset-email-error"
@@ -171,7 +205,7 @@ require __DIR__ . '/templates/auth_header.php';
             </div>
 
             <div>
-              <label for="reset-code" class="mb-2 block text-base leading-6 text-muted">Kod z wiadomości e-mail (XXXX-XXXX)</label>
+              <label for="reset-code" class="mb-2 block text-base leading-6 text-muted"><?= e(tr('Kod z wiadomości e-mail (XXXX-XXXX)', 'Email code (XXXX-XXXX)')) ?></label>
               <input
                 id="reset-code"
                 name="code"
@@ -193,7 +227,7 @@ require __DIR__ . '/templates/auth_header.php';
           <?php endif; ?>
 
           <div>
-            <label for="reset-password" class="mb-2 block text-base leading-6 text-muted">Nowe hasło</label>
+            <label for="reset-password" class="mb-2 block text-base leading-6 text-muted"><?= e(tr('Nowe hasło', 'New password')) ?></label>
             <input
               id="reset-password"
               name="password"
@@ -211,7 +245,7 @@ require __DIR__ . '/templates/auth_header.php';
           </div>
 
           <div>
-            <label for="reset-password-confirm" class="mb-2 block text-base leading-6 text-muted">Powtórz nowe hasło</label>
+            <label for="reset-password-confirm" class="mb-2 block text-base leading-6 text-muted"><?= e(tr('Powtórz nowe hasło', 'Confirm new password')) ?></label>
             <input
               id="reset-password-confirm"
               name="password_confirm"
@@ -228,15 +262,15 @@ require __DIR__ . '/templates/auth_header.php';
           </div>
 
           <button type="submit" class="action action-primary mt-2 w-full min-h-12 text-lg md:min-h-14">
-            Zapisz nowe hasło
+            <?= e(tr('Zapisz nowe hasło', 'Save new password')) ?>
           </button>
         </form>
 
         <p role="status" class="mt-4 text-sm leading-5 <?= e($statusClass) ?> empty:sr-only"><?= e($statusMessage) ?></p>
 
         <div class="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1">
-          <a href="forgot_password.php" class="auth-alternate">Wyślij kod ponownie</a>
-          <a href="login.php" class="auth-alternate">Wróć do logowania</a>
+          <a href="forgot_password.php" class="auth-alternate"><?= e(tr('Wyślij kod ponownie', 'Resend code')) ?></a>
+          <a href="login.php" class="auth-alternate"><?= e(tr('Wróć do logowania', 'Back to sign in')) ?></a>
         </div>
       <?php endif; ?>
     </section>

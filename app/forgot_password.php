@@ -28,7 +28,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim((string) ($_POST['email'] ?? ''));
 
     if (!verify_csrf($csrf)) {
-        $statusMessage = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+        $statusMessage = tr(
+            'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.',
+            'Your form session has expired. Refresh the page and try again.'
+        );
         $statusTone = 'error';
     } else {
         $clientIp = get_client_ip();
@@ -41,11 +44,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $retryAfter = max($ipLimit['retry_after'], $emailLimit['retry_after']);
             http_response_code(429);
             header('Retry-After: ' . $retryAfter);
-            $statusMessage = 'Zbyt wiele prób odzyskiwania hasła. Spróbuj ponownie za ' . format_retry_after_pl($retryAfter) . '.';
+            $statusMessage = tr(
+                'Zbyt wiele prób odzyskiwania hasła. Spróbuj ponownie za :time.',
+                'Too many password recovery attempts. Please try again in :time.',
+                ['time' => format_retry_after_pl($retryAfter)]
+            );
             $statusTone = 'error';
         } else {
             if ($email === '' || strlen($email) > 255 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-                $emailError = 'Podaj adres e-mail w poprawnym formacie, np. adres@example.com.';
+                $emailError = tr(
+                    'Podaj adres e-mail w poprawnym formacie, np. adres@example.com.',
+                    'Enter a valid email address, e.g. you@example.com.'
+                );
             }
 
             $botCheck = verify_bot_protection('forgot', $_POST, 2);
@@ -59,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($emailError !== '' || $captchaError !== '' || !$botCheck['ok']) {
                 if ($statusMessage === '') {
-                    $statusMessage = 'Sprawdź oznaczone pola.';
+                    $statusMessage = tr('Sprawdź oznaczone pola.', 'Please check the highlighted fields.');
                 }
                 $statusTone = 'error';
             } else {
@@ -79,7 +89,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 } catch (PDOException $exception) {
                     error_log('MovieMatch forgot_password.php DB error: ' . $exception->getMessage());
-                    $statusMessage = 'Nie udało się wysłać wiadomości. Sprawdź, czy uruchomiono migrację 008.';
+                    $statusMessage = tr(
+                        'Nie udało się wysłać wiadomości. Sprawdź, czy uruchomiono migrację 008.',
+                        'Unable to send the message. Check that migration 008 has been applied.'
+                    );
                     $statusTone = 'error';
                 }
             }
@@ -93,25 +106,29 @@ $statusClass = match ($statusTone) {
     default => 'text-muted',
 };
 
-$pageTitle = 'Przywracanie hasła — MovieMatch';
+$pageTitle = tr('Przywracanie hasła — MovieMatch', 'Password recovery — MovieMatch');
 $authExtraScripts = ['js/captcha.js'];
 require __DIR__ . '/templates/auth_header.php';
 ?>
     <section aria-labelledby="forgot-title" class="card-surface auth-card">
-      <h1 id="forgot-title" class="auth-title">Odzyskaj hasło</h1>
+      <h1 id="forgot-title" class="auth-title"><?= e(tr('Odzyskaj hasło', 'Recover password')) ?></h1>
       <p class="mt-2 text-sm leading-6 text-muted md:text-base">
-        Podaj adres e-mail przypisany do Twojego konta. Wyślemy na niego link oraz kod <strong class="font-mono text-ink">XXXX-XXXX</strong> do ustawienia nowego hasła.
+        <?php if (is_english()): ?>
+          Enter the email address associated with your account. We will send you a link and an <strong class="font-mono text-ink">XXXX-XXXX</strong> code to set a new password.
+        <?php else: ?>
+          Podaj adres e-mail przypisany do Twojego konta. Wyślemy na niego link oraz kod <strong class="font-mono text-ink">XXXX-XXXX</strong> do ustawienia nowego hasła.
+        <?php endif; ?>
       </p>
 
       <?php if ($devResetUrl !== null || $devResetCode !== null): ?>
         <div role="note" class="mt-4 rounded-xl border border-accent/60 bg-selected/80 p-3.5 text-sm">
-          <p class="font-semibold text-focus">Tryb lokalny (MAIL_DEV_PREVIEW=1):</p>
+          <p class="font-semibold text-focus"><?= e(tr('Tryb lokalny (MAIL_DEV_PREVIEW=1):', 'Local preview mode (MAIL_DEV_PREVIEW=1):')) ?></p>
           <?php if ($devResetCode !== null): ?>
-            <p class="mt-1 text-muted">Kod resetu: <strong class="font-mono text-ink"><?= e($devResetCode) ?></strong></p>
+            <p class="mt-1 text-muted"><?= e(tr('Kod resetu:', 'Reset code:')) ?> <strong class="font-mono text-ink"><?= e($devResetCode) ?></strong></p>
           <?php endif; ?>
           <?php if ($devResetUrl !== null): ?>
             <p class="mt-1 break-all">
-              <a href="<?= e($devResetUrl) ?>" class="font-semibold text-focus underline">Otwórz link resetowania hasła</a>
+              <a href="<?= e($devResetUrl) ?>" class="font-semibold text-focus underline"><?= e(tr('Otwórz link resetowania hasła', 'Open password reset link')) ?></a>
             </p>
           <?php endif; ?>
         </div>
@@ -121,7 +138,7 @@ require __DIR__ . '/templates/auth_header.php';
         <?= csrf_field() ?>
 
         <div>
-          <label for="forgot-email" class="mb-2 block text-base leading-6 text-muted">Adres e-mail</label>
+          <label for="forgot-email" class="mb-2 block text-base leading-6 text-muted"><?= e(tr('Adres e-mail', 'Email address')) ?></label>
           <input
             id="forgot-email"
             name="email"
@@ -131,7 +148,7 @@ require __DIR__ . '/templates/auth_header.php';
             autocomplete="email"
             autocapitalize="none"
             spellcheck="false"
-            placeholder="adres@example.com"
+            placeholder="<?= e(tr('adres@example.com', 'you@example.com')) ?>"
             class="auth-input"
             required
             aria-describedby="forgot-email-error"
@@ -143,7 +160,7 @@ require __DIR__ . '/templates/auth_header.php';
         <?= render_bot_protection_widget('forgot', $captchaError) ?>
 
         <button type="submit" class="action action-primary mt-2 w-full min-h-12 text-lg md:min-h-14">
-          Wyślij instrukcję resetowania
+          <?= e(tr('Wyślij instrukcję resetowania', 'Send reset instructions')) ?>
         </button>
       </form>
 
@@ -152,14 +169,14 @@ require __DIR__ . '/templates/auth_header.php';
       <?php if ($sent): ?>
         <div class="mt-3 flex justify-center">
           <a href="<?= e('reset_password.php?email=' . rawurlencode($email)) ?>" class="action action-outline w-full min-h-11 text-sm">
-            Mam kod z e-maila — ustaw nowe hasło
+            <?= e(tr('Mam kod z e-maila — ustaw nowe hasło', 'I have the email code — set new password')) ?>
           </a>
         </div>
       <?php endif; ?>
 
       <div class="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1">
-        <a href="reset_password.php" class="auth-alternate">Mam już kod resetowania</a>
-        <a href="login.php" class="auth-alternate">Wróć do logowania</a>
+        <a href="reset_password.php" class="auth-alternate"><?= e(tr('Mam już kod resetowania', 'I already have a reset code')) ?></a>
+        <a href="login.php" class="auth-alternate"><?= e(tr('Wróć do logowania', 'Back to sign in')) ?></a>
       </div>
     </section>
 <?php

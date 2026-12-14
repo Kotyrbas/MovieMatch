@@ -1,4 +1,12 @@
 (() => {
+  const tr = typeof window.mmTr === "function"
+    ? window.mmTr
+    : (pl, _en, params) => {
+        if (!params) return pl;
+        let text = pl;
+        for (const [k, v] of Object.entries(params)) text = text.replaceAll(`:${k}`, String(v));
+        return text;
+      };
   const banner = document.querySelector("[data-cookie-banner]");
   const dialog = document.querySelector("[data-cookie-dialog]");
   if (!banner && !dialog) return;
@@ -20,7 +28,10 @@
     if (!summaryEl) return;
     const consent = data?.consent;
     if (!consent) {
-      summaryEl.textContent = "Nie zapisano jeszcze zgody na ciasteczka śledzące ani preferencji.";
+      summaryEl.textContent = tr(
+        "Nie zapisano jeszcze zgody na ciasteczka śledzące ani preferencji.",
+        "No cookie or preference consent saved yet.",
+      );
       return;
     }
 
@@ -28,18 +39,31 @@
     if (consent.preferences) {
       const genresCount = Array.isArray(data?.preferences?.genres) ? data.preferences.genres.length : 0;
       const moviesCount = Array.isArray(data?.preferences?.recent_movies) ? data.preferences.recent_movies.length : 0;
-      parts.push(`Preferencje: ${genresCount} zapisanych gatunków, ${moviesCount} ostatnio oglądanych filmów.`);
+      parts.push(
+        tr(
+          "Preferencje: :genres zapisanych gatunków, :movies ostatnio oglądanych filmów.",
+          "Preferences: :genres saved genres, :movies recently viewed movies.",
+          { genres: genresCount, movies: moviesCount },
+        ),
+      );
     } else {
-      parts.push("Preferencje: wyłączone.");
+      parts.push(tr("Preferencje: wyłączone.", "Preferences: disabled."));
     }
 
     if (consent.analytics) {
       const visits = Number(data?.analytics?.visits || 0);
       const searches = Array.isArray(data?.analytics?.searches) ? data.analytics.searches : [];
-      const searchText = searches.length > 0 ? `ostatnie wyszukiwania: ${searches.slice(0, 3).join(", ")}` : "brak wyszukiwań";
-      parts.push(`Analityka: ${visits} odsłon, ${searchText}.`);
+      const searchText = searches.length > 0
+        ? tr("ostatnie wyszukiwania: :list", "recent searches: :list", { list: searches.slice(0, 3).join(", ") })
+        : tr("brak wyszukiwań", "no searches");
+      parts.push(
+        tr("Analityka: :visits odsłon, :searches.", "Analytics: :visits page views, :searches.", {
+          visits,
+          searches: searchText,
+        }),
+      );
     } else {
-      parts.push("Analityka: wyłączona.");
+      parts.push(tr("Analityka: wyłączona.", "Analytics: disabled."));
     }
 
     summaryEl.textContent = parts.join(" ");
@@ -47,7 +71,7 @@
 
   async function loadSummary() {
     if (!summaryEl) return;
-    summaryEl.textContent = "Ładowanie podsumowania…";
+    summaryEl.textContent = tr("Ładowanie podsumowania…", "Loading summary…");
     try {
       const res = await fetch("api/cookie_preferences.php", {
         headers: { Accept: "application/json" },
@@ -60,10 +84,10 @@
         }
         renderSummary(data);
       } else {
-        summaryEl.textContent = "Nie udało się odczytać stanu ciasteczek.";
+        summaryEl.textContent = tr("Nie udało się odczytać stanu ciasteczek.", "Could not load cookie status.");
       }
     } catch {
-      summaryEl.textContent = "Brak połączenia z serwerem.";
+      summaryEl.textContent = tr("Brak połączenia z serwerem.", "No connection to the server.");
     }
   }
 
@@ -85,13 +109,13 @@
           banner.hidden = true;
         }
         renderSummary(data);
-        setStatus(data.message || "Zapisano ustawienia cookies.", false);
+        setStatus(data.message || tr("Zapisano ustawienia cookies.", "Cookie settings saved."), false);
         return true;
       }
-      setStatus(data?.error || "Nie udało się zapisać ustawień cookies.", true);
+      setStatus(data?.error || tr("Nie udało się zapisać ustawień cookies.", "Could not save cookie settings."), true);
       return false;
     } catch {
-      setStatus("Nie udało się połączyć z serwerem.", true);
+      setStatus(tr("Nie udało się połączyć z serwerem.", "Could not connect to the server."), true);
       return false;
     }
   }

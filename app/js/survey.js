@@ -1,4 +1,12 @@
 (() => {
+  const tr = typeof window.mmTr === "function"
+    ? window.mmTr
+    : (pl, _en, params) => {
+        if (!params) return pl;
+        let text = pl;
+        for (const [k, v] of Object.entries(params)) text = text.replaceAll(`:${k}`, String(v));
+        return text;
+      };
   const minimumGenres = 3;
   const form = document.getElementById("survey-form");
   if (!form) return;
@@ -83,7 +91,9 @@
     const count = selectedGenreIds().size;
     const canContinue = count >= minimumGenres;
     next.disabled = !canContinue;
-    counter.textContent = canContinue ? `Wybrano: ${count}` : `Wybrano ${count} z ${minimumGenres}`;
+    counter.textContent = canContinue
+      ? tr("Wybrano: :count", "Selected: :count", { count })
+      : tr("Wybrano :count z :min", "Selected :count of :min", { count, min: minimumGenres });
     counter.classList.toggle("text-match", canContinue);
     counter.classList.toggle("text-focus", !canContinue);
   }
@@ -99,7 +109,10 @@
   function requireValidGenres() {
     if (selectedGenreIds().size >= minimumGenres) return true;
     showGenreStep();
-    genreError.textContent = "Wybierz co najmniej 3 gatunki, aby zapisać preferencje.";
+    genreError.textContent = tr(
+      "Wybierz co najmniej 3 gatunki, aby zapisać preferencje.",
+      "Select at least 3 genres to save your preferences.",
+    );
     genreError.classList.add("text-error");
     genreStep.querySelector("input[type=checkbox]:not(:checked)")?.focus();
     return false;
@@ -124,7 +137,7 @@
     movieRequest?.abort();
     movieRequest = request;
     movieList.replaceChildren();
-    movieStatus.textContent = "Wczytywanie filmów…";
+    movieStatus.textContent = tr("Wczytywanie filmów…", "Loading movies…");
     retry.hidden = true;
     submit.disabled = true;
 
@@ -152,11 +165,18 @@
         movieList.append(createSurveyMovieOption(movie, movieAnswers, () => persistDraft("films")));
       }
       movieStatus.textContent = movies.size
-        ? `Wyświetlono ${movies.size} najpopularniejszych filmów z wybranych gatunków.`
-        : "Brak przykładowych filmów dla wybranych gatunków.";
+        ? tr(
+            "Wyświetlono :count najpopularniejszych filmów z wybranych gatunków.",
+            "Showing :count top movies from your selected genres.",
+            { count: movies.size },
+          )
+        : tr("Brak przykładowych filmów dla wybranych gatunków.", "No sample movies found for the selected genres.");
     } catch {
       if (request.signal.aborted) return;
-      movieStatus.textContent = "Nie udało się wczytać filmów. Możesz ponowić próbę lub zapisać same gatunki.";
+      movieStatus.textContent = tr(
+        "Nie udało się wczytać filmów. Możesz ponowić próbę lub zapisać same gatunki.",
+        "Could not load movies. You can retry or save your genres only.",
+      );
       retry.hidden = false;
     } finally {
       if (!request.signal.aborted) submit.disabled = false;
@@ -169,7 +189,7 @@
     back.disabled = busy;
     skip.disabled = busy;
     retry.disabled = busy;
-    saveStatus.textContent = busy ? "Zapisywanie preferencji…" : "";
+    saveStatus.textContent = busy ? tr("Zapisywanie preferencji…", "Saving preferences…") : "";
   }
 
   async function saveSurvey(skipAnswers) {
@@ -189,9 +209,13 @@
       if (data) throw new Error();
     } catch (error) {
       setSaving(false);
+      const fallbackError = tr(
+        "Nie udało się zapisać preferencji. Spróbuj ponownie.",
+        "Could not save preferences. Please try again.",
+      );
       saveError.textContent = error instanceof TypeError || error instanceof SyntaxError
-        ? "Nie udało się zapisać preferencji. Spróbuj ponownie."
-        : error.message || "Nie udało się zapisać preferencji. Spróbuj ponownie.";
+        ? fallbackError
+        : error.message || fallbackError;
       saveError.focus();
     }
   }

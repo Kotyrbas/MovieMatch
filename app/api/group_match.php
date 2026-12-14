@@ -8,16 +8,17 @@ require_once __DIR__ . '/../config/groups_repository.php';
 start_session();
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
-    json_response(['ok' => false, 'error' => 'Metoda niedozwolona. Użyj żądania POST.'], 405);
+    json_response(['ok' => false, 'error' => tr('Metoda niedozwolona. Użyj żądania POST.', 'Method not allowed. Use a POST request.')], 405);
 }
 
 $isJson = wants_json();
 $user = current_user();
 if ($user === null) {
+    $loginMsg = tr('Zaloguj się, aby dobierać filmy dla grupy.', 'Sign in to pick movies for the group.');
     if ($isJson) {
-        require_login('groups.php', true, 'Zaloguj się, aby dobierać filmy dla grupy.');
+        require_login('groups.php', true, $loginMsg);
     }
-    set_flash('login_notice', 'Zaloguj się, aby dobierać filmy dla grupy.');
+    set_flash('login_notice', $loginMsg);
     header('Location: ../login.php?next=' . rawurlencode('groups.php'));
     exit;
 }
@@ -43,7 +44,7 @@ $groupId = isset($payload['group_id']) && is_numeric($payload['group_id']) ? (in
 $returnTo = $groupId > 0 ? 'group.php?id=' . $groupId : 'groups.php';
 
 if (!verify_csrf($csrfToken)) {
-    $errMsg = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+    $errMsg = tr('Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.', 'Form session expired. Refresh the page and try again.');
     if ($isJson) {
         json_response(['ok' => false, 'error' => $errMsg], 403);
     }
@@ -57,7 +58,7 @@ $mode = in_array($rawMode, ['match', 'next', 'random', 'reset', 'dismiss_one'], 
 $dismissMovieId = isset($payload['movie_id']) && is_numeric($payload['movie_id']) ? (int) $payload['movie_id'] : null;
 
 if ($groupId <= 0) {
-    $errMsg = 'Nieprawidłowy identyfikator grupy.';
+    $errMsg = tr('Nieprawidłowy identyfikator grupy.', 'Invalid group ID.');
     if ($isJson) {
         json_response(['ok' => false, 'error' => $errMsg], 400);
     }
@@ -92,7 +93,7 @@ try {
     exit;
 } catch (PDOException $exception) {
     error_log('MovieMatch api/group_match.php error: ' . $exception->getMessage());
-    $errMsg = 'Nie udało się dobrać filmu dla grupy. Spróbuj ponownie.';
+    $errMsg = tr('Nie udało się dobrać filmu dla grupy. Spróbuj ponownie.', 'Failed to pick movies for the group. Please try again.');
     if ($isJson) {
         json_response(['ok' => false, 'error' => $errMsg], 500);
     }

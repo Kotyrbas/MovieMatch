@@ -174,23 +174,30 @@ function issue_email_verification_code(PDO $pdo, int $userId, bool $respectCoold
     if (!users_has_email_verification_columns($pdo)) {
         return [
             'ok' => false,
-            'message' => 'Kolumny weryfikacji e-mail nie są jeszcze utworzone. Uruchom migrację 008.',
+            'message' => tr(
+                'Kolumny weryfikacji e-mail nie są jeszcze utworzone. Uruchom migrację 008.',
+                'Email verification columns have not been created yet. Run migration 008.'
+            ),
         ];
     }
 
     $state = fetch_user_verification_state($pdo, $userId);
     if ($state === null || !$state['is_active']) {
-        return ['ok' => false, 'message' => 'Nie znaleziono aktywnego konta.'];
+        return ['ok' => false, 'message' => tr('Nie znaleziono aktywnego konta.', 'No active account found.')];
     }
 
     if ($state['is_verified']) {
-        return ['ok' => true, 'message' => 'Adres e-mail jest już zweryfikowany.'];
+        return ['ok' => true, 'message' => tr('Adres e-mail jest już zweryfikowany.', 'Your email address is already verified.')];
     }
 
     if ($respectCooldown && $state['seconds_until_resend'] > 0) {
         return [
             'ok' => false,
-            'message' => sprintf('Nowy kod możesz wysłać za %d s.', $state['seconds_until_resend']),
+            'message' => tr(
+                'Nowy kod możesz wysłać za :seconds s.',
+                'You can request a new code in :seconds s.',
+                ['seconds' => $state['seconds_until_resend']]
+            ),
             'cooldown_seconds' => $state['seconds_until_resend'],
         ];
     }
@@ -208,18 +215,31 @@ function issue_email_verification_code(PDO $pdo, int $userId, bool $respectCoold
     $updateStmt->execute([$codeHash, VERIFICATION_CODE_TTL_MINUTES, $userId]);
 
     $verifyUrl = build_app_absolute_url('verify_email.php');
-    $subject = 'MovieMatch — Kod weryfikacyjny adresu e-mail';
+    $subject = tr(
+        'MovieMatch — Kod weryfikacyjny adresu e-mail',
+        'MovieMatch — Email verification code'
+    );
     $body = implode("\n", [
-        'Cześć ' . $state['username'] . ',',
+        tr('Cześć :username,', 'Hi :username,', ['username' => $state['username']]),
         '',
-        'Wysłaliśmy kod weryfikacyjny wymagany do potwierdzenia adresu e-mail i odblokowania dostępu do Twojego konta w MovieMatch.',
+        tr(
+            'Wysłaliśmy kod weryfikacyjny wymagany do potwierdzenia adresu e-mail i odblokowania dostępu do Twojego konta w MovieMatch.',
+            'We have sent the verification code required to confirm your email address and unlock access to your MovieMatch account.'
+        ),
         '',
         '    ' . $code,
         '',
-        'Kod jest ważny przez ' . VERIFICATION_CODE_TTL_MINUTES . ' minut.',
-        'Strona weryfikacji: ' . $verifyUrl,
+        tr(
+            'Kod jest ważny przez :minutes minut.',
+            'This code is valid for :minutes minutes.',
+            ['minutes' => VERIFICATION_CODE_TTL_MINUTES]
+        ),
+        tr('Strona weryfikacji: :url', 'Verification page: :url', ['url' => $verifyUrl]),
         '',
-        'Jeśli nie wykonywałeś/aś tej czynności, zignoruj tę wiadomość — bez wpisania kodu nikt nie uzyska dostępu do Twojego konta.',
+        tr(
+            'Jeśli nie wykonywałeś/aś tej czynności, zignoruj tę wiadomość — bez wpisania kodu nikt nie uzyska dostępu do Twojego konta.',
+            'If you did not request this, you can safely ignore this email — nobody can access your account without entering this code.'
+        ),
     ]);
 
     $logoAttachments = get_moviematch_email_logo_attachments();
@@ -235,7 +255,11 @@ function issue_email_verification_code(PDO $pdo, int $userId, bool $respectCoold
 
     $result = [
         'ok' => true,
-        'message' => 'Wysłaliśmy kod weryfikacyjny (XXXX-XXXX) na adres ' . mask_email_address($state['email']) . '.',
+        'message' => tr(
+            'Wysłaliśmy kod weryfikacyjny (XXXX-XXXX) na adres :email.',
+            'We have sent a verification code (XXXX-XXXX) to :email.',
+            ['email' => mask_email_address($state['email'])]
+        ),
     ];
 
     if (is_mail_dev_preview_enabled()) {
@@ -253,12 +277,24 @@ function issue_email_verification_code(PDO $pdo, int $userId, bool $respectCoold
 function verify_user_email_code(PDO $pdo, int $userId, string $rawCode): array
 {
     if (!users_has_email_verification_columns($pdo)) {
-        return ['ok' => false, 'message' => 'Brak kolumn weryfikacji e-mail (uruchom migrację 008).'];
+        return [
+            'ok' => false,
+            'message' => tr(
+                'Brak kolumn weryfikacji e-mail (uruchom migrację 008).',
+                'Email verification columns are missing (run migration 008).'
+            ),
+        ];
     }
 
     $code = normalize_verification_code($rawCode);
     if ($code === '') {
-        return ['ok' => false, 'message' => 'Wpisz poprawny kod w formacie XXXX-XXXX.'];
+        return [
+            'ok' => false,
+            'message' => tr(
+                'Wpisz poprawny kod w formacie XXXX-XXXX.',
+                'Enter a valid code in XXXX-XXXX format.'
+            ),
+        ];
     }
 
     $stmt = $pdo->prepare('
@@ -277,24 +313,36 @@ function verify_user_email_code(PDO $pdo, int $userId, string $rawCode): array
     $row = $stmt->fetch();
 
     if ($row === false || (int) $row['is_active'] !== 1) {
-        return ['ok' => false, 'message' => 'Nie znaleziono konta do weryfikacji.'];
+        return ['ok' => false, 'message' => tr('Nie znaleziono konta do weryfikacji.', 'No account found to verify.')];
     }
 
     if ($row['email_verified_at'] !== null) {
         return [
             'ok' => true,
-            'message' => 'Adres e-mail jest już zweryfikowany.',
+            'message' => tr('Adres e-mail jest już zweryfikowany.', 'Your email address is already verified.'),
             'user' => ['id' => (int) $row['id'], 'username' => (string) $row['username']],
         ];
     }
 
     $hash = is_string($row['email_verification_code_hash']) ? $row['email_verification_code_hash'] : '';
     if ($hash === '' || (int) $row['is_not_expired'] !== 1) {
-        return ['ok' => false, 'message' => 'Kod weryfikacyjny wygasł. Kliknij „Wyślij kod ponownie”.'];
+        return [
+            'ok' => false,
+            'message' => tr(
+                'Kod weryfikacyjny wygasł. Kliknij „Wyślij kod ponownie”.',
+                'The verification code has expired. Click "Resend code".'
+            ),
+        ];
     }
 
     if (!password_verify($code, $hash)) {
-        return ['ok' => false, 'message' => 'Nieprawidłowy kod weryfikacyjny. Sprawdź wiadomość e-mail i spróbuj ponownie.'];
+        return [
+            'ok' => false,
+            'message' => tr(
+                'Nieprawidłowy kod weryfikacyjny. Sprawdź wiadomość e-mail i spróbuj ponownie.',
+                'Invalid verification code. Check your email and try again.'
+            ),
+        ];
     }
 
     $confirmStmt = $pdo->prepare('
@@ -308,7 +356,7 @@ function verify_user_email_code(PDO $pdo, int $userId, string $rawCode): array
 
     return [
         'ok' => true,
-        'message' => 'Adres e-mail został pomyślnie zweryfikowany!',
+        'message' => tr('Adres e-mail został pomyślnie zweryfikowany!', 'Your email address has been verified!'),
         'user' => ['id' => (int) $row['id'], 'username' => (string) $row['username']],
     ];
 }
@@ -322,10 +370,13 @@ function verify_user_email_code(PDO $pdo, int $userId, string $rawCode): array
 function create_password_reset_request(PDO $pdo, string $rawEmail): array
 {
     $email = utf8_strtolower(trim($rawEmail));
-    $genericMessage = 'Jeśli konto powiązane z tym adresem e-mail istnieje w MovieMatch, wysłaliśmy wiadomość z linkiem i kodem do ustawienia nowego hasła.';
+    $genericMessage = tr(
+        'Jeśli konto powiązane z tym adresem e-mail istnieje w MovieMatch, wysłaliśmy wiadomość z linkiem i kodem do ustawienia nowego hasła.',
+        'If an account with this email address exists in MovieMatch, we have sent an email with a link and code to set a new password.'
+    );
 
     if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-        return ['ok' => false, 'message' => 'Podaj poprawny adres e-mail.'];
+        return ['ok' => false, 'message' => tr('Podaj poprawny adres e-mail.', 'Enter a valid email address.')];
     }
 
     $userStmt = $pdo->prepare('
@@ -376,20 +427,33 @@ function create_password_reset_request(PDO $pdo, string $rawEmail): array
     $insertStmt->execute([$userId, $tokenHash, $codeHash, PASSWORD_RESET_TTL_MINUTES]);
 
     $resetUrl = build_app_absolute_url('reset_password.php?token=' . rawurlencode($rawToken));
-    $subject = 'MovieMatch — Przywracanie hasła';
+    $subject = tr('MovieMatch — Przywracanie hasła', 'MovieMatch — Password recovery');
     $body = implode("\n", [
-        'Cześć ' . (string) $userRow['username'] . ',',
+        tr('Cześć :username,', 'Hi :username,', ['username' => (string) $userRow['username']]),
         '',
-        'Otrzymaliśmy prośbę o zmianę hasła do Twojego konta MovieMatch.',
+        tr(
+            'Otrzymaliśmy prośbę o zmianę hasła do Twojego konta MovieMatch.',
+            'We received a request to reset the password for your MovieMatch account.'
+        ),
         '',
-        'Kliknij poniższy link, aby ustawić nowe hasło:',
+        tr('Kliknij poniższy link, aby ustawić nowe hasło:', 'Click the link below to set a new password:'),
         $resetUrl,
         '',
-        'Możesz też wpisać ręcznie jednorazowy kod na stronie resetowania hasła:',
+        tr(
+            'Możesz też wpisać ręcznie jednorazowy kod na stronie resetowania hasła:',
+            'You can also manually enter this one-time code on the password reset page:'
+        ),
         '    ' . $resetCode,
         '',
-        'Link oraz kod są ważne przez ' . PASSWORD_RESET_TTL_MINUTES . ' minut i można ich użyć tylko raz.',
-        'Jeśli nie prosiłeś/aś o zresetowanie hasła, zignoruj tę wiadomość — Twoje obecne hasło pozostanie bez zmian.',
+        tr(
+            'Link oraz kod są ważne przez :minutes minut i można ich użyć tylko raz.',
+            'The link and code are valid for :minutes minutes and can only be used once.',
+            ['minutes' => PASSWORD_RESET_TTL_MINUTES]
+        ),
+        tr(
+            'Jeśli nie prosiłeś/aś o zresetowanie hasła, zignoruj tę wiadomość — Twoje obecne hasło pozostanie bez zmian.',
+            'If you did not request a password reset, you can ignore this email — your current password will remain unchanged.'
+        ),
     ]);
 
     $logoAttachments = get_moviematch_email_logo_attachments();
@@ -511,14 +575,17 @@ function find_valid_password_reset_by_email_and_code(PDO $pdo, string $rawEmail,
  */
 function validate_strong_password(
     string $password,
-    string $emptyMessage = 'Podaj hasło.'
+    ?string $emptyMessage = null
 ): ?string {
     if ($password === '') {
-        return $emptyMessage;
+        return $emptyMessage ?? tr('Podaj hasło.', 'Enter a password.');
     }
 
     if (utf8_strlen($password) > 128) {
-        return 'Hasło jest zbyt długie (maksymalnie 128 znaków).';
+        return tr(
+            'Hasło jest zbyt długie (maksymalnie 128 znaków).',
+            'Password is too long (maximum 128 characters).'
+        );
     }
 
     $lettersCount = preg_match_all('/\p{L}/u', $password);
@@ -527,17 +594,21 @@ function validate_strong_password(
 
     $missing = [];
     if ($lettersCount < 8) {
-        $missing[] = 'min. 8 liter';
+        $missing[] = tr('min. 8 liter', 'at least 8 letters');
     }
     if ($digitsCount < 1) {
-        $missing[] = 'min. 1 cyfrę';
+        $missing[] = tr('min. 1 cyfrę', 'at least 1 digit');
     }
     if ($specialCount < 1) {
-        $missing[] = 'min. 1 znak specjalny';
+        $missing[] = tr('min. 1 znak specjalny', 'at least 1 special character');
     }
 
     if ($missing !== []) {
-        return 'Hasło musi zawierać: ' . implode(', ', $missing) . '.';
+        return tr(
+            'Hasło musi zawierać: :items.',
+            'Password must contain: :items.',
+            ['items' => implode(', ', $missing)]
+        );
     }
 
     return null;
@@ -549,6 +620,9 @@ function validate_strong_password(
 function render_password_requirements_html(string $inputId): string
 {
     $safeInputId = htmlspecialchars($inputId, ENT_QUOTES, 'UTF-8');
+    $lettersLabel = e(tr('Min. 8 liter', 'At least 8 letters'));
+    $digitsLabel = e(tr('Min. 1 cyfra', 'At least 1 digit'));
+    $specialLabel = e(tr('Min. 1 znak specjalny (np. ! @ # $ %)', 'At least 1 special character (e.g. ! @ # $ %)'));
 
     return <<<HTML
 <ul
@@ -556,15 +630,15 @@ function render_password_requirements_html(string $inputId): string
   data-password-checklist="{$safeInputId}"
 >
   <li data-rule="letters" class="flex items-center justify-between gap-2">
-    <span><span data-rule-icon aria-hidden="true">•</span> Min. 8 liter</span>
+    <span><span data-rule-icon aria-hidden="true">•</span> {$lettersLabel}</span>
     <span data-rule-count class="font-mono text-[11px]">0/8</span>
   </li>
   <li data-rule="digits" class="flex items-center justify-between gap-2">
-    <span><span data-rule-icon aria-hidden="true">•</span> Min. 1 cyfra</span>
+    <span><span data-rule-icon aria-hidden="true">•</span> {$digitsLabel}</span>
     <span data-rule-count class="font-mono text-[11px]">0/1</span>
   </li>
   <li data-rule="special" class="flex items-center justify-between gap-2">
-    <span><span data-rule-icon aria-hidden="true">•</span> Min. 1 znak specjalny (np. ! @ # $ %)</span>
+    <span><span data-rule-icon aria-hidden="true">•</span> {$specialLabel}</span>
     <span data-rule-count class="font-mono text-[11px]">0/1</span>
   </li>
 </ul>

@@ -57,7 +57,10 @@ try {
         $codeInput = trim((string) ($_POST['code'] ?? ''));
 
         if (!verify_csrf($csrf)) {
-            $statusMessage = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+            $statusMessage = tr(
+                'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.',
+                'Your form session has expired. Refresh the page and try again.'
+            );
             $statusTone = 'error';
         } else {
             // Ustal konto do weryfikacji: z sesji lub po podanym e-mailu / nazwie użytkownika
@@ -80,7 +83,10 @@ try {
             }
 
             if ($targetUserId === null) {
-                $statusMessage = 'Podaj adres e-mail lub nazwę konta, które chcesz zweryfikować.';
+                $statusMessage = tr(
+                    'Podaj adres e-mail lub nazwę konta, które chcesz zweryfikować.',
+                    'Enter the email address or username of the account you want to verify.'
+                );
                 $statusTone = 'error';
             } elseif ($action === 'resend') {
                 $issue = issue_email_verification_code($pdo, $targetUserId, true);
@@ -101,7 +107,11 @@ try {
                 if (!$verifyLimit['allowed']) {
                     http_response_code(429);
                     header('Retry-After: ' . $verifyLimit['retry_after']);
-                    $statusMessage = 'Zbyt wiele prób wpisania kodu. Spróbuj ponownie za ' . format_retry_after_pl($verifyLimit['retry_after']) . '.';
+                    $statusMessage = tr(
+                        'Zbyt wiele prób wpisania kodu. Spróbuj ponownie za :time.',
+                        'Too many code attempts. Please try again in :time.',
+                        ['time' => format_retry_after_pl($verifyLimit['retry_after'])]
+                    );
                     $statusTone = 'error';
                 } else {
                     $verifyResult = verify_user_email_code($pdo, $targetUserId, $codeInput);
@@ -122,7 +132,13 @@ try {
                             error_log('MovieMatch verify_email.php onboarding check error: ' . $onboardingError->getMessage());
                         }
 
-                        set_flash('survey_success', 'Adres e-mail został zweryfikowany. Witamy w MovieMatch!');
+                        set_flash(
+                            'survey_success',
+                            tr(
+                                'Adres e-mail został zweryfikowany. Witamy w MovieMatch!',
+                                'Your email address has been verified. Welcome to MovieMatch!'
+                            )
+                        );
                         header('Location: ' . $redirectTarget);
                         exit;
                     }
@@ -136,7 +152,10 @@ try {
     }
 } catch (PDOException $exception) {
     error_log('MovieMatch verify_email.php DB error: ' . $exception->getMessage());
-    $statusMessage = 'Nie udało się połączyć z bazą danych. Spróbuj ponownie za chwilę.';
+    $statusMessage = tr(
+        'Nie udało się połączyć z bazą danych. Spróbuj ponownie za chwilę.',
+        'Unable to connect to the database. Please try again in a moment.'
+    );
     $statusTone = 'error';
 }
 
@@ -146,27 +165,37 @@ $statusClass = match ($statusTone) {
     default => 'text-muted',
 };
 
-$pageTitle = 'Weryfikacja adresu e-mail — MovieMatch';
+$pageTitle = tr('Weryfikacja adresu e-mail — MovieMatch', 'Email verification — MovieMatch');
 $authScript = 'js/verify-code.js';
 require __DIR__ . '/templates/auth_header.php';
 ?>
     <section aria-labelledby="verify-title" class="card-surface auth-card">
-      <h1 id="verify-title" class="auth-title">Zweryfikuj e-mail</h1>
+      <h1 id="verify-title" class="auth-title"><?= e(tr('Zweryfikuj e-mail', 'Verify email')) ?></h1>
       <p class="mt-2 text-sm leading-6 text-muted md:text-base">
         <?php if ($pendingState !== null): ?>
-          Wpisz 8-znakowy kod w formacie <strong class="font-mono text-ink">XXXX-XXXX</strong> wysłany na adres
-          <strong class="text-ink"><?= e(mask_email_address($pendingState['email'])) ?></strong>, aby odblokować dostęp do konta
-          <strong class="text-ink"><?= e($pendingState['username']) ?></strong>.
+          <?php if (is_english()): ?>
+            Enter the 8-character <strong class="font-mono text-ink">XXXX-XXXX</strong> code sent to
+            <strong class="text-ink"><?= e(mask_email_address($pendingState['email'])) ?></strong> to unlock access to account
+            <strong class="text-ink"><?= e($pendingState['username']) ?></strong>.
+          <?php else: ?>
+            Wpisz 8-znakowy kod w formacie <strong class="font-mono text-ink">XXXX-XXXX</strong> wysłany na adres
+            <strong class="text-ink"><?= e(mask_email_address($pendingState['email'])) ?></strong>, aby odblokować dostęp do konta
+            <strong class="text-ink"><?= e($pendingState['username']) ?></strong>.
+          <?php endif; ?>
         <?php else: ?>
-          Aby uzyskać dostęp do konta, potwierdź swój adres e-mail wpisując kod <strong class="font-mono text-ink">XXXX-XXXX</strong> z wiadomości e-mail.
+          <?php if (is_english()): ?>
+            To access your account, confirm your email address by entering the <strong class="font-mono text-ink">XXXX-XXXX</strong> code from your email.
+          <?php else: ?>
+            Aby uzyskać dostęp do konta, potwierdź swój adres e-mail wpisując kod <strong class="font-mono text-ink">XXXX-XXXX</strong> z wiadomości e-mail.
+          <?php endif; ?>
         <?php endif; ?>
       </p>
 
       <?php if ($devCodePreview !== null && $devCodePreview !== ''): ?>
         <div role="note" class="mt-4 rounded-xl border border-accent/60 bg-selected/80 p-3.5 text-sm">
-          <p class="font-semibold text-focus">Tryb lokalny (MAIL_DEV_PREVIEW=1):</p>
+          <p class="font-semibold text-focus"><?= e(tr('Tryb lokalny (MAIL_DEV_PREVIEW=1):', 'Local preview mode (MAIL_DEV_PREVIEW=1):')) ?></p>
           <p class="mt-1 text-muted">
-            Kod weryfikacyjny: <strong class="font-mono text-lg tracking-widest text-ink"><?= e($devCodePreview) ?></strong>
+            <?= e(tr('Kod weryfikacyjny:', 'Verification code:')) ?> <strong class="font-mono text-lg tracking-widest text-ink"><?= e($devCodePreview) ?></strong>
           </p>
         </div>
       <?php endif; ?>
@@ -177,7 +206,7 @@ require __DIR__ . '/templates/auth_header.php';
 
         <?php if ($pendingState === null): ?>
           <div>
-            <label for="verify-identifier" class="mb-2 block text-base leading-6 text-muted">E-mail lub nazwa użytkownika</label>
+            <label for="verify-identifier" class="mb-2 block text-base leading-6 text-muted"><?= e(tr('E-mail lub nazwa użytkownika', 'Email or username')) ?></label>
             <input
               id="verify-identifier"
               name="identifier"
@@ -187,7 +216,7 @@ require __DIR__ . '/templates/auth_header.php';
               autocomplete="username"
               autocapitalize="none"
               spellcheck="false"
-              placeholder="adres@example.com"
+              placeholder="<?= e(tr('adres@example.com', 'you@example.com')) ?>"
               class="auth-input"
               required
             >
@@ -195,7 +224,7 @@ require __DIR__ . '/templates/auth_header.php';
         <?php endif; ?>
 
         <div>
-          <label for="verify-code" class="mb-2 block text-base leading-6 text-muted">Kod weryfikacyjny (XXXX-XXXX)</label>
+          <label for="verify-code" class="mb-2 block text-base leading-6 text-muted"><?= e(tr('Kod weryfikacyjny (XXXX-XXXX)', 'Verification code (XXXX-XXXX)')) ?></label>
           <input
             id="verify-code"
             name="code"
@@ -213,7 +242,7 @@ require __DIR__ . '/templates/auth_header.php';
         </div>
 
         <button type="submit" class="action action-primary mt-2 w-full min-h-12 text-lg md:min-h-14">
-          Zweryfikuj adres e-mail
+          <?= e(tr('Zweryfikuj adres e-mail', 'Verify email address')) ?>
         </button>
       </form>
 
@@ -226,15 +255,15 @@ require __DIR__ . '/templates/auth_header.php';
           <input type="hidden" name="identifier" id="resend-identifier-mirror" value="<?= e($identifierInput) ?>">
         <?php endif; ?>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-sm text-muted">Nie dotarł kod lub wygasł?</span>
+          <span class="text-sm text-muted"><?= e(tr('Nie dotarł kod lub wygasł?', "Didn't receive the code or it expired?")) ?></span>
           <button type="submit" class="action action-outline min-h-10 px-4 text-sm">
-            Wyślij kod ponownie
+            <?= e(tr('Wyślij kod ponownie', 'Resend code')) ?>
           </button>
         </div>
       </form>
 
       <div class="mt-4 flex justify-center">
-        <a href="login.php" class="auth-alternate">Wróć do logowania</a>
+        <a href="login.php" class="auth-alternate"><?= e(tr('Wróć do logowania', 'Back to sign in')) ?></a>
       </div>
     </section>
 <?php

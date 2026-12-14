@@ -48,8 +48,11 @@
   const deleteCancelBtn = document.querySelector("#delete-review-cancel");
   const deleteConfirmBtn = document.querySelector("#delete-review-confirm");
 
-  const ratingFmt = new Intl.NumberFormat("pl-PL", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const dateFmt = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const tr = typeof window.mmTr === "function" ? window.mmTr : (pl) => pl;
+  const activeLocale = typeof window.mmLocale === "function" ? window.mmLocale() : "pl-PL";
+  const activeLang = typeof window.mmLang === "function" ? window.mmLang() : "pl";
+  const ratingFmt = new Intl.NumberFormat(activeLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const dateFmt = new Intl.DateTimeFormat(activeLocale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
   let editingMovieId = null;
   let deletingMovieId = null;
@@ -126,7 +129,7 @@
       const diff = sortVal.startsWith("date_")
         ? compareDates(a, b, dir)
         : (Number(a.rating) - Number(b.rating)) * dir;
-      return diff || String(a.title || "").localeCompare(String(b.title || ""), "pl");
+      return diff || String(a.title || "").localeCompare(String(b.title || ""), activeLang);
     });
   }
 
@@ -165,11 +168,21 @@
       listEl.hidden = true;
       emptyEl.hidden = false;
       if (onlyWithText && reviews.length > 0) {
-        if (emptyTitleEl) emptyTitleEl.textContent = "Brak recenzji z opisem";
-        if (emptyDescEl) emptyDescEl.textContent = "Przełącz na „Wszystkie” i kliknij „Edytuj recenzję”, aby dodać swoją opinię do ocenionych filmów.";
+        if (emptyTitleEl) emptyTitleEl.textContent = tr("Brak recenzji z opisem", "No written reviews");
+        if (emptyDescEl) {
+          emptyDescEl.textContent = tr(
+            "Przełącz na „Wszystkie” i kliknij „Edytuj recenzję”, aby dodać swoją opinię do ocenionych filmów.",
+            'Switch to "All" and click "Edit review" to add your thoughts to rated movies.',
+          );
+        }
       } else {
-        if (emptyTitleEl) emptyTitleEl.textContent = "Nie masz jeszcze żadnych recenzji";
-        if (emptyDescEl) emptyDescEl.textContent = "Wybierz film z katalogu, wystaw ocenę i napisz swoją pierwszą recenzję.";
+        if (emptyTitleEl) emptyTitleEl.textContent = tr("Nie masz jeszcze żadnych recenzji", "You don't have any reviews yet");
+        if (emptyDescEl) {
+          emptyDescEl.textContent = tr(
+            "Wybierz film z katalogu, wystaw ocenę i napisz swoją pierwszą recenzję.",
+            "Pick a movie from the catalog, rate it, and write your first review.",
+          );
+        }
       }
       return;
     }
@@ -193,7 +206,7 @@
       const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
       use.setAttribute("href", "#icon-film");
       svg.append(use);
-      fallback.append(svg, "Brak plakatu");
+      fallback.append(svg, tr("Brak plakatu", "No poster"));
 
       const img = document.createElement("img");
       img.alt = "";
@@ -251,7 +264,10 @@
         textP.textContent = review.review_text.trim();
       } else {
         textP.className = "italic text-muted";
-        textP.textContent = "Brak tekstu recenzji — kliknij „Edytuj recenzję”, aby dopisać swoją opinię.";
+        textP.textContent = tr(
+          "Brak tekstu recenzji — kliknij „Edytuj recenzję”, aby dopisać swoją opinię.",
+          'No review text yet — click "Edit review" to add your thoughts.',
+        );
       }
       textBox.append(textP);
 
@@ -271,13 +287,13 @@
       const editBtn = document.createElement("button");
       editBtn.type = "button";
       editBtn.className = "action action-primary min-h-10 px-3.5 text-sm";
-      editBtn.textContent = "Edytuj recenzję";
+      editBtn.textContent = tr("Edytuj recenzję", "Edit review");
       editBtn.addEventListener("click", () => openEditModal(review));
 
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "action action-outline min-h-10 px-3 text-sm text-error";
-      delBtn.textContent = "Usuń";
+      delBtn.textContent = tr("Usuń", "Delete");
       delBtn.addEventListener("click", () => openDeleteModal(review));
 
       actions.append(editBtn, delBtn);
@@ -338,14 +354,24 @@
 
       const parsedRating = parseDraftRating();
       if (parsedRating === null) {
-        if (editErrorEl) editErrorEl.textContent = "Wpisz ocenę od 1,0 do 10,0 z dokładnością do 0,1.";
+        if (editErrorEl) {
+          editErrorEl.textContent = tr(
+            "Wpisz ocenę od 1,0 do 10,0 z dokładnością do 0,1.",
+            "Enter a rating from 1.0 to 10.0 in 0.1 increments.",
+          );
+        }
         editRatingNumber?.focus();
         return;
       }
 
       const reviewText = editTextarea ? editTextarea.value.trim() : "";
       if (reviewText.length > 2000) {
-        if (editErrorEl) editErrorEl.textContent = "Recenzja może mieć maksymalnie 2000 znaków.";
+        if (editErrorEl) {
+          editErrorEl.textContent = tr(
+            "Recenzja może mieć maksymalnie 2000 znaków.",
+            "Review can be at most 2000 characters long.",
+          );
+        }
         editTextarea?.focus();
         return;
       }
@@ -374,7 +400,7 @@
           return;
         }
         if (!response.ok || !data?.ok) {
-          if (editErrorEl) editErrorEl.textContent = data?.error || "Nie udało się zapisać zmian.";
+          if (editErrorEl) editErrorEl.textContent = data?.error || tr("Nie udało się zapisać zmian.", "Could not save changes.");
           return;
         }
 
@@ -387,10 +413,10 @@
         }
 
         editDialog?.close();
-        showNotice(data.message || "Zapisano zmiany w recenzji.");
+        showNotice(data.message || tr("Zapisano zmiany w recenzji.", "Review changes saved."));
         renderList();
       } catch {
-        if (editErrorEl) editErrorEl.textContent = "Błąd połączenia z serwerem. Spróbuj ponownie.";
+        if (editErrorEl) editErrorEl.textContent = tr("Błąd połączenia z serwerem. Spróbuj ponownie.", "Server connection error. Please try again.");
       } finally {
         if (editSaveBtn) editSaveBtn.disabled = false;
       }
@@ -428,16 +454,16 @@
           return;
         }
         if (!response.ok || !data?.ok) {
-          if (deleteErrorEl) deleteErrorEl.textContent = data?.error || "Nie udało się usunąć recenzji.";
+          if (deleteErrorEl) deleteErrorEl.textContent = data?.error || tr("Nie udało się usunąć recenzji.", "Could not delete the review.");
           return;
         }
 
         reviews = reviews.filter((r) => Number(r.id) !== Number(deletingMovieId));
         deleteDialog?.close();
-        showNotice("Usunięto recenzję.");
+        showNotice(tr("Usunięto recenzję.", "Review deleted."));
         renderList();
       } catch {
-        if (deleteErrorEl) deleteErrorEl.textContent = "Błąd połączenia z serwerem. Spróbuj ponownie.";
+        if (deleteErrorEl) deleteErrorEl.textContent = tr("Błąd połączenia z serwerem. Spróbuj ponownie.", "Server connection error. Please try again.");
       } finally {
         if (deleteConfirmBtn) deleteConfirmBtn.disabled = false;
       }

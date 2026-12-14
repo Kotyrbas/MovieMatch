@@ -150,6 +150,19 @@
     @apply col-start-2 row-start-1 flex items-center gap-2 lg:col-start-3 lg:mr-6 lg:gap-2.5;
   }
 
+  .app-lang-switch {
+    @apply inline-flex h-10 shrink-0 items-center rounded-full border border-control/65 bg-[#2a2d3a] p-0.5 lg:h-11;
+  }
+
+  .app-lang-btn {
+    @apply inline-grid h-full min-w-8 place-items-center rounded-full px-2 text-xs font-bold tracking-wide text-muted transition-colors hover:text-ink lg:min-w-9 lg:px-2.5;
+  }
+
+  .app-lang-btn[aria-current="true"] {
+    color: var(--color-on-accent);
+    background: var(--accent-gradient);
+  }
+
   .app-profile-trigger,
   .app-notif-trigger {
     @apply relative grid size-11 shrink-0 place-items-center rounded-full border border-control/65
@@ -749,7 +762,8 @@ html[data-theme="light"] .action-primary:active { background: #4b2ab8; }
 
 html[data-theme="light"] .app-profile-trigger,
 html[data-theme="light"] .app-notif-trigger,
-html[data-theme="light"] .app-seasonal-trigger {
+html[data-theme="light"] .app-seasonal-trigger,
+html[data-theme="light"] .app-lang-switch {
   background-color: #eceef6;
   color: var(--color-ink);
 }

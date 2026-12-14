@@ -10,7 +10,7 @@ start_session();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     if (wants_json()) {
-        json_response(['ok' => false, 'error' => 'Metoda niedozwolona. Użyj żądania POST.'], 405);
+        json_response(['ok' => false, 'error' => tr('Metoda niedozwolona. Użyj żądania POST.', 'Method not allowed. Use a POST request.')], 405);
     }
     header('Location: movies.php');
     exit;
@@ -46,7 +46,7 @@ if (isset($payload['csrf_token']) && is_string($payload['csrf_token'])) {
 }
 
 if (!verify_csrf($csrfToken)) {
-    $error = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+    $error = tr('Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.', 'Form session expired. Refresh the page and try again.');
     if (wants_json()) {
         json_response(['ok' => false, 'error' => $error], 403);
     }
@@ -56,7 +56,7 @@ if (!verify_csrf($csrfToken)) {
 }
 
 if ($movieId <= 0) {
-    $error = 'Nieprawidłowy identyfikator filmu.';
+    $error = tr('Nieprawidłowy identyfikator filmu.', 'Invalid movie ID.');
     if (wants_json()) {
         json_response(['ok' => false, 'error' => $error], 400);
     }
@@ -67,7 +67,7 @@ if ($movieId <= 0) {
 
 $validatedRating = parse_and_validate_rating($payload['rating'] ?? null);
 if ($validatedRating === null) {
-    $error = 'Wpisz ocenę od 1,0 do 10,0 z dokładnością do 0,1.';
+    $error = tr('Wpisz ocenę od 1,0 do 10,0 z dokładnością do 0,1.', 'Enter a rating from 1.0 to 10.0 in 0.1 increments.');
     if (wants_json()) {
         json_response(['ok' => false, 'error' => $error], 422);
     }
@@ -80,7 +80,7 @@ $hasReviewField = array_key_exists('review_text', $payload);
 $reviewText = null;
 if ($hasReviewField) {
     if (!is_string($payload['review_text']) && $payload['review_text'] !== null) {
-        $error = 'Nieprawidłowa treść recenzji.';
+        $error = tr('Nieprawidłowa treść recenzji.', 'Invalid review text.');
         if (wants_json()) {
             json_response(['ok' => false, 'error' => $error], 422);
         }
@@ -90,7 +90,7 @@ if ($hasReviewField) {
     }
     $trimmedReview = trim((string) ($payload['review_text'] ?? ''));
     if (utf8_strlen($trimmedReview) > 2000) {
-        $error = 'Recenzja może mieć maksymalnie 2000 znaków.';
+        $error = tr('Recenzja może mieć maksymalnie 2000 znaków.', 'Review can be at most 2000 characters long.');
         if (wants_json()) {
             json_response(['ok' => false, 'error' => $error], 422);
         }
@@ -105,7 +105,7 @@ try {
     $pdo = get_db();
 
     if (!movie_exists($pdo, $movieId)) {
-        $error = 'Wybrany film nie istnieje w bazie.';
+        $error = tr('Wybrany film nie istnieje w bazie.', 'The selected movie does not exist in the database.');
         if (wants_json()) {
             json_response(['ok' => false, 'error' => $error], 404);
         }
@@ -126,7 +126,9 @@ try {
             'movie_id' => $movieId,
             'rating' => $savedRating,
             'formatted_rating' => $formattedRating,
-            'message' => $hasReviewField ? 'Zapisano recenzję i ocenę.' : 'Zapisano ocenę.',
+            'message' => $hasReviewField
+                ? tr('Zapisano recenzję i ocenę.', 'Review and rating saved.')
+                : tr('Zapisano ocenę.', 'Rating saved.'),
         ];
         if ($hasReviewField) {
             $jsonPayload['review_text'] = $reviewText;
@@ -137,14 +139,14 @@ try {
     set_flash(
         'rating_success',
         $hasReviewField
-            ? 'Zapisano recenzję i ocenę: ' . $formattedRating . ' / 10.'
-            : 'Zapisano ocenę: ' . $formattedRating . ' / 10.'
+            ? tr('Zapisano recenzję i ocenę: :rating / 10.', 'Review and rating saved: :rating / 10.', ['rating' => $formattedRating])
+            : tr('Zapisano ocenę: :rating / 10.', 'Rating saved: :rating / 10.', ['rating' => $formattedRating])
     );
     header('Location: ' . $returnUrl);
     exit;
 } catch (PDOException $exception) {
     error_log('MovieMatch rate_movie.php DB error: ' . $exception->getMessage());
-    $error = 'Nie udało się zapisać oceny. Spróbuj ponownie.';
+    $error = tr('Nie udało się zapisać oceny. Spróbuj ponownie.', 'Failed to save rating. Please try again.');
 
     if (wants_json()) {
         json_response(['ok' => false, 'error' => $error], 500);

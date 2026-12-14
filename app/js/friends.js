@@ -10,6 +10,15 @@
     return;
   }
 
+  const tr = typeof window.mmTr === "function"
+    ? window.mmTr
+    : (pl, _en, params) => {
+        if (!params) return pl;
+        let text = pl;
+        for (const [k, v] of Object.entries(params)) text = text.replaceAll(`:${k}`, String(v));
+        return text;
+      };
+
   const csrfToken = typeof config.csrfToken === "string" ? config.csrfToken : "";
   const addForm = document.querySelector("#friend-add-form");
   const input = document.querySelector("#friend-identifier-input");
@@ -100,18 +109,18 @@
       if (item.relation_status === "friends") {
         const badge = document.createElement("span");
         badge.className = "rounded-lg bg-selected px-3 py-1.5 text-xs font-semibold text-match";
-        badge.textContent = "Znajomy";
+        badge.textContent = tr("Znajomy", "Friend");
         li.append(badge);
       } else if (item.relation_status === "outgoing") {
         const badge = document.createElement("span");
         badge.className = "rounded-lg border border-line px-3 py-1.5 text-xs text-muted";
-        badge.textContent = "Zaproszenie wysłane";
+        badge.textContent = tr("Zaproszenie wysłane", "Invitation sent");
         li.append(badge);
       } else if (item.relation_status === "incoming") {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "action action-primary min-h-10 px-3.5 text-sm";
-        btn.textContent = "Zaakceptuj";
+        btn.textContent = tr("Zaakceptuj", "Accept");
         btn.addEventListener("click", () => {
           performFriendAction({ action: "accept", friendship_id: item.friendship_id });
         });
@@ -120,7 +129,7 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "action action-primary min-h-10 px-3.5 text-sm";
-        btn.textContent = "Dodaj do znajomych";
+        btn.textContent = tr("Dodaj do znajomych", "Add friend");
         btn.addEventListener("click", () => {
           performFriendAction({ action: "send_request", target_user_id: item.id });
         });
@@ -158,7 +167,7 @@
         const acceptBtn = document.createElement("button");
         acceptBtn.type = "button";
         acceptBtn.className = "action action-primary min-h-10 px-3.5 text-sm";
-        acceptBtn.textContent = "Zaakceptuj";
+        acceptBtn.textContent = tr("Zaakceptuj", "Accept");
         acceptBtn.addEventListener("click", () => {
           performFriendAction({ action: "accept", friendship_id: req.friendship_id });
         });
@@ -166,7 +175,7 @@
         const declineBtn = document.createElement("button");
         declineBtn.type = "button";
         declineBtn.className = "action action-outline min-h-10 px-3.5 text-sm";
-        declineBtn.textContent = "Odrzuć";
+        declineBtn.textContent = tr("Odrzuć", "Decline");
         declineBtn.addEventListener("click", () => {
           performFriendAction({ action: "decline", friendship_id: req.friendship_id });
         });
@@ -191,7 +200,7 @@
         const cancelBtn = document.createElement("button");
         cancelBtn.type = "button";
         cancelBtn.className = "action action-outline min-h-9 px-3 text-xs";
-        cancelBtn.textContent = "Anuluj";
+        cancelBtn.textContent = tr("Anuluj", "Cancel");
         cancelBtn.addEventListener("click", () => {
           performFriendAction({ action: "cancel", friendship_id: out.friendship_id });
         });
@@ -219,9 +228,9 @@
         const removeBtn = document.createElement("button");
         removeBtn.type = "button";
         removeBtn.className = "action action-outline min-h-10 px-3 text-sm text-error";
-        removeBtn.textContent = "Usuń";
+        removeBtn.textContent = tr("Usuń", "Remove");
         removeBtn.addEventListener("click", () => {
-          if (!window.confirm(`Usunąć użytkownika ${friend.username} ze znajomych?`)) return;
+          if (!window.confirm(tr("Usunąć użytkownika :name ze znajomych?", "Remove :name from your friends?", { name: friend.username }))) return;
           performFriendAction({ action: "remove", friend_user_id: friend.user_id });
         });
 
@@ -258,14 +267,14 @@
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data || data.ok !== true) {
-        showError(data?.error || "Nie udało się wykonać akcji.");
+        showError(data?.error || tr("Nie udało się wykonać akcji.", "Could not complete the action."));
         return;
       }
 
-      showNotice(data.message || "Zapisano zmiany.");
+      showNotice(data.message || tr("Zapisano zmiany.", "Changes saved."));
       renderOverview(data);
     } catch {
-      showError("Błąd połączenia z serwerem. Spróbuj ponownie.");
+      showError(tr("Błąd połączenia z serwerem. Spróbuj ponownie.", "Server connection error. Please try again."));
     }
   }
 
@@ -313,7 +322,7 @@
       event.preventDefault();
       const identifier = (input?.value || "").trim();
       if (!identifier) {
-        showError("Podaj nazwę użytkownika lub login (e-mail).");
+        showError(tr("Podaj nazwę użytkownika lub login (e-mail).", "Enter a username or email address."));
         return;
       }
       await performFriendAction({ action: "send_request", identifier });

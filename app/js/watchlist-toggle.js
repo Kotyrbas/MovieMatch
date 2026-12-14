@@ -1,4 +1,6 @@
 (() => {
+  const tr = typeof window.mmTr === "function" ? window.mmTr : (pl) => pl;
+
   function getCsrfToken() {
     const meta = document.querySelector('meta[name="csrf-token"]');
     return meta ? meta.getAttribute("content") || "" : "";
@@ -16,10 +18,14 @@
 
     const labelEl = btn.querySelector("[data-watchlist-label]");
     if (labelEl) {
-      labelEl.textContent = inWatchlist ? "Na liście do obejrzenia" : "Dodaj do obejrzenia";
+      labelEl.textContent = inWatchlist
+        ? tr("Na liście do obejrzenia", "In watchlist")
+        : tr("Dodaj do obejrzenia", "Add to watchlist");
     }
 
-    const actionText = inWatchlist ? "Usuń z listy do obejrzenia" : "Dodaj do listy do obejrzenia";
+    const actionText = inWatchlist
+      ? tr("Usuń z listy do obejrzenia", "Remove from watchlist")
+      : tr("Dodaj do listy do obejrzenia", "Add to watchlist");
     btn.title = actionText;
     btn.setAttribute("aria-label", title ? `${actionText}: ${title}` : actionText);
 
@@ -84,19 +90,27 @@
       }
 
       if (!response.ok || !data?.ok) {
-        updateStatusHint(btn, data?.error || "Nie udało się zapisać zmiany.", true);
+        updateStatusHint(btn, data?.error || tr("Nie udało się zapisać zmiany.", "Could not save changes."), true);
         updateButtonState(btn, prevState);
         return;
       }
 
       const nextState = Boolean(data.in_watchlist);
       syncAllButtons(movieId, nextState);
-      updateStatusHint(btn, data.message || (nextState ? "Dodano do listy do obejrzenia." : "Usunięto z listy do obejrzenia."), false);
+      updateStatusHint(
+        btn,
+        data.message || (
+          nextState
+            ? tr("Dodano do listy do obejrzenia.", "Added to watchlist.")
+            : tr("Usunięto z listy do obejrzenia.", "Removed from watchlist.")
+        ),
+        false,
+      );
       document.dispatchEvent(new CustomEvent("moviematch:watchlist-changed", {
         detail: { movieId, inWatchlist: nextState, watchlistCount: data.watchlist_count },
       }));
     } catch {
-      updateStatusHint(btn, "Błąd połączenia z serwerem. Spróbuj ponownie.", true);
+      updateStatusHint(btn, tr("Błąd połączenia z serwerem. Spróbuj ponownie.", "Server connection error. Please try again."), true);
       updateButtonState(btn, prevState);
     } finally {
       btn.disabled = false;
