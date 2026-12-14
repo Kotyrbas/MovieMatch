@@ -10,10 +10,10 @@ require_once __DIR__ . '/../config/ml_client.php';
 start_session();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    json_response(['ok' => false, 'error' => 'Metoda niedozwolona. Użyj żądania POST.'], 405);
+    json_response(['ok' => false, 'error' => tr('Metoda niedozwolona. Użyj żądania POST.', 'Method not allowed. Use a POST request.')], 405);
 }
 
-$user = require_login('index.php', true, 'Zaloguj się, aby zarządzać propozycjami.');
+$user = require_login('index.php', true, tr('Zaloguj się, aby zarządzać propozycjami.', 'Log in to manage recommendations.'));
 
 $payload = $_POST;
 $contentType = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? ''));
@@ -35,7 +35,7 @@ if (isset($payload['csrf_token']) && is_string($payload['csrf_token'])) {
 if (!verify_csrf($csrfToken)) {
     json_response([
         'ok' => false,
-        'error' => 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.',
+        'error' => tr('Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.', 'Form session expired. Refresh the page and try again.'),
     ], 403);
 }
 
@@ -75,7 +75,7 @@ try {
     if ($movieId <= 0) {
         json_response([
             'ok' => false,
-            'error' => 'Nieprawidłowy identyfikator filmu.',
+            'error' => tr('Nieprawidłowy identyfikator filmu.', 'Invalid movie ID.'),
         ], 400);
     }
 
@@ -105,7 +105,7 @@ try {
     if (!movie_exists($pdo, $movieId)) {
         json_response([
             'ok' => false,
-            'error' => 'Wybrany film nie istnieje w bazie.',
+            'error' => tr('Wybrany film nie istnieje w bazie.', 'The selected movie does not exist in the database.'),
         ], 404);
     }
 
@@ -133,6 +133,6 @@ try {
     error_log('MovieMatch api/reject_movie.php DB error: ' . $exception->getMessage());
     json_response([
         'ok' => false,
-        'error' => 'Nie udało się zapisać zmiany. Spróbuj ponownie.',
+        'error' => tr('Nie udało się zapisać zmiany. Spróbuj ponownie.', 'Failed to save change. Please try again.'),
     ], 500);
 }

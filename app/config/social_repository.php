@@ -270,16 +270,16 @@ function send_friend_request(PDO $pdo, int $userId, ?int $targetUserId = null, s
     } elseif (trim($identifier) !== '') {
         $targetUser = find_user_by_login_or_username($pdo, $identifier);
     } else {
-        return ['ok' => false, 'message' => 'Podaj login (e-mail) lub nazwę użytkownika.', 'status' => 422];
+        return ['ok' => false, 'message' => tr('Podaj login (e-mail) lub nazwę użytkownika.', 'Enter an email (login) or username.'), 'status' => 422];
     }
 
     if ($targetUser === null) {
-        return ['ok' => false, 'message' => 'Nie znaleziono użytkownika o podanym loginie lub nazwie.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Nie znaleziono użytkownika o podanym loginie lub nazwie.', 'No user found with that login or username.'), 'status' => 404];
     }
 
     $targetId = $targetUser['id'];
     if ($targetId === $userId) {
-        return ['ok' => false, 'message' => 'Nie możesz dodać samego siebie do znajomych.', 'status' => 422];
+        return ['ok' => false, 'message' => tr('Nie możesz dodać samego siebie do znajomych.', 'You cannot add yourself as a friend.'), 'status' => 422];
     }
 
     $lowId = min($userId, $targetId);
@@ -296,11 +296,11 @@ function send_friend_request(PDO $pdo, int $userId, ?int $targetUserId = null, s
 
     if ($existing !== false) {
         if ($existing['status'] === 'accepted') {
-            return ['ok' => false, 'message' => 'Użytkownik ' . $targetUser['username'] . ' jest już na Twojej liście znajomych.', 'status' => 409];
+            return ['ok' => false, 'message' => tr('Użytkownik :user jest już na Twojej liście znajomych.', ':user is already on your friends list.', ['user' => $targetUser['username']]), 'status' => 409];
         }
 
         if ((int) $existing['requester_id'] === $userId) {
-            return ['ok' => false, 'message' => 'Zaproszenie do użytkownika ' . $targetUser['username'] . ' zostało już wysłane.', 'status' => 409];
+            return ['ok' => false, 'message' => tr('Zaproszenie do użytkownika :user zostało już wysłane.', 'A friend request to :user has already been sent.', ['user' => $targetUser['username']]), 'status' => 409];
         }
 
         // Druga strona już zaprosiła — akceptujemy automatycznie.
@@ -308,7 +308,7 @@ function send_friend_request(PDO $pdo, int $userId, ?int $targetUserId = null, s
         $acceptStmt->execute([(int) $existing['id']]);
         return [
             'ok' => true,
-            'message' => 'Użytkownik ' . $targetUser['username'] . ' już Cię zaprosił — zostaliście znajomymi!',
+            'message' => tr('Użytkownik :user już Cię zaprosił — zostaliście znajomymi!', ':user had already sent you a request — you are now friends!', ['user' => $targetUser['username']]),
             'auto_accepted' => true,
         ];
     }
@@ -321,7 +321,7 @@ function send_friend_request(PDO $pdo, int $userId, ?int $targetUserId = null, s
 
     return [
         'ok' => true,
-        'message' => 'Wysłano zaproszenie do znajomych dla użytkownika ' . $targetUser['username'] . '.',
+        'message' => tr('Wysłano zaproszenie do znajomych dla użytkownika :user.', 'Friend request sent to :user.', ['user' => $targetUser['username']]),
     ];
 }
 
@@ -333,7 +333,7 @@ function send_friend_request(PDO $pdo, int $userId, ?int $targetUserId = null, s
 function accept_friend_request(PDO $pdo, int $userId, int $friendshipId): array
 {
     if ($friendshipId <= 0) {
-        return ['ok' => false, 'message' => 'Nieprawidłowe zaproszenie.', 'status' => 400];
+        return ['ok' => false, 'message' => tr('Nieprawidłowe zaproszenie.', 'Invalid friend request.'), 'status' => 400];
     }
 
     $stmt = $pdo->prepare('
@@ -347,11 +347,11 @@ function accept_friend_request(PDO $pdo, int $userId, int $friendshipId): array
     $row = $stmt->fetch();
 
     if ($row === false || (int) $row['addressee_id'] !== $userId) {
-        return ['ok' => false, 'message' => 'Zaproszenie nie istnieje lub zostało już rozpatrzone.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Zaproszenie nie istnieje lub zostało już rozpatrzone.', 'This friend request does not exist or has already been handled.'), 'status' => 404];
     }
 
     if ($row['status'] === 'accepted') {
-        return ['ok' => true, 'message' => 'Jesteście już znajomymi.'];
+        return ['ok' => true, 'message' => tr('Jesteście już znajomymi.', 'You are already friends.')];
     }
 
     $updateStmt = $pdo->prepare('UPDATE friendships SET status = \'accepted\' WHERE id = ? AND addressee_id = ?');
@@ -359,7 +359,7 @@ function accept_friend_request(PDO $pdo, int $userId, int $friendshipId): array
 
     return [
         'ok' => true,
-        'message' => 'Zaakceptowano zaproszenie od użytkownika ' . (string) $row['requester_username'] . '.',
+        'message' => tr('Zaakceptowano zaproszenie od użytkownika :user.', 'Accepted friend request from :user.', ['user' => (string) $row['requester_username']]),
     ];
 }
 
@@ -371,7 +371,7 @@ function accept_friend_request(PDO $pdo, int $userId, int $friendshipId): array
 function remove_friend_request(PDO $pdo, int $userId, int $friendshipId): array
 {
     if ($friendshipId <= 0) {
-        return ['ok' => false, 'message' => 'Nieprawidłowe zaproszenie.', 'status' => 400];
+        return ['ok' => false, 'message' => tr('Nieprawidłowe zaproszenie.', 'Invalid friend request.'), 'status' => 400];
     }
 
     $stmt = $pdo->prepare('
@@ -388,15 +388,15 @@ function remove_friend_request(PDO $pdo, int $userId, int $friendshipId): array
         $row['status'] !== 'pending' ||
         ((int) $row['requester_id'] !== $userId && (int) $row['addressee_id'] !== $userId)
     ) {
-        return ['ok' => false, 'message' => 'Zaproszenie nie istnieje.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Zaproszenie nie istnieje.', 'Friend request does not exist.'), 'status' => 404];
     }
 
     $deleteStmt = $pdo->prepare('DELETE FROM friendships WHERE id = ?');
     $deleteStmt->execute([$friendshipId]);
 
     $message = ((int) $row['requester_id'] === $userId)
-        ? 'Anulowano wysłane zaproszenie.'
-        : 'Odrzucono zaproszenie do znajomych.';
+        ? tr('Anulowano wysłane zaproszenie.', 'Sent friend request cancelled.')
+        : tr('Odrzucono zaproszenie do znajomych.', 'Friend request declined.');
 
     return ['ok' => true, 'message' => $message];
 }
@@ -409,7 +409,7 @@ function remove_friend_request(PDO $pdo, int $userId, int $friendshipId): array
 function remove_friend(PDO $pdo, int $userId, int $friendUserId): array
 {
     if ($friendUserId <= 0 || $friendUserId === $userId) {
-        return ['ok' => false, 'message' => 'Nieprawidłowy użytkownik.', 'status' => 400];
+        return ['ok' => false, 'message' => tr('Nieprawidłowy użytkownik.', 'Invalid user.'), 'status' => 400];
     }
 
     $lowId = min($userId, $friendUserId);
@@ -422,8 +422,8 @@ function remove_friend(PDO $pdo, int $userId, int $friendUserId): array
     $stmt->execute([$lowId, $highId]);
 
     if ($stmt->rowCount() === 0) {
-        return ['ok' => false, 'message' => 'Ten użytkownik nie znajduje się na Twojej liście znajomych.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Ten użytkownik nie znajduje się na Twojej liście znajomych.', 'This user is not on your friends list.'), 'status' => 404];
     }
 
-    return ['ok' => true, 'message' => 'Usunięto użytkownika ze znajomych.'];
+    return ['ok' => true, 'message' => tr('Usunięto użytkownika ze znajomych.', 'Removed user from friends.')];
 }

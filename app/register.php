@@ -49,7 +49,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $confirmation = (string) ($_POST['password_confirm'] ?? '');
 
     if (!verify_csrf($csrf)) {
-        $statusMessage = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+        $statusMessage = tr(
+            'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.',
+            'Your form session has expired. Refresh the page and try again.'
+        );
         $statusIsError = true;
         if (wants_json()) {
             json_response([
@@ -65,7 +68,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!$regLimit['allowed']) {
             header('Retry-After: ' . $regLimit['retry_after']);
-            $statusMessage = 'Zbyt wiele prób rejestracji z tego adresu. Spróbuj ponownie za ' . format_retry_after_pl($regLimit['retry_after']) . '.';
+            $statusMessage = tr(
+                'Zbyt wiele prób rejestracji z tego adresu. Spróbuj ponownie za :time.',
+                'Too many registration attempts from this address. Please try again in :time.',
+                ['time' => format_retry_after_pl($regLimit['retry_after'])]
+            );
             $statusIsError = true;
             if (wants_json()) {
                 json_response([
@@ -83,11 +90,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $usernameLength = utf8_strlen($username);
             if ($username === '') {
-                $errors['username'] = 'Podaj nazwę użytkownika.';
+                $errors['username'] = tr('Podaj nazwę użytkownika.', 'Enter a username.');
             } elseif ($usernameLength < 3 || $usernameLength > 50) {
-                $errors['username'] = 'Nazwa użytkownika musi mieć od 3 do 50 znaków.';
+                $errors['username'] = tr(
+                    'Nazwa użytkownika musi mieć od 3 do 50 znaków.',
+                    'Username must be between 3 and 50 characters.'
+                );
             } elseif (!preg_match('/^[a-zA-Z0-9._-]+$/', $username)) {
-                $errors['username'] = 'Nazwa użytkownika może zawierać tylko litery, cyfry oraz znaki . _ -';
+                $errors['username'] = tr(
+                    'Nazwa użytkownika może zawierać tylko litery, cyfry oraz znaki . _ -',
+                    'Username can only contain letters, numbers, and . _ - characters.'
+                );
             }
 
             $passwordError = validate_strong_password($password);
@@ -96,9 +109,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             if ($confirmation === '') {
-                $errors['confirmation'] = 'Powtórz hasło.';
+                $errors['confirmation'] = tr('Powtórz hasło.', 'Confirm your password.');
             } elseif ($confirmation !== $password) {
-                $errors['confirmation'] = 'Hasła muszą być identyczne.';
+                $errors['confirmation'] = tr('Hasła muszą być identyczne.', 'Passwords must match.');
             }
 
             $botCheck = verify_bot_protection('register', $_POST, 2);
@@ -130,10 +143,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 foreach ($existingRows as $row) {
                     if (utf8_strtolower((string) $row['email']) === $normalizedEmail) {
-                        $errors['email'] = 'Ten adres e-mail jest już zarejestrowany.';
+                        $errors['email'] = tr(
+                            'Ten adres e-mail jest już zarejestrowany.',
+                            'This email address is already registered.'
+                        );
                     }
                     if (utf8_strtolower((string) $row['username']) === utf8_strtolower($username)) {
-                        $errors['username'] = 'Ta nazwa użytkownika jest już zajęta.';
+                        $errors['username'] = tr(
+                            'Ta nazwa użytkownika jest już zajęta.',
+                            'This username is already taken.'
+                        );
                     }
                 }
 
@@ -156,8 +175,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             set_flash('verify_dev_code', (string) $verifyIssue['dev_code']);
                         }
 
-                        $successMessage = 'Konto zostało utworzone! Wysłaliśmy losowy kod weryfikacyjny (XXXX-XXXX) na adres '
-                            . mask_email_address($normalizedEmail) . '.';
+                        $successMessage = tr(
+                            'Konto zostało utworzone! Wysłaliśmy losowy kod weryfikacyjny (XXXX-XXXX) na adres :email.',
+                            'Account created! We have sent a random verification code (XXXX-XXXX) to :email.',
+                            ['email' => mask_email_address($normalizedEmail)]
+                        );
                         set_flash('verify_notice', $successMessage);
 
                         if (wants_json()) {
@@ -172,7 +194,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         exit;
                     }
 
-                    $successMessage = 'Konto zostało utworzone. Możesz się teraz zalogować.';
+                    $successMessage = tr(
+                        'Konto zostało utworzone. Możesz się teraz zalogować.',
+                        'Account created. You can now sign in.'
+                    );
                     set_flash('register_success', $successMessage);
 
                     if (wants_json()) {
@@ -188,17 +213,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             } catch (PDOException $exception) {
                 if ((string) $exception->getCode() === '23000') {
-                    $statusMessage = 'Konto z podanym adresem e-mail lub nazwą użytkownika już istnieje.';
+                    $statusMessage = tr(
+                        'Konto z podanym adresem e-mail lub nazwą użytkownika już istnieje.',
+                        'An account with this email address or username already exists.'
+                    );
                 } else {
                     error_log('MovieMatch register.php DB error: ' . $exception->getMessage());
-                    $statusMessage = 'Nie udało się utworzyć konta. Spróbuj ponownie za chwilę.';
+                    $statusMessage = tr(
+                        'Nie udało się utworzyć konta. Spróbuj ponownie za chwilę.',
+                        'Unable to create your account right now. Please try again in a moment.'
+                    );
                 }
                 $statusIsError = true;
             }
         }
 
         if ($hasFieldErrors && $statusMessage === '') {
-            $statusMessage = 'Sprawdź oznaczone pola.';
+            $statusMessage = tr('Sprawdź oznaczone pola.', 'Please check the highlighted fields.');
             $statusIsError = true;
         }
 
@@ -214,19 +245,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$pageTitle = 'Załóż konto — MovieMatch';
+$pageTitle = tr('Załóż konto — MovieMatch', 'Create account — MovieMatch');
 $authExtraScripts = ['js/password-policy.js', 'js/captcha.js'];
 $authScript = 'js/register.js';
 require __DIR__ . '/templates/auth_header.php';
 ?>
     <section aria-labelledby="register-title" class="card-surface auth-card">
-      <h1 id="register-title" class="auth-title">Załóż konto</h1>
+      <h1 id="register-title" class="auth-title"><?= e(tr('Załóż konto', 'Create account')) ?></h1>
 
       <form id="registration-form" action="register.php" method="post" data-php-form="true" novalidate class="mt-7 grid gap-4 md:mt-8">
         <?= csrf_field() ?>
 
         <div>
-          <label for="register-email" class="mb-2 block text-base leading-6 text-muted">Adres e-mail</label>
+          <label for="register-email" class="mb-2 block text-base leading-6 text-muted"><?= e(tr('Adres e-mail', 'Email address')) ?></label>
           <input
             id="register-email"
             class="auth-input"
@@ -245,7 +276,7 @@ require __DIR__ . '/templates/auth_header.php';
         </div>
 
         <div>
-          <label for="register-username" class="mb-2 block text-base leading-6 text-muted">Nazwa użytkownika</label>
+          <label for="register-username" class="mb-2 block text-base leading-6 text-muted"><?= e(tr('Nazwa użytkownika', 'Username')) ?></label>
           <input
             id="register-username"
             class="auth-input"
@@ -265,7 +296,7 @@ require __DIR__ . '/templates/auth_header.php';
         </div>
 
         <div>
-          <label for="register-password" class="mb-2 block text-base leading-6 text-muted">Hasło</label>
+          <label for="register-password" class="mb-2 block text-base leading-6 text-muted"><?= e(tr('Hasło', 'Password')) ?></label>
           <input
             id="register-password"
             class="auth-input"
@@ -283,7 +314,7 @@ require __DIR__ . '/templates/auth_header.php';
         </div>
 
         <div>
-          <label for="register-confirmation" class="mb-2 block text-base leading-6 text-muted">Powtórz hasło</label>
+          <label for="register-confirmation" class="mb-2 block text-base leading-6 text-muted"><?= e(tr('Powtórz hasło', 'Confirm password')) ?></label>
           <input
             id="register-confirmation"
             class="auth-input"
@@ -301,12 +332,12 @@ require __DIR__ . '/templates/auth_header.php';
 
         <?= render_bot_protection_widget('register', $errors['captcha']) ?>
 
-        <button type="submit" class="action action-primary mt-2 w-full min-h-12 text-lg md:min-h-14">Załóż konto</button>
+        <button type="submit" class="action action-primary mt-2 w-full min-h-12 text-lg md:min-h-14"><?= e(tr('Załóż konto', 'Create account')) ?></button>
       </form>
 
       <p id="registration-status" role="status" class="mt-4 text-sm leading-5 <?= $statusIsError ? 'text-error' : 'text-muted' ?> empty:sr-only"><?= e($statusMessage) ?></p>
       <div class="mt-2 flex justify-center">
-        <a id="registration-login" href="login.php" class="auth-alternate">Zaloguj się</a>
+        <a id="registration-login" href="login.php" class="auth-alternate"><?= e(tr('Zaloguj się', 'Sign in')) ?></a>
       </div>
     </section>
 <?php

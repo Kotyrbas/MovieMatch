@@ -155,7 +155,7 @@ function generate_unique_invite_code(PDO $pdo): string
         }
     }
 
-    throw new RuntimeException('Nie udało się wygenerować unikalnego kodu zaproszenia.');
+    throw new RuntimeException(tr('Nie udało się wygenerować unikalnego kodu zaproszenia.', 'Failed to generate a unique invite code.'));
 }
 
 /**
@@ -184,6 +184,9 @@ function build_group_invite_url(string $inviteCode): string
  */
 function format_polish_member_count(int $count): string
 {
+    if (is_english()) {
+        return $count === 1 ? '1 member' : $count . ' members';
+    }
     if ($count === 1) {
         return '1 osoba';
     }
@@ -201,11 +204,20 @@ function format_polish_member_count(int $count): string
 function format_temporary_expiry_label(int $remainingSeconds): string
 {
     if ($remainingSeconds <= 0) {
-        return 'Wygasa wkrótce';
+        return tr('Wygasa wkrótce', 'Expires soon');
     }
 
     $hours = intdiv($remainingSeconds, 3600);
     $minutes = intdiv($remainingSeconds % 3600, 60);
+
+    if (is_english()) {
+        if ($hours >= 1) {
+            return $minutes > 0
+                ? sprintf('Expires in %dh %dm', $hours, $minutes)
+                : sprintf('Expires in %dh', $hours);
+        }
+        return sprintf('Expires in %d min', max(1, $minutes));
+    }
 
     if ($hours >= 1) {
         return $minutes > 0
@@ -256,7 +268,7 @@ function create_watch_group(PDO $pdo, int $creatorId, string $rawName, bool $isT
     if ($name === null) {
         return [
             'ok' => false,
-            'message' => 'Nazwa grupy musi mieć od 2 do 80 znaków.',
+            'message' => tr('Nazwa grupy musi mieć od 2 do 80 znaków.', 'Group name must be between 2 and 80 characters.'),
             'status' => 422,
         ];
     }
@@ -283,8 +295,8 @@ function create_watch_group(PDO $pdo, int $creatorId, string $rawName, bool $isT
         return [
             'ok' => true,
             'message' => $isTemporary
-                ? 'Utworzono tymczasowe lobby "' . $name . '". Udostępnij kod lub link znajomym.'
-                : 'Utworzono grupę "' . $name . '". Jesteś jej administratorem.',
+                ? tr('Utworzono tymczasowe lobby ":name". Udostępnij kod lub link znajomym.', 'Temporary lobby ":name" created. Share the code or link with your friends.', ['name' => $name])
+                : tr('Utworzono grupę ":name". Jesteś jej administratorem.', 'Group ":name" created. You are its admin.', ['name' => $name]),
             'group_id' => $groupId,
             'invite_code' => $inviteCode,
         ];
@@ -309,7 +321,8 @@ function fetch_user_groups(PDO $pdo, int $userId): array
 
     purge_expired_temporary_groups($pdo);
 
-    $stmt = $pdo->prepare('
+    $titleExpr = sql_movie_title_expr($pdo, 'm');
+    $stmt = $pdo->prepare("
         SELECT
             g.id,
             g.name,
@@ -320,15 +333,15 @@ function fetch_user_groups(PDO $pdo, int $userId): array
             g.current_match_percent,
             GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), DATE_ADD(g.last_activity_at, INTERVAL 6 HOUR))) AS remaining_seconds,
             gm.role AS my_role,
-            m.title AS current_movie_title,
+            {$titleExpr} AS current_movie_title,
             (SELECT COUNT(*) FROM group_members gm2 WHERE gm2.group_id = g.id) AS member_count,
-            (SELECT COUNT(*) FROM group_member_requests gmr WHERE gmr.group_id = g.id AND gmr.status = \'pending\') AS pending_requests_count
+            (SELECT COUNT(*) FROM group_member_requests gmr WHERE gmr.group_id = g.id AND gmr.status = 'pending') AS pending_requests_count
         FROM group_members gm
         INNER JOIN watch_groups g ON g.id = gm.group_id
         LEFT JOIN movies m ON m.id = g.current_movie_id
         WHERE gm.user_id = ?
         ORDER BY g.last_activity_at DESC, g.id DESC
-    ');
+    ");
     $stmt->execute([$userId]);
 
     $groups = [];
@@ -339,7 +352,7 @@ function fetch_user_groups(PDO $pdo, int $userId): array
         $myRole = (string) $row['my_role'];
 
         $summaryParts = [
-            $isTemporary ? 'Lobby tymczasowe' : 'Grupa stała',
+            $isTemporary ? tr('Lobby tymczasowe', 'Temporary lobby') : tr('Grupa stała', 'Permanent group'),
             format_polish_member_count($memberCount),
         ];
         if ($isTemporary) {
@@ -407,7 +420,7 @@ function fetch_group_by_invite_code(PDO $pdo, string $rawCode): ?array
     $remainingSeconds = (int) $row['remaining_seconds'];
 
     $summaryParts = [
-        $isTemporary ? 'Lobby tymczasowe' : 'Grupa stała',
+        $isTemporary ? tr('Lobby tymczasowe', 'Temporary lobby') : tr('Grupa stała', 'Permanent group'),
         format_polish_member_count($memberCount),
     ];
     if ($isTemporary) {
@@ -565,7 +578,7 @@ function fetch_incoming_group_invitations(PDO $pdo, int $userId): array
         $remainingSeconds = (int) $row['remaining_seconds'];
 
         $summaryParts = [
-            $isTemporary ? 'Lobby tymczasowe' : 'Grupa stała',
+            $isTemporary ? tr('Lobby tymczasowe', 'Temporary lobby') : tr('Grupa stała', 'Permanent group'),
             format_polish_member_count($memberCount),
         ];
         if ($isTemporary) {
@@ -595,11 +608,11 @@ function fetch_incoming_group_invitations(PDO $pdo, int $userId): array
 function respond_to_group_invitation(PDO $pdo, int $userId, int $invitationId, string $decision): array
 {
     if (!group_invitations_table_exists($pdo)) {
-        return ['ok' => false, 'message' => 'Brakuje tabeli zaproszeń. Uruchom migrację 009_group_invitations.sql.', 'status' => 500];
+        return ['ok' => false, 'message' => tr('Brakuje tabeli zaproszeń. Uruchom migrację 009_group_invitations.sql.', 'Invitations table is missing. Run migration 009_group_invitations.sql.'), 'status' => 500];
     }
 
     if ($invitationId <= 0 || ($decision !== 'accept' && $decision !== 'decline')) {
-        return ['ok' => false, 'message' => 'Nieprawidłowa akcja zaproszenia.', 'status' => 400];
+        return ['ok' => false, 'message' => tr('Nieprawidłowa akcja zaproszenia.', 'Invalid invitation action.'), 'status' => 400];
     }
 
     purge_expired_temporary_groups($pdo);
@@ -620,7 +633,7 @@ function respond_to_group_invitation(PDO $pdo, int $userId, int $invitationId, s
     $row = $stmt->fetch();
 
     if ($row === false || $row['status'] !== 'pending') {
-        return ['ok' => false, 'message' => 'Zaproszenie nie istnieje, wygasło lub zostało już rozpatrzone.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Zaproszenie nie istnieje, wygasło lub zostało już rozpatrzone.', 'This invitation does not exist, has expired, or has already been handled.'), 'status' => 404];
     }
 
     $groupId = (int) $row['group_id'];
@@ -645,7 +658,7 @@ function respond_to_group_invitation(PDO $pdo, int $userId, int $invitationId, s
 
             return [
                 'ok' => true,
-                'message' => 'Zaakceptowano zaproszenie — dołączono do grupy "' . $groupName . '".',
+                'message' => tr('Zaakceptowano zaproszenie — dołączono do grupy ":name".', 'Invitation accepted — you joined ":name".', ['name' => $groupName]),
                 'group_id' => $groupId,
             ];
         }
@@ -661,7 +674,7 @@ function respond_to_group_invitation(PDO $pdo, int $userId, int $invitationId, s
 
         return [
             'ok' => true,
-            'message' => 'Odrzucono zaproszenie do grupy "' . $groupName . '".',
+            'message' => tr('Odrzucono zaproszenie do grupy ":name".', 'Declined invitation to ":name".', ['name' => $groupName]),
         ];
     } catch (Throwable $exception) {
         if ($pdo->inTransaction()) {
@@ -680,13 +693,13 @@ function cancel_group_invitation(PDO $pdo, int $groupId, int $adminUserId, int $
 {
     $membership = fetch_group_membership($pdo, $groupId, $adminUserId);
     if ($membership === null) {
-        return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Grupa nie istnieje lub nie masz do niej dostępu.', 'Group does not exist or you do not have access to it.'), 'status' => 404];
     }
     if (!$membership['is_admin']) {
-        return ['ok' => false, 'message' => 'Tylko administrator grupy może anulować zaproszenia.', 'status' => 403];
+        return ['ok' => false, 'message' => tr('Tylko administrator grupy może anulować zaproszenia.', 'Only the group admin can cancel invitations.'), 'status' => 403];
     }
     if (!group_invitations_table_exists($pdo)) {
-        return ['ok' => false, 'message' => 'Brakuje tabeli zaproszeń (migracja 009).', 'status' => 500];
+        return ['ok' => false, 'message' => tr('Brakuje tabeli zaproszeń (migracja 009).', 'Invitations table is missing (migration 009).'), 'status' => 500];
     }
 
     $del = $pdo->prepare('
@@ -696,11 +709,11 @@ function cancel_group_invitation(PDO $pdo, int $groupId, int $adminUserId, int $
     $del->execute([$invitationId, $groupId]);
 
     if ($del->rowCount() === 0) {
-        return ['ok' => false, 'message' => 'Nie znaleziono oczekującego zaproszenia do anulowania.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Nie znaleziono oczekującego zaproszenia do anulowania.', 'No pending invitation found to cancel.'), 'status' => 404];
     }
 
     touch_watch_group($pdo, $groupId);
-    return ['ok' => true, 'message' => 'Anulowano zaproszenie do grupy.'];
+    return ['ok' => true, 'message' => tr('Anulowano zaproszenie do grupy.', 'Group invitation cancelled.')];
 }
 
 /**
@@ -714,7 +727,7 @@ function join_group_by_code(PDO $pdo, int $userId, string $rawCode): array
     if ($group === null) {
         return [
             'ok' => false,
-            'message' => 'Nieprawidłowy kod zaproszenia lub lobby wygasło.',
+            'message' => tr('Nieprawidłowy kod zaproszenia lub lobby wygasło.', 'Invalid invite code or the lobby has expired.'),
             'status' => 404,
         ];
     }
@@ -724,7 +737,7 @@ function join_group_by_code(PDO $pdo, int $userId, string $rawCode): array
     if ($existing !== null) {
         return [
             'ok' => true,
-            'message' => 'Jesteś już uczestnikiem grupy "' . $group['name'] . '".',
+            'message' => tr('Jesteś już uczestnikiem grupy ":name".', 'You are already a member of ":name".', ['name' => $group['name']]),
             'group_id' => $groupId,
             'already_member' => true,
         ];
@@ -766,7 +779,7 @@ function join_group_by_code(PDO $pdo, int $userId, string $rawCode): array
 
     return [
         'ok' => true,
-        'message' => 'Dołączono do grupy "' . $group['name'] . '".',
+        'message' => tr('Dołączono do grupy ":name".', 'Joined group ":name".', ['name' => $group['name']]),
         'group_id' => $groupId,
         'already_member' => false,
     ];
@@ -787,13 +800,13 @@ function add_member_to_group_as_admin(
 ): array {
     $membership = fetch_group_membership($pdo, $groupId, $adminUserId);
     if ($membership === null) {
-        return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Grupa nie istnieje lub nie masz do niej dostępu.', 'Group does not exist or you do not have access to it.'), 'status' => 404];
     }
     if (!$membership['is_admin']) {
-        return ['ok' => false, 'message' => 'Tylko administrator grupy może bezpośrednio zapraszać użytkowników.', 'status' => 403];
+        return ['ok' => false, 'message' => tr('Tylko administrator grupy może bezpośrednio zapraszać użytkowników.', 'Only the group admin can invite users directly.'), 'status' => 403];
     }
     if (!group_invitations_table_exists($pdo)) {
-        return ['ok' => false, 'message' => 'Brakuje tabeli zaproszeń. Uruchom migrację 009_group_invitations.sql.', 'status' => 500];
+        return ['ok' => false, 'message' => tr('Brakuje tabeli zaproszeń. Uruchom migrację 009_group_invitations.sql.', 'Invitations table is missing. Run migration 009_group_invitations.sql.'), 'status' => 500];
     }
 
     $targetUser = null;
@@ -802,16 +815,16 @@ function add_member_to_group_as_admin(
     } elseif (trim($identifier) !== '') {
         $targetUser = find_user_by_login_or_username($pdo, $identifier);
     } else {
-        return ['ok' => false, 'message' => 'Podaj login (e-mail) lub nazwę użytkownika.', 'status' => 422];
+        return ['ok' => false, 'message' => tr('Podaj login (e-mail) lub nazwę użytkownika.', 'Enter an email (login) or username.'), 'status' => 422];
     }
 
     if ($targetUser === null) {
-        return ['ok' => false, 'message' => 'Nie znaleziono użytkownika o podanym loginie lub nazwie.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Nie znaleziono użytkownika o podanym loginie lub nazwie.', 'No user found with that login or username.'), 'status' => 404];
     }
 
     $targetId = $targetUser['id'];
     if (fetch_group_membership($pdo, $groupId, $targetId) !== null) {
-        return ['ok' => false, 'message' => 'Użytkownik ' . $targetUser['username'] . ' należy już do tej grupy.', 'status' => 409];
+        return ['ok' => false, 'message' => tr('Użytkownik :user należy już do tej grupy.', ':user is already a member of this group.', ['user' => $targetUser['username']]), 'status' => 409];
     }
 
     $dupInvStmt = $pdo->prepare('
@@ -824,7 +837,7 @@ function add_member_to_group_as_admin(
     if ($dupInvStmt->fetch() !== false) {
         return [
             'ok' => false,
-            'message' => 'Użytkownik ' . $targetUser['username'] . ' ma już wysłane zaproszenie i musi je potwierdzić.',
+            'message' => tr('Użytkownik :user ma już wysłane zaproszenie i musi je potwierdzić.', ':user already has a pending invitation awaiting confirmation.', ['user' => $targetUser['username']]),
             'status' => 409,
         ];
     }
@@ -855,7 +868,7 @@ function add_member_to_group_as_admin(
 
     return [
         'ok' => true,
-        'message' => 'Wysłano zaproszenie do grupy dla użytkownika ' . $targetUser['username'] . ' (czeka na jego potwierdzenie).',
+        'message' => tr('Wysłano zaproszenie do grupy dla użytkownika :user (czeka na jego potwierdzenie).', 'Group invitation sent to :user (awaiting their confirmation).', ['user' => $targetUser['username']]),
     ];
 }
 
@@ -868,14 +881,14 @@ function remove_member_from_group_as_admin(PDO $pdo, int $groupId, int $adminUse
 {
     $membership = fetch_group_membership($pdo, $groupId, $adminUserId);
     if ($membership === null) {
-        return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Grupa nie istnieje lub nie masz do niej dostępu.', 'Group does not exist or you do not have access to it.'), 'status' => 404];
     }
     if (!$membership['is_admin']) {
-        return ['ok' => false, 'message' => 'Tylko administrator grupy może usuwać użytkowników.', 'status' => 403];
+        return ['ok' => false, 'message' => tr('Tylko administrator grupy może usuwać użytkowników.', 'Only the group admin can remove members.'), 'status' => 403];
     }
 
     if ($targetUserId <= 0 || $targetUserId === $adminUserId) {
-        return ['ok' => false, 'message' => 'Nie możesz usunąć samego siebie jako administratora. Usuń grupę lub przekaż uprawnienia.', 'status' => 422];
+        return ['ok' => false, 'message' => tr('Nie możesz usunąć samego siebie jako administratora. Usuń grupę lub przekaż uprawnienia.', 'You cannot remove yourself as admin. Delete the group or transfer admin rights first.'), 'status' => 422];
     }
 
     $targetStmt = $pdo->prepare('
@@ -889,11 +902,11 @@ function remove_member_from_group_as_admin(PDO $pdo, int $groupId, int $adminUse
     $target = $targetStmt->fetch();
 
     if ($target === false) {
-        return ['ok' => false, 'message' => 'Wybrany użytkownik nie jest członkiem tej grupy.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Wybrany użytkownik nie jest członkiem tej grupy.', 'Selected user is not a member of this group.'), 'status' => 404];
     }
 
     if ((string) $target['role'] === 'admin') {
-        return ['ok' => false, 'message' => 'Nie można usunąć administratora grupy.', 'status' => 403];
+        return ['ok' => false, 'message' => tr('Nie można usunąć administratora grupy.', 'Cannot remove the group admin.'), 'status' => 403];
     }
 
     $pdo->beginTransaction();
@@ -919,7 +932,7 @@ function remove_member_from_group_as_admin(PDO $pdo, int $groupId, int $adminUse
 
     return [
         'ok' => true,
-        'message' => 'Usunięto użytkownika ' . (string) $target['username'] . ' z grupy.',
+        'message' => tr('Usunięto użytkownika :user z grupy.', 'Removed :user from the group.', ['user' => (string) $target['username']]),
     ];
 }
 
@@ -937,7 +950,7 @@ function create_member_add_request(
 ): array {
     $membership = fetch_group_membership($pdo, $groupId, $memberUserId);
     if ($membership === null) {
-        return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie jesteś jej uczestnikiem.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Grupa nie istnieje lub nie jesteś jej uczestnikiem.', 'Group does not exist or you are not a member.'), 'status' => 404];
     }
 
     if ($membership['is_admin']) {
@@ -951,16 +964,16 @@ function create_member_add_request(
     } elseif (trim($identifier) !== '') {
         $targetUser = find_user_by_login_or_username($pdo, $identifier);
     } else {
-        return ['ok' => false, 'message' => 'Podaj login (e-mail) lub nazwę użytkownika, o którego dodanie chcesz poprosić.', 'status' => 422];
+        return ['ok' => false, 'message' => tr('Podaj login (e-mail) lub nazwę użytkownika, o którego dodanie chcesz poprosić.', 'Enter the email (login) or username of the person you want to request.'), 'status' => 422];
     }
 
     if ($targetUser === null) {
-        return ['ok' => false, 'message' => 'Nie znaleziono użytkownika o podanym loginie lub nazwie.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Nie znaleziono użytkownika o podanym loginie lub nazwie.', 'No user found with that login or username.'), 'status' => 404];
     }
 
     $targetId = $targetUser['id'];
     if (fetch_group_membership($pdo, $groupId, $targetId) !== null) {
-        return ['ok' => false, 'message' => 'Użytkownik ' . $targetUser['username'] . ' należy już do tej grupy.', 'status' => 409];
+        return ['ok' => false, 'message' => tr('Użytkownik :user należy już do tej grupy.', ':user is already a member of this group.', ['user' => $targetUser['username']]), 'status' => 409];
     }
 
     if (group_invitations_table_exists($pdo)) {
@@ -974,7 +987,7 @@ function create_member_add_request(
         if ($dupInvStmt->fetch() !== false) {
             return [
                 'ok' => false,
-                'message' => 'Użytkownik ' . $targetUser['username'] . ' ma już wysłane zaproszenie do tej grupy i czeka ono na jego potwierdzenie.',
+                'message' => tr('Użytkownik :user ma już wysłane zaproszenie do tej grupy i czeka ono na jego potwierdzenie.', ':user already has a pending invitation to this group awaiting their confirmation.', ['user' => $targetUser['username']]),
                 'status' => 409,
             ];
         }
@@ -990,7 +1003,7 @@ function create_member_add_request(
     if ($dupStmt->fetch() !== false) {
         return [
             'ok' => false,
-            'message' => 'Prośba o dodanie użytkownika ' . $targetUser['username'] . ' czeka już na decyzję administratora.',
+            'message' => tr('Prośba o dodanie użytkownika :user czeka już na decyzję administratora.', 'A request to add :user is already awaiting admin approval.', ['user' => $targetUser['username']]),
             'status' => 409,
         ];
     }
@@ -1014,7 +1027,7 @@ function create_member_add_request(
 
     return [
         'ok' => true,
-        'message' => 'Wysłano prośbę do administratora o dodanie użytkownika ' . $targetUser['username'] . '.',
+        'message' => tr('Wysłano prośbę do administratora o dodanie użytkownika :user.', 'Request sent to the admin to add :user.', ['user' => $targetUser['username']]),
     ];
 }
 
@@ -1027,7 +1040,7 @@ function cancel_member_add_request(PDO $pdo, int $groupId, int $userId, int $req
 {
     $membership = fetch_group_membership($pdo, $groupId, $userId);
     if ($membership === null) {
-        return ['ok' => false, 'message' => 'Brak dostępu do grupy.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Brak dostępu do grupy.', 'No access to this group.'), 'status' => 404];
     }
 
     $stmt = $pdo->prepare('
@@ -1037,12 +1050,12 @@ function cancel_member_add_request(PDO $pdo, int $groupId, int $userId, int $req
     $stmt->execute([$requestId, $groupId, $userId]);
 
     if ($stmt->rowCount() === 0) {
-        return ['ok' => false, 'message' => 'Nie znaleziono oczekującej prośby do anulowania.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Nie znaleziono oczekującej prośby do anulowania.', 'No pending request found to cancel.'), 'status' => 404];
     }
 
     touch_watch_group($pdo, $groupId);
 
-    return ['ok' => true, 'message' => 'Anulowano prośbę o dodanie użytkownika.'];
+    return ['ok' => true, 'message' => tr('Anulowano prośbę o dodanie użytkownika.', 'Member request cancelled.')];
 }
 
 /**
@@ -1059,14 +1072,14 @@ function review_member_add_request(
 ): array {
     $membership = fetch_group_membership($pdo, $groupId, $adminUserId);
     if ($membership === null) {
-        return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Grupa nie istnieje lub nie masz do niej dostępu.', 'Group does not exist or you do not have access to it.'), 'status' => 404];
     }
     if (!$membership['is_admin']) {
-        return ['ok' => false, 'message' => 'Tylko administrator grupy może rozpatrywać prośby.', 'status' => 403];
+        return ['ok' => false, 'message' => tr('Tylko administrator grupy może rozpatrywać prośby.', 'Only the group admin can review requests.'), 'status' => 403];
     }
 
     if ($decision !== 'approve' && $decision !== 'reject') {
-        return ['ok' => false, 'message' => 'Nieprawidłowa decyzja.', 'status' => 400];
+        return ['ok' => false, 'message' => tr('Nieprawidłowa decyzja.', 'Invalid decision.'), 'status' => 400];
     }
 
     $reqStmt = $pdo->prepare('
@@ -1084,7 +1097,7 @@ function review_member_add_request(
     $requestRow = $reqStmt->fetch();
 
     if ($requestRow === false || $requestRow['status'] !== 'pending') {
-        return ['ok' => false, 'message' => 'Prośba nie istnieje lub została już rozpatrzona.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Prośba nie istnieje lub została już rozpatrzona.', 'Request does not exist or has already been reviewed.'), 'status' => 404];
     }
 
     $targetId = (int) $requestRow['target_user_id'];
@@ -1095,7 +1108,7 @@ function review_member_add_request(
         if ($decision === 'approve') {
             if (!group_invitations_table_exists($pdo)) {
                 $pdo->rollBack();
-                return ['ok' => false, 'message' => 'Brakuje tabeli zaproszeń. Uruchom migrację 009_group_invitations.sql.', 'status' => 500];
+                return ['ok' => false, 'message' => tr('Brakuje tabeli zaproszeń. Uruchom migrację 009_group_invitations.sql.', 'Invitations table is missing. Run migration 009_group_invitations.sql.'), 'status' => 500];
             }
 
             $alreadyMember = fetch_group_membership($pdo, $groupId, $targetId) !== null;
@@ -1123,8 +1136,8 @@ function review_member_add_request(
             $updateStmt->execute([$adminUserId, $groupId, $targetId]);
 
             $msg = $alreadyMember
-                ? 'Użytkownik ' . $targetUsername . ' jest już w grupie — oznaczono prośbę jako rozpatrzoną.'
-                : 'Zaakceptowano prośbę — wysłano zaproszenie do grupy dla użytkownika ' . $targetUsername . ' (czeka na jego potwierdzenie).';
+                ? tr('Użytkownik :user jest już w grupie — oznaczono prośbę jako rozpatrzoną.', ':user is already in the group — request marked as resolved.', ['user' => $targetUsername])
+                : tr('Zaakceptowano prośbę — wysłano zaproszenie do grupy dla użytkownika :user (czeka na jego potwierdzenie).', 'Request approved — group invitation sent to :user (awaiting their confirmation).', ['user' => $targetUsername]);
         } else {
             $updateStmt = $pdo->prepare('
                 UPDATE group_member_requests
@@ -1133,7 +1146,7 @@ function review_member_add_request(
             ');
             $updateStmt->execute([$adminUserId, $requestId, $groupId]);
 
-            $msg = 'Odrzucono prośbę o dodanie użytkownika ' . $targetUsername . '.';
+            $msg = tr('Odrzucono prośbę o dodanie użytkownika :user.', 'Declined request to add :user.', ['user' => $targetUsername]);
         }
 
         touch_watch_group($pdo, $groupId);
@@ -1158,7 +1171,7 @@ function leave_watch_group(PDO $pdo, int $groupId, int $userId): array
 {
     $membership = fetch_group_membership($pdo, $groupId, $userId);
     if ($membership === null) {
-        return ['ok' => false, 'message' => 'Nie należysz do tej grupy lub grupa już nie istnieje.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Nie należysz do tej grupy lub grupa już nie istnieje.', 'You are not a member of this group or it no longer exists.'), 'status' => 404];
     }
 
     $countStmt = $pdo->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ?');
@@ -1173,7 +1186,7 @@ function leave_watch_group(PDO $pdo, int $groupId, int $userId): array
         if ($adminCount <= 1 && $totalMembers > 1) {
             return [
                 'ok' => false,
-                'message' => 'Jesteś jedynym administratorem tej grupy. Przekaż rolę administratora innemu uczestnikowi lub usuń grupę w ustawieniach.',
+                'message' => tr('Jesteś jedynym administratorem tej grupy. Przekaż rolę administratora innemu uczestnikowi lub usuń grupę w ustawieniach.', 'You are the only admin of this group. Transfer admin rights to another member or delete the group in settings.'),
                 'status' => 409,
             ];
         }
@@ -1183,7 +1196,7 @@ function leave_watch_group(PDO $pdo, int $groupId, int $userId): array
             $delGroup->execute([$groupId]);
             return [
                 'ok' => true,
-                'message' => 'Opuszczono i usunięto pustą grupę "' . $membership['name'] . '".',
+                'message' => tr('Opuszczono i usunięto pustą grupę ":name".', 'Left and deleted the empty group ":name".', ['name' => $membership['name']]),
                 'group_deleted' => true,
             ];
         }
@@ -1211,7 +1224,7 @@ function leave_watch_group(PDO $pdo, int $groupId, int $userId): array
 
     return [
         'ok' => true,
-        'message' => 'Opuszczono grupę "' . $membership['name'] . '".',
+        'message' => tr('Opuszczono grupę ":name".', 'Left group ":name".', ['name' => $membership['name']]),
         'group_deleted' => false,
     ];
 }
@@ -1225,11 +1238,11 @@ function transfer_group_admin(PDO $pdo, int $groupId, int $currentAdminId, int $
 {
     $membership = fetch_group_membership($pdo, $groupId, $currentAdminId);
     if ($membership === null || !$membership['is_admin']) {
-        return ['ok' => false, 'message' => 'Tylko administrator może przekazać uprawnienia.', 'status' => 403];
+        return ['ok' => false, 'message' => tr('Tylko administrator może przekazać uprawnienia.', 'Only an admin can transfer admin rights.'), 'status' => 403];
     }
 
     if ($newAdminUserId <= 0 || $newAdminUserId === $currentAdminId) {
-        return ['ok' => false, 'message' => 'Wybierz innego uczestnika grupy.', 'status' => 422];
+        return ['ok' => false, 'message' => tr('Wybierz innego uczestnika grupy.', 'Choose another group member.'), 'status' => 422];
     }
 
     $targetStmt = $pdo->prepare('
@@ -1243,7 +1256,7 @@ function transfer_group_admin(PDO $pdo, int $groupId, int $currentAdminId, int $
     $target = $targetStmt->fetch();
 
     if ($target === false) {
-        return ['ok' => false, 'message' => 'Wybrany użytkownik nie należy do tej grupy.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Wybrany użytkownik nie należy do tej grupy.', 'Selected user is not a member of this group.'), 'status' => 404];
     }
 
     $pdo->beginTransaction();
@@ -1263,7 +1276,7 @@ function transfer_group_admin(PDO $pdo, int $groupId, int $currentAdminId, int $
 
     return [
         'ok' => true,
-        'message' => 'Przekazano rolę administratora użytkownikowi ' . (string) $target['username'] . '.',
+        'message' => tr('Przekazano rolę administratora użytkownikowi :user.', 'Transferred admin role to :user.', ['user' => (string) $target['username']]),
     ];
 }
 
@@ -1276,15 +1289,15 @@ function rename_watch_group(PDO $pdo, int $groupId, int $adminUserId, string $ra
 {
     $membership = fetch_group_membership($pdo, $groupId, $adminUserId);
     if ($membership === null) {
-        return ['ok' => false, 'message' => 'Grupa nie istnieje.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Grupa nie istnieje.', 'Group does not exist.'), 'status' => 404];
     }
     if (!$membership['is_admin']) {
-        return ['ok' => false, 'message' => 'Tylko administrator może zmienić nazwę grupy.', 'status' => 403];
+        return ['ok' => false, 'message' => tr('Tylko administrator może zmienić nazwę grupy.', 'Only the group admin can rename the group.'), 'status' => 403];
     }
 
     $name = validate_group_name($rawName);
     if ($name === null) {
-        return ['ok' => false, 'message' => 'Nazwa grupy musi mieć od 2 do 80 znaków.', 'status' => 422];
+        return ['ok' => false, 'message' => tr('Nazwa grupy musi mieć od 2 do 80 znaków.', 'Group name must be between 2 and 80 characters.'), 'status' => 422];
     }
 
     $stmt = $pdo->prepare('
@@ -1294,7 +1307,7 @@ function rename_watch_group(PDO $pdo, int $groupId, int $adminUserId, string $ra
     ');
     $stmt->execute([$name, $groupId]);
 
-    return ['ok' => true, 'message' => 'Zmieniono nazwę grupy na "' . $name . '".', 'name' => $name];
+    return ['ok' => true, 'message' => tr('Zmieniono nazwę grupy na ":name".', 'Group renamed to ":name".', ['name' => $name]), 'name' => $name];
 }
 
 /**
@@ -1306,10 +1319,10 @@ function regenerate_group_invite_code(PDO $pdo, int $groupId, int $adminUserId):
 {
     $membership = fetch_group_membership($pdo, $groupId, $adminUserId);
     if ($membership === null) {
-        return ['ok' => false, 'message' => 'Grupa nie istnieje.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Grupa nie istnieje.', 'Group does not exist.'), 'status' => 404];
     }
     if (!$membership['is_admin']) {
-        return ['ok' => false, 'message' => 'Tylko administrator może wygenerować nowy kod zaproszenia.', 'status' => 403];
+        return ['ok' => false, 'message' => tr('Tylko administrator może wygenerować nowy kod zaproszenia.', 'Only the group admin can generate a new invite code.'), 'status' => 403];
     }
 
     $newCode = generate_unique_invite_code($pdo);
@@ -1322,7 +1335,7 @@ function regenerate_group_invite_code(PDO $pdo, int $groupId, int $adminUserId):
 
     return [
         'ok' => true,
-        'message' => 'Wygenerowano nowy kod i link zaproszenia. Poprzedni link przestał działać.',
+        'message' => tr('Wygenerowano nowy kod i link zaproszenia. Poprzedni link przestał działać.', 'New invite code and link generated. The previous link is no longer valid.'),
         'invite_code' => $newCode,
         'invite_url' => build_group_invite_url($newCode),
     ];
@@ -1337,10 +1350,10 @@ function delete_watch_group(PDO $pdo, int $groupId, int $adminUserId): array
 {
     $membership = fetch_group_membership($pdo, $groupId, $adminUserId);
     if ($membership === null) {
-        return ['ok' => false, 'message' => 'Grupa nie istnieje.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Grupa nie istnieje.', 'Group does not exist.'), 'status' => 404];
     }
     if (!$membership['is_admin']) {
-        return ['ok' => false, 'message' => 'Tylko administrator może usunąć grupę.', 'status' => 403];
+        return ['ok' => false, 'message' => tr('Tylko administrator może usunąć grupę.', 'Only the group admin can delete the group.'), 'status' => 403];
     }
 
     $stmt = $pdo->prepare('DELETE FROM watch_groups WHERE id = ?');
@@ -1348,7 +1361,7 @@ function delete_watch_group(PDO $pdo, int $groupId, int $adminUserId): array
 
     return [
         'ok' => true,
-        'message' => 'Usunięto grupę "' . $membership['name'] . '".',
+        'message' => tr('Usunięto grupę ":name".', 'Group ":name" deleted.', ['name' => $membership['name']]),
     ];
 }
 
@@ -1466,8 +1479,8 @@ function fetch_fallback_sql_group_recommendations(
         $quality = (float) $row['quality_score'];
         $matchPercent = (int) round(min(96, max(62, 60 + $hits * 7 + min(10.0, $quality) * 2.2)));
         $reason = $hits > 0
-            ? 'Dopasowane wspólnie do gatunków grupy'
-            : 'Popularny wybór dla grupy';
+            ? tr('Dopasowane wspólnie do gatunków grupy', 'Matched to the group’s shared genres')
+            : tr('Popularny wybór dla grupy', 'Popular pick for the group');
 
         $results[] = [
             'movie_id' => (int) $row['id'],
@@ -1498,7 +1511,7 @@ function pick_group_movie(
 ): array {
     $membership = fetch_group_membership($pdo, $groupId, $userId);
     if ($membership === null) {
-        return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
+        return ['ok' => false, 'message' => tr('Grupa nie istnieje lub nie masz do niej dostępu.', 'Group does not exist or you do not have access to it.'), 'status' => 404];
     }
 
     $hasMoviesJson = watch_groups_has_movies_json_column($pdo);
@@ -1601,9 +1614,9 @@ function pick_group_movie(
                 : null;
             $reason = isset($chosen['reason']) && is_string($chosen['reason']) && trim($chosen['reason']) !== ''
                 ? utf8_substr(trim($chosen['reason']), 0, 255)
-                : 'Dopasowane wspólnie dla grupy';
+                : tr('Dopasowane wspólnie dla grupy', 'Matched together for the group');
             if ($mode === 'random') {
-                $reason = 'Wylosowane z najlepszych dopasowań grupy';
+                $reason = tr('Wylosowane z najlepszych dopasowań grupy', 'Randomly picked from the group’s top matches');
             }
 
             $newlyPicked[] = [
@@ -1626,7 +1639,7 @@ function pick_group_movie(
         return [
             'ok' => true,
             'exhausted' => true,
-            'message' => 'Wszystkie dostępne propozycje dla tej grupy zostały już sprawdzone.',
+            'message' => tr('Wszystkie dostępne propozycje dla tej grupy zostały już sprawdzone.', 'All available suggestions for this group have already been checked.'),
             'state' => $state ?? [],
         ];
     }
@@ -1680,12 +1693,30 @@ function pick_group_movie(
     $pickedCount = count($finalMovies);
 
     $message = match ($mode) {
-        'reset' => 'Zresetowano odrzucone propozycje i dobrano nową listę ' . $pickedCount . ' filmów dla grupy.',
-        'random' => 'Wylosowano ' . $pickedCount . ' filmów z najlepszych dopasowań grupy.',
+        'reset' => tr(
+            'Zresetowano odrzucone propozycje i dobrano nową listę :count filmów dla grupy.',
+            $pickedCount === 1
+                ? 'Dismissed suggestions reset and 1 new movie picked for the group.'
+                : 'Dismissed suggestions reset and a new list of :count movies picked for the group.',
+            ['count' => $pickedCount]
+        ),
+        'random' => tr(
+            'Wylosowano :count filmów z najlepszych dopasowań grupy.',
+            $pickedCount === 1
+                ? 'Randomly picked 1 movie from the group’s top matches.'
+                : 'Randomly picked :count movies from the group’s top matches.',
+            ['count' => $pickedCount]
+        ),
         'dismiss_one' => $newlyPicked !== []
-            ? 'Odrzucono film i dobrano nową propozycję na jego miejsce.'
-            : 'Odrzucono film z listy propozycji.',
-        default => 'Dobrano listę ' . $pickedCount . ' filmów dla grupy.',
+            ? tr('Odrzucono film i dobrano nową propozycję na jego miejsce.', 'Movie dismissed and a new suggestion picked in its place.')
+            : tr('Odrzucono film z listy propozycji.', 'Movie removed from the suggestions list.'),
+        default => tr(
+            'Dobrano listę :count filmów dla grupy.',
+            $pickedCount === 1
+                ? 'Picked 1 movie for the group.'
+                : 'Picked a list of :count movies for the group.',
+            ['count' => $pickedCount]
+        ),
     };
 
     return [
@@ -1880,7 +1911,7 @@ function fetch_group_room_state(PDO $pdo, int $groupId, int $userId): ?array
 
     $memberCount = count($members);
     $summaryParts = [
-        $membership['is_temporary'] ? 'Lobby tymczasowe' : 'Grupa stała',
+        $membership['is_temporary'] ? tr('Lobby tymczasowe', 'Temporary lobby') : tr('Grupa stała', 'Permanent group'),
         format_polish_member_count($memberCount),
     ];
     if ($membership['is_temporary']) {

@@ -6,7 +6,7 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
 
 start_session();
-$user = require_login('my_reviews.php', false, 'Zaloguj się, aby zobaczyć i edytować swoje recenzje.');
+$user = require_login('my_reviews.php', false, tr('Zaloguj się, aby zobaczyć i edytować swoje recenzje.', 'Log in to view and edit your reviews.'));
 
 $allowedSorts = ['date_desc', 'date_asc', 'rating_desc', 'rating_asc'];
 $rawSort = isset($_GET['sort']) && is_string($_GET['sort']) ? trim($_GET['sort']) : 'date_desc';
@@ -21,7 +21,7 @@ try {
     $reviews = fetch_user_ratings($pdo, $user['id'], $sort);
 } catch (PDOException $exception) {
     error_log('MovieMatch my_reviews.php DB error: ' . $exception->getMessage());
-    $loadError = 'Nie udało się wczytać Twoich recenzji. Spróbuj ponownie za chwilę.';
+    $loadError = tr('Nie udało się wczytać Twoich recenzji. Spróbuj ponownie za chwilę.', 'Failed to load your reviews. Please try again in a moment.');
 }
 
 $totalCount = count($reviews);
@@ -52,7 +52,7 @@ $reviewsConfigJson = json_encode(
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP
 );
 
-$pageTitle = 'Moje recenzje — MovieMatch';
+$pageTitle = tr('Moje recenzje — MovieMatch', 'My reviews — MovieMatch');
 $activeNav = 'reviews';
 $searchQuery = '';
 $catalogHref = 'movies.php';
@@ -64,29 +64,29 @@ require __DIR__ . '/templates/header.php';
     <section id="my-reviews-root" aria-labelledby="my-reviews-title">
       <div class="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div>
-          <h1 id="my-reviews-title" tabindex="-1" class="app-title">Moje recenzje</h1>
+          <h1 id="my-reviews-title" tabindex="-1" class="app-title"><?= e(tr('Moje recenzje', 'My reviews')) ?></h1>
           <p class="mt-1.5 text-sm leading-5 text-muted lg:text-base">
-            Lista wszystkich Twoich ocen i recenzji filmów. Każdą pozycję możesz w dowolnym momencie edytować lub usunąć.
+            <?= e(tr('Lista wszystkich Twoich ocen i recenzji filmów. Każdą pozycję możesz w dowolnym momencie edytować lub usunąć.', 'A list of all your movie ratings and reviews. You can edit or delete any entry at any time.')) ?>
           </p>
         </div>
         <a href="movies.php" class="action action-primary min-h-11 justify-self-start px-4 text-sm lg:min-h-12 lg:justify-self-end">
           <svg class="icon size-5" aria-hidden="true"><use href="#icon-film"/></svg>
-          Oceń kolejny film
+          <?= e(tr('Oceń kolejny film', 'Rate another movie')) ?>
         </a>
       </div>
 
       <!-- Podsumowanie -->
       <div id="reviews-stats" class="mt-4 grid grid-cols-3 gap-2.5 sm:gap-3.5 lg:mt-6">
         <div class="card-surface rounded-2xl p-3.5 sm:p-4">
-          <p class="text-xs text-muted">Wszystkie recenzje</p>
+          <p class="text-xs text-muted"><?= e(tr('Wszystkie recenzje', 'All reviews')) ?></p>
           <p id="stat-total-reviews" class="mt-1 text-2xl font-bold tabular-nums lg:text-3xl"><?= e((string) $totalCount) ?></p>
         </div>
         <div class="card-surface rounded-2xl p-3.5 sm:p-4">
-          <p class="text-xs text-muted">Z opisem</p>
+          <p class="text-xs text-muted"><?= e(tr('Z opisem', 'With text')) ?></p>
           <p id="stat-text-reviews" class="mt-1 text-2xl font-bold tabular-nums text-focus lg:text-3xl"><?= e((string) $withTextCount) ?></p>
         </div>
         <div class="card-surface rounded-2xl p-3.5 sm:p-4">
-          <p class="text-xs text-muted">Średnia ocena</p>
+          <p class="text-xs text-muted"><?= e(tr('Średnia ocena', 'Average rating')) ?></p>
           <p id="stat-avg-rating" class="mt-1 text-2xl font-bold tabular-nums text-match lg:text-3xl">
             <?= $avgRating !== null ? e(format_rating_pl($avgRating)) : '—' ?>
           </p>
@@ -95,28 +95,28 @@ require __DIR__ . '/templates/header.php';
 
       <!-- Sortowanie i filtr -->
       <div class="mt-4 flex flex-wrap items-center justify-between gap-3 lg:mt-5">
-        <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Filtr recenzji">
+        <div class="flex flex-wrap items-center gap-2" role="group" aria-label="<?= e(tr('Filtr recenzji', 'Reviews filter')) ?>">
           <a
             href="<?= e('my_reviews.php?sort=' . rawurlencode($sort)) ?>"
             id="filter-all-reviews"
             data-review-filter="all"
             class="action min-h-10 px-3.5 text-sm <?= !$onlyWithText ? 'action-primary' : 'action-outline' ?>"
-          >Wszystkie</a>
+          ><?= e(tr('Wszystkie', 'All')) ?></a>
           <a
             href="<?= e('my_reviews.php?sort=' . rawurlencode($sort) . '&with_text=1') ?>"
             id="filter-text-reviews"
             data-review-filter="with_text"
             class="action min-h-10 px-3.5 text-sm <?= $onlyWithText ? 'action-primary' : 'action-outline' ?>"
-          >Tylko z opisem</a>
+          ><?= e(tr('Tylko z opisem', 'With text only')) ?></a>
         </div>
 
         <label class="flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-control bg-surface px-3 text-sm font-semibold sm:min-w-60">
-          <span>Sortuj</span>
+          <span><?= e(tr('Sortuj', 'Sort')) ?></span>
           <select id="my-reviews-sort" name="sort" class="min-h-10 min-w-0 flex-1 rounded-lg bg-surface pr-1 text-ink">
-            <option value="date_desc"<?= $sort === 'date_desc' ? ' selected' : '' ?>>Najnowsze</option>
-            <option value="date_asc"<?= $sort === 'date_asc' ? ' selected' : '' ?>>Najstarsze</option>
-            <option value="rating_desc"<?= $sort === 'rating_desc' ? ' selected' : '' ?>>Najwyższa ocena</option>
-            <option value="rating_asc"<?= $sort === 'rating_asc' ? ' selected' : '' ?>>Najniższa ocena</option>
+            <option value="date_desc"<?= $sort === 'date_desc' ? ' selected' : '' ?>><?= e(tr('Najnowsze', 'Newest')) ?></option>
+            <option value="date_asc"<?= $sort === 'date_asc' ? ' selected' : '' ?>><?= e(tr('Najstarsze', 'Oldest')) ?></option>
+            <option value="rating_desc"<?= $sort === 'rating_desc' ? ' selected' : '' ?>><?= e(tr('Najwyższa ocena', 'Highest rating')) ?></option>
+            <option value="rating_asc"<?= $sort === 'rating_asc' ? ' selected' : '' ?>><?= e(tr('Najniższa ocena', 'Lowest rating')) ?></option>
           </select>
         </label>
       </div>
@@ -125,14 +125,14 @@ require __DIR__ . '/templates/header.php';
       <p id="my-reviews-error" role="alert" class="mt-2 text-sm text-error empty:sr-only"><?= e($flashError ?? $loadError ?? '') ?></p>
 
       <!-- Lista recenzji -->
-      <ul id="my-reviews-list" aria-label="Lista Twoich recenzji" class="mt-4 grid gap-3.5 lg:mt-5"<?= $visibleReviews === [] ? ' hidden' : '' ?>>
+      <ul id="my-reviews-list" aria-label="<?= e(tr('Lista Twoich recenzji', 'List of your reviews')) ?>" class="mt-4 grid gap-3.5 lg:mt-5"<?= $visibleReviews === [] ? ' hidden' : '' ?>>
         <?php foreach ($visibleReviews as $review): ?>
           <?php $hasPoster = is_string($review['poster']) && $review['poster'] !== ''; ?>
           <li class="card-surface grid gap-3.5 rounded-2xl p-4 sm:grid-cols-[5.5rem_minmax(0,1fr)] sm:p-5" data-review-movie-id="<?= e((string) $review['id']) ?>">
             <div class="relative grid h-32 w-full place-items-center overflow-hidden rounded-xl bg-raised sm:h-32 sm:w-[5.5rem]">
               <span class="grid justify-items-center text-center text-xs text-muted" data-poster-fallback<?= $hasPoster ? ' hidden' : '' ?>>
                 <svg class="icon mb-0.5 size-6 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
-                Brak plakatu
+                <?= e(tr('Brak plakatu', 'No poster')) ?>
               </span>
               <?php if ($hasPoster): ?>
                 <img
@@ -167,7 +167,7 @@ require __DIR__ . '/templates/header.php';
                 <?php if (!empty($review['review_text'])): ?>
                   <p class="leading-relaxed text-ink whitespace-pre-line wrap-anywhere"><?= e((string) $review['review_text']) ?></p>
                 <?php else: ?>
-                  <p class="italic text-muted">Brak tekstu recenzji — kliknij „Edytuj recenzję”, aby dopisać swoją opinię.</p>
+                  <p class="italic text-muted"><?= e(tr('Brak tekstu recenzji — kliknij „Edytuj recenzję”, aby dopisać swoją opinię.', 'No written review yet — click "Edit review" to add your thoughts.')) ?></p>
                 <?php endif; ?>
               </div>
 
@@ -186,13 +186,13 @@ require __DIR__ . '/templates/header.php';
                     data-edit-review="<?= e((string) $review['id']) ?>"
                     class="action action-primary min-h-10 px-3.5 text-sm"
                   >
-                    Edytuj recenzję
+                    <?= e(tr('Edytuj recenzję', 'Edit review')) ?>
                   </button>
                   <form action="delete_rating.php" method="post" data-delete-review-form="<?= e((string) $review['id']) ?>">
                     <?= csrf_field() ?>
                     <input type="hidden" name="movie_id" value="<?= e((string) $review['id']) ?>">
                     <input type="hidden" name="return_url" value="my_reviews.php">
-                    <button type="submit" class="action action-outline min-h-10 px-3 text-sm text-error">Usuń</button>
+                    <button type="submit" class="action action-outline min-h-10 px-3 text-sm text-error"><?= e(tr('Usuń', 'Delete')) ?></button>
                   </form>
                 </div>
               </div>
@@ -204,14 +204,14 @@ require __DIR__ . '/templates/header.php';
       <section id="my-reviews-empty" aria-labelledby="my-reviews-empty-title" class="card-surface mt-4 rounded-2xl p-6 text-center sm:p-8"<?= $visibleReviews !== [] ? ' hidden' : '' ?>>
         <svg class="icon mx-auto size-10 text-accent" aria-hidden="true"><use href="#icon-star"/></svg>
         <h2 id="my-reviews-empty-title" class="mt-3 text-xl font-bold">
-          <?= $onlyWithText && $totalCount > 0 ? 'Brak recenzji z opisem' : 'Nie masz jeszcze żadnych recenzji' ?>
+          <?= e($onlyWithText && $totalCount > 0 ? tr('Brak recenzji z opisem', 'No reviews with text') : tr('Nie masz jeszcze żadnych recenzji', 'You have no reviews yet')) ?>
         </h2>
         <p id="my-reviews-empty-desc" class="mx-auto mt-1.5 max-w-md text-sm text-muted">
-          <?= $onlyWithText && $totalCount > 0
-              ? 'Przełącz na „Wszystkie” i kliknij „Edytuj recenzję”, aby dodać swoją opinię do ocenionych filmów.'
-              : 'Wybierz film z katalogu, wystaw ocenę i napisz swoją pierwszą recenzję.' ?>
+          <?= e($onlyWithText && $totalCount > 0
+              ? tr('Przełącz na „Wszystkie” i kliknij „Edytuj recenzję”, aby dodać swoją opinię do ocenionych filmów.', 'Switch to "All" and click "Edit review" to add your thoughts to rated movies.')
+              : tr('Wybierz film z katalogu, wystaw ocenę i napisz swoją pierwszą recenzję.', 'Pick a movie from the catalog, rate it, and write your first review.')) ?>
         </p>
-        <a href="movies.php" class="action action-primary mt-5 min-h-11 px-5">Przejdź do katalogu</a>
+        <a href="movies.php" class="action action-primary mt-5 min-h-11 px-5"><?= e(tr('Przejdź do katalogu', 'Go to catalog')) ?></a>
       </section>
 
       <script id="my-reviews-config" type="application/json"><?= $reviewsConfigJson !== false ? $reviewsConfigJson : '{}' ?></script>
@@ -221,10 +221,10 @@ require __DIR__ . '/templates/header.php';
     <dialog id="edit-review-dialog" class="rating-dialog card-surface" aria-labelledby="edit-review-dialog-title">
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
-          <h2 id="edit-review-dialog-title" class="text-2xl font-bold tracking-tight">Edytuj recenzję</h2>
+          <h2 id="edit-review-dialog-title" class="text-2xl font-bold tracking-tight"><?= e(tr('Edytuj recenzję', 'Edit review')) ?></h2>
           <p id="edit-review-movie-title" class="mt-1 text-sm text-muted wrap-anywhere"></p>
         </div>
-        <button type="button" id="edit-review-close" aria-label="Zamknij" class="grid size-10 shrink-0 place-items-center rounded-xl border border-control/60 bg-raised hover:bg-ink/8">
+        <button type="button" id="edit-review-close" aria-label="<?= e(tr('Zamknij', 'Close')) ?>" class="grid size-10 shrink-0 place-items-center rounded-xl border border-control/60 bg-raised hover:bg-ink/8">
           <svg class="icon size-5" aria-hidden="true"><use href="#icon-close"/></svg>
         </button>
       </div>
@@ -235,7 +235,7 @@ require __DIR__ . '/templates/header.php';
         <input type="hidden" name="return_url" value="my_reviews.php">
 
         <div>
-          <label for="edit-review-rating-number" class="block text-sm font-semibold">Twoja ocena (1,0–10,0)</label>
+          <label for="edit-review-rating-number" class="block text-sm font-semibold"><?= e(tr('Twoja ocena (1,0–10,0)', 'Your rating (1.0–10.0)')) ?></label>
           <div class="mt-2 flex items-center gap-2.5">
             <input
               id="edit-review-rating-number"
@@ -248,7 +248,7 @@ require __DIR__ . '/templates/header.php';
             >
             <span class="text-muted">/ 10</span>
           </div>
-          <label for="edit-review-rating-range" class="sr-only">Suwak oceny od 1,0 do 10,0</label>
+          <label for="edit-review-rating-range" class="sr-only"><?= e(tr('Suwak oceny od 1,0 do 10,0', 'Rating slider from 1.0 to 10.0')) ?></label>
           <input
             id="edit-review-rating-range"
             type="range"
@@ -258,12 +258,12 @@ require __DIR__ . '/templates/header.php';
             value="7.0"
             class="rating-range mt-3 block h-10 w-full cursor-pointer rounded-lg"
           >
-          <div class="mt-1 flex justify-between px-1 text-xs text-muted" aria-hidden="true"><span>1,0</span><span>10,0</span></div>
+          <div class="mt-1 flex justify-between px-1 text-xs text-muted" aria-hidden="true"><span><?= e(tr('1,0', '1.0')) ?></span><span><?= e(tr('10,0', '10.0')) ?></span></div>
         </div>
 
         <div>
           <div class="mb-1.5 flex items-center justify-between gap-2">
-            <label for="edit-review-textarea" class="text-sm font-semibold">Treść recenzji</label>
+            <label for="edit-review-textarea" class="text-sm font-semibold"><?= e(tr('Treść recenzji', 'Review text')) ?></label>
             <span id="edit-review-char-count" class="text-xs text-muted tabular-nums">0 / 2000</span>
           </div>
           <textarea
@@ -271,7 +271,7 @@ require __DIR__ . '/templates/header.php';
             name="review_text"
             rows="5"
             maxlength="2000"
-            placeholder="Podziel się wrażeniami z seansu..."
+            placeholder="<?= e(tr('Podziel się wrażeniami z seansu...', 'Share your thoughts about the movie...')) ?>"
             class="block w-full rounded-xl border border-control bg-raised/80 px-3.5 py-2.5 text-sm leading-relaxed text-ink placeholder:text-muted/80"
           ></textarea>
         </div>
@@ -279,21 +279,21 @@ require __DIR__ . '/templates/header.php';
         <p id="edit-review-error" role="alert" class="text-sm text-error empty:sr-only"></p>
 
         <div class="grid grid-cols-2 gap-2.5">
-          <button type="button" id="edit-review-cancel" class="action action-outline min-h-12">Anuluj</button>
-          <button type="submit" id="edit-review-save" class="action action-primary min-h-12">Zapisz zmiany</button>
+          <button type="button" id="edit-review-cancel" class="action action-outline min-h-12"><?= e(tr('Anuluj', 'Cancel')) ?></button>
+          <button type="submit" id="edit-review-save" class="action action-primary min-h-12"><?= e(tr('Zapisz zmiany', 'Save changes')) ?></button>
         </div>
       </form>
     </dialog>
 
     <!-- Okno dialogowe potwierdzenia usunięcia recenzji -->
     <dialog id="delete-review-dialog" class="rating-dialog card-surface" aria-labelledby="delete-review-title">
-      <h2 id="delete-review-title" class="text-2xl font-bold tracking-tight">Usunąć recenzję?</h2>
+      <h2 id="delete-review-title" class="text-2xl font-bold tracking-tight"><?= e(tr('Usunąć recenzję?', 'Delete review?')) ?></h2>
       <p id="delete-review-movie-title" class="mt-1.5 font-semibold wrap-anywhere"></p>
-      <p class="mt-1.5 text-sm text-muted">Ocena wraz z treścią recenzji zostanie trwale usunięta.</p>
+      <p class="mt-1.5 text-sm text-muted"><?= e(tr('Ocena wraz z treścią recenzji zostanie trwale usunięta.', 'Your rating and written review will be permanently deleted.')) ?></p>
       <p id="delete-review-error" role="alert" class="mt-2 text-sm text-error empty:sr-only"></p>
       <form id="delete-review-confirm-form" class="mt-5 grid grid-cols-2 gap-2.5">
-        <button type="button" id="delete-review-cancel" class="action action-outline min-h-12" autofocus>Anuluj</button>
-        <button type="submit" id="delete-review-confirm" class="action min-h-12 border border-error bg-error text-page hover:bg-error/90">Usuń recenzję</button>
+        <button type="button" id="delete-review-cancel" class="action action-outline min-h-12" autofocus><?= e(tr('Anuluj', 'Cancel')) ?></button>
+        <button type="submit" id="delete-review-confirm" class="action min-h-12 border border-error bg-error text-page hover:bg-error/90"><?= e(tr('Usuń recenzję', 'Delete review')) ?></button>
       </form>
     </dialog>
 <?php

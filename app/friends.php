@@ -6,7 +6,7 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/social_repository.php';
 
 start_session();
-$user = require_login('friends.php', false, 'Zaloguj się, aby zarządzać znajomymi.');
+$user = require_login('friends.php', false, tr('Zaloguj się, aby zarządzać znajomymi.', 'Sign in to manage friends.'));
 
 $rawQuery = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
 $overview = [
@@ -26,7 +26,7 @@ try {
     }
 } catch (PDOException $exception) {
     error_log('MovieMatch friends.php DB error: ' . $exception->getMessage());
-    $loadError = 'Nie udało się wczytać listy znajomych. Sprawdź, czy uruchomiono migrację 007.';
+    $loadError = tr('Nie udało się wczytać listy znajomych. Sprawdź, czy uruchomiono migrację 007.', 'Failed to load friends list. Check whether migration 007 has been run.');
 }
 
 $flashNotice = get_flash('friends_notice');
@@ -44,7 +44,7 @@ $friendsConfigJson = json_encode(
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP
 );
 
-$pageTitle = 'Znajomi — MovieMatch';
+$pageTitle = tr('Znajomi — MovieMatch', 'Friends — MovieMatch');
 $activeNav = 'friends';
 $searchQuery = '';
 $catalogHref = 'movies.php';
@@ -56,14 +56,14 @@ require __DIR__ . '/templates/header.php';
     <section aria-labelledby="friends-title" id="friends-root">
       <div class="grid min-w-0 items-center gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div>
-          <h1 id="friends-title" tabindex="-1" class="app-title">Znajomi</h1>
+          <h1 id="friends-title" tabindex="-1" class="app-title"><?= e(tr('Znajomi', 'Friends')) ?></h1>
           <p class="mt-1.5 text-sm leading-5 text-muted lg:text-base">
-            Dodawaj znajomych po nazwie użytkownika lub loginie (e-mail), aby łatwo zapraszać ich do grup i lobby.
+            <?= e(tr('Dodawaj znajomych po nazwie użytkownika lub loginie (e-mail), aby łatwo zapraszać ich do grup i lobby.', 'Add friends by username or email (login) to easily invite them to groups and lobbies.')) ?>
           </p>
         </div>
         <a href="groups.php" class="action action-outline justify-self-start lg:justify-self-end">
           <svg class="icon size-5" aria-hidden="true"><use href="#icon-group"/></svg>
-          Przejdź do grup
+          <?= e(tr('Przejdź do grup', 'Go to groups')) ?>
         </a>
       </div>
 
@@ -74,16 +74,16 @@ require __DIR__ . '/templates/header.php';
         <!-- Lewa kolumna: Dodawanie i wyszukiwanie -->
         <div class="grid gap-5">
           <section aria-labelledby="add-friend-title" class="card-surface rounded-2xl p-4 sm:p-5 lg:p-6">
-            <h2 id="add-friend-title" class="text-xl font-bold lg:text-2xl">Dodaj do znajomych</h2>
+            <h2 id="add-friend-title" class="text-xl font-bold lg:text-2xl"><?= e(tr('Dodaj do znajomych', 'Add friend')) ?></h2>
             <p class="mt-1 text-sm text-muted">
-              Wpisz nazwę użytkownika lub adres e-mail (login), aby wysłać zaproszenie albo wyszukać profil.
+              <?= e(tr('Wpisz nazwę użytkownika lub adres e-mail (login), aby wysłać zaproszenie albo wyszukać profil.', 'Enter a username or email address (login) to send a request or find a profile.')) ?>
             </p>
 
             <form id="friend-add-form" action="api/friends.php" method="post" class="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
               <?= csrf_field() ?>
               <input type="hidden" name="action" value="send_request">
               <input type="hidden" name="return_to" value="friends.php">
-              <label for="friend-identifier-input" class="sr-only">Nazwa użytkownika lub login (e-mail)</label>
+              <label for="friend-identifier-input" class="sr-only"><?= e(tr('Nazwa użytkownika lub login (e-mail)', 'Username or email (login)')) ?></label>
               <input
                 id="friend-identifier-input"
                 name="identifier"
@@ -93,18 +93,18 @@ require __DIR__ . '/templates/header.php';
                 autocapitalize="none"
                 spellcheck="false"
                 value="<?= e($rawQuery) ?>"
-                placeholder="Nazwa użytkownika lub login (e-mail)"
+                placeholder="<?= e(tr('Nazwa użytkownika lub login (e-mail)', 'Username or email (login)')) ?>"
                 class="auth-input"
                 required
               >
               <button type="submit" class="action action-primary min-h-12 px-5">
                 <svg class="icon size-5" aria-hidden="true"><use href="#icon-user-plus"/></svg>
-                Dodaj
+                <?= e(tr('Dodaj', 'Add')) ?>
               </button>
             </form>
 
             <div id="friend-search-section" class="mt-4"<?= $searchResults === [] ? ' hidden' : '' ?>>
-              <p class="text-xs font-semibold tracking-wide text-muted uppercase">Wyniki wyszukiwania</p>
+              <p class="text-xs font-semibold tracking-wide text-muted uppercase"><?= e(tr('Wyniki wyszukiwania', 'Search results')) ?></p>
               <ul id="friend-search-results" class="mt-2 grid gap-2">
                 <?php foreach ($searchResults as $res): ?>
                   <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/70 px-3.5 py-2.5">
@@ -113,34 +113,34 @@ require __DIR__ . '/templates/header.php';
                       <span class="font-semibold wrap-anywhere hover:underline"><?= e($res['username']) ?></span>
                     </a>
                     <?php if ($res['relation_status'] === 'friends'): ?>
-                      <span class="rounded-lg bg-selected px-3 py-1.5 text-xs font-semibold text-match">Znajomy</span>
+                      <span class="rounded-lg bg-selected px-3 py-1.5 text-xs font-semibold text-match"><?= e(tr('Znajomy', 'Friend')) ?></span>
                     <?php elseif ($res['relation_status'] === 'outgoing'): ?>
-                      <span class="rounded-lg border border-line px-3 py-1.5 text-xs text-muted">Zaproszenie wysłane</span>
+                      <span class="rounded-lg border border-line px-3 py-1.5 text-xs text-muted"><?= e(tr('Zaproszenie wysłane', 'Request sent')) ?></span>
                     <?php elseif ($res['relation_status'] === 'incoming'): ?>
                       <form action="api/friends.php" method="post">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="accept">
                         <input type="hidden" name="friendship_id" value="<?= e((string) $res['friendship_id']) ?>">
-                        <button type="submit" class="action action-primary min-h-10 px-3.5 text-sm">Zaakceptuj</button>
+                        <button type="submit" class="action action-primary min-h-10 px-3.5 text-sm"><?= e(tr('Zaakceptuj', 'Accept')) ?></button>
                       </form>
                     <?php else: ?>
                       <form action="api/friends.php" method="post">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="send_request">
                         <input type="hidden" name="target_user_id" value="<?= e((string) $res['id']) ?>">
-                        <button type="submit" class="action action-primary min-h-10 px-3.5 text-sm">Dodaj do znajomych</button>
+                        <button type="submit" class="action action-primary min-h-10 px-3.5 text-sm"><?= e(tr('Dodaj do znajomych', 'Add friend')) ?></button>
                       </form>
                     <?php endif; ?>
                   </li>
                 <?php endforeach; ?>
               </ul>
             </div>
-            <p id="friend-search-empty" class="mt-3 text-sm text-muted" hidden>Brak pasujących użytkowników.</p>
+            <p id="friend-search-empty" class="mt-3 text-sm text-muted" hidden><?= e(tr('Brak pasujących użytkowników.', 'No matching users found.')) ?></p>
           </section>
 
           <section aria-labelledby="incoming-requests-title" class="card-surface rounded-2xl p-4 sm:p-5 lg:p-6">
             <div class="flex items-center justify-between gap-2">
-              <h2 id="incoming-requests-title" class="text-xl font-bold lg:text-2xl">Zaproszenia</h2>
+              <h2 id="incoming-requests-title" class="text-xl font-bold lg:text-2xl"><?= e(tr('Zaproszenia', 'Requests')) ?></h2>
               <span id="incoming-count-badge" class="rounded-full bg-selected px-2.5 py-0.5 text-xs font-semibold text-focus"<?= $overview['incoming'] === [] ? ' hidden' : '' ?>>
                 <?= e((string) count($overview['incoming'])) ?>
               </span>
@@ -158,24 +158,24 @@ require __DIR__ . '/templates/header.php';
                       <?= csrf_field() ?>
                       <input type="hidden" name="action" value="accept">
                       <input type="hidden" name="friendship_id" value="<?= e((string) $req['friendship_id']) ?>">
-                      <button type="submit" class="action action-primary min-h-10 px-3.5 text-sm">Zaakceptuj</button>
+                      <button type="submit" class="action action-primary min-h-10 px-3.5 text-sm"><?= e(tr('Zaakceptuj', 'Accept')) ?></button>
                     </form>
                     <form action="api/friends.php" method="post">
                       <?= csrf_field() ?>
                       <input type="hidden" name="action" value="decline">
                       <input type="hidden" name="friendship_id" value="<?= e((string) $req['friendship_id']) ?>">
-                      <button type="submit" class="action action-outline min-h-10 px-3.5 text-sm">Odrzuć</button>
+                      <button type="submit" class="action action-outline min-h-10 px-3.5 text-sm"><?= e(tr('Odrzuć', 'Decline')) ?></button>
                     </form>
                   </div>
                 </li>
               <?php endforeach; ?>
             </ul>
             <p id="incoming-empty" class="mt-3 text-sm text-muted"<?= $overview['incoming'] !== [] ? ' hidden' : '' ?>>
-              Nie masz obecnie oczekujących zaproszeń do znajomych.
+              <?= e(tr('Nie masz obecnie oczekujących zaproszeń do znajomych.', 'You have no pending friend requests right now.')) ?>
             </p>
 
             <div id="outgoing-wrapper" class="mt-5 border-t border-line pt-4"<?= $overview['outgoing'] === [] ? ' hidden' : '' ?>>
-              <h3 class="text-sm font-semibold text-muted">Wysłane zaproszenia</h3>
+              <h3 class="text-sm font-semibold text-muted"><?= e(tr('Wysłane zaproszenia', 'Sent requests')) ?></h3>
               <ul id="outgoing-list" class="mt-2.5 grid gap-2">
                 <?php foreach ($overview['outgoing'] as $out): ?>
                   <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-page/50 px-3.5 py-2.5">
@@ -187,7 +187,7 @@ require __DIR__ . '/templates/header.php';
                       <?= csrf_field() ?>
                       <input type="hidden" name="action" value="cancel">
                       <input type="hidden" name="friendship_id" value="<?= e((string) $out['friendship_id']) ?>">
-                      <button type="submit" class="action action-outline min-h-9 px-3 text-xs">Anuluj</button>
+                      <button type="submit" class="action action-outline min-h-9 px-3 text-xs"><?= e(tr('Anuluj', 'Cancel')) ?></button>
                     </form>
                   </li>
                 <?php endforeach; ?>
@@ -199,7 +199,7 @@ require __DIR__ . '/templates/header.php';
         <!-- Prawa kolumna: Lista znajomych -->
         <section aria-labelledby="friends-list-title" class="card-surface rounded-2xl p-4 sm:p-5 lg:p-6">
           <div class="flex items-center justify-between gap-2">
-            <h2 id="friends-list-title" class="text-xl font-bold lg:text-2xl">Twoi znajomi</h2>
+            <h2 id="friends-list-title" class="text-xl font-bold lg:text-2xl"><?= e(tr('Twoi znajomi', 'Your friends')) ?></h2>
             <span id="friends-count-badge" class="rounded-full bg-raised px-2.5 py-0.5 text-xs font-semibold text-muted">
               <?= e((string) count($overview['friends'])) ?>
             </span>
@@ -216,14 +216,14 @@ require __DIR__ . '/templates/header.php';
                   <?= csrf_field() ?>
                   <input type="hidden" name="action" value="remove">
                   <input type="hidden" name="friend_user_id" value="<?= e((string) $friend['user_id']) ?>">
-                  <button type="submit" class="action action-outline min-h-10 px-3 text-sm text-error">Usuń</button>
+                  <button type="submit" class="action action-outline min-h-10 px-3 text-sm text-error"><?= e(tr('Usuń', 'Remove')) ?></button>
                 </form>
               </li>
             <?php endforeach; ?>
           </ul>
 
           <div id="friends-empty" class="mt-3 rounded-xl border border-line/70 bg-page/40 p-4 text-sm text-muted"<?= $overview['friends'] !== [] ? ' hidden' : '' ?>>
-            Nie masz jeszcze znajomych na liście. Wpisz powyżej nazwę użytkownika lub login znajomego, aby wysłać pierwsze zaproszenie.
+            <?= e(tr('Nie masz jeszcze znajomych na liście. Wpisz powyżej nazwę użytkownika lub login znajomego, aby wysłać pierwsze zaproszenie.', 'You do not have any friends yet. Enter a friend’s username or login above to send your first request.')) ?>
           </div>
         </section>
       </div>

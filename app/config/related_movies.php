@@ -274,10 +274,13 @@ function fetch_movie_series_relations(PDO $pdo, array $movie): array
     $title = (string) ($movie['title'] ?? '');
     $hasRuntime = movies_has_runtime_column($pdo);
     $selectRuntime = $hasRuntime ? 'm.runtime' : 'NULL AS runtime';
+    $titleExpr = sql_movie_title_expr($pdo, 'm');
+    $tmdbLang = is_english() ? 'en-US' : 'pl-PL';
+    $langSuffix = is_english() ? '_en' : '_pl';
 
     // 1. Oficjalna kolekcja TMDB (gdy TMDB_BEARER_TOKEN jest skonfigurowany)
     if ($tmdbId > 0) {
-        $tmdbMovie = tmdb_api_get_cached('m_' . $tmdbId, '/movie/' . $tmdbId . '?language=pl-PL');
+        $tmdbMovie = tmdb_api_get_cached('m_' . $tmdbId . $langSuffix, '/movie/' . $tmdbId . '?language=' . $tmdbLang);
         if (is_array($tmdbMovie)) {
             $collection = $tmdbMovie['belongs_to_collection'] ?? null;
             if (!is_array($collection) || empty($collection['id'])) {
@@ -295,7 +298,7 @@ function fetch_movie_series_relations(PDO $pdo, array $movie): array
 
             $collectionId = (int) $collection['id'];
             $collectionName = is_string($collection['name'] ?? null) ? trim($collection['name']) : null;
-            $tmdbCollection = tmdb_api_get_cached('c_' . $collectionId, '/collection/' . $collectionId . '?language=pl-PL');
+            $tmdbCollection = tmdb_api_get_cached('c_' . $collectionId . $langSuffix, '/collection/' . $collectionId . '?language=' . $tmdbLang);
 
             if (is_array($tmdbCollection) && isset($tmdbCollection['parts']) && is_array($tmdbCollection['parts'])) {
                 $partDatesByTmdb = [];
@@ -317,7 +320,7 @@ function fetch_movie_series_relations(PDO $pdo, array $movie): array
                 if (count($tmdbIds) >= 2) {
                     $placeholders = implode(', ', array_fill(0, count($tmdbIds), '?'));
                     $stmt = $pdo->prepare("
-                        SELECT m.id, m.tmdb_id, m.title, m.release_year, {$selectRuntime}, m.poster_path, m.vote_average
+                        SELECT m.id, m.tmdb_id, {$titleExpr} AS title, m.release_year, {$selectRuntime}, m.poster_path, m.vote_average
                         FROM movies m
                         WHERE m.tmdb_id IN ({$placeholders})
                     ");
@@ -374,9 +377,9 @@ function fetch_movie_series_relations(PDO $pdo, array $movie): array
     }
     $patterns = array_values(array_unique($patterns));
 
-    $likeSql = implode(' OR ', array_fill(0, count($patterns), 'm.title LIKE ?'));
+    $likeSql = implode(' OR ', array_fill(0, count($patterns), "{$titleExpr} LIKE ?"));
     $stmt = $pdo->prepare("
-        SELECT m.id, m.tmdb_id, m.title, m.release_year, {$selectRuntime}, m.poster_path, m.vote_average, m.director
+        SELECT m.id, m.tmdb_id, {$titleExpr} AS title, m.release_year, {$selectRuntime}, m.poster_path, m.vote_average, m.director
         FROM movies m
         WHERE {$likeSql}
         ORDER BY COALESCE(m.release_year, 9999) ASC, m.id ASC
@@ -477,6 +480,7 @@ function fetch_similar_movies(PDO $pdo, array $movie, array $excludeMovieIds = [
 
     $hasRuntime = movies_has_runtime_column($pdo);
     $selectRuntime = $hasRuntime ? 'm.runtime' : 'NULL AS runtime';
+    $titleExpr = sql_movie_title_expr($pdo, 'm');
 
     // 1. Mikroserwis ML (403D embeddings)
     $mlLimit = min(30, $limit + count($excludedSet) + 6);
@@ -500,7 +504,7 @@ function fetch_similar_movies(PDO $pdo, array $movie, array $excludeMovieIds = [
         if ($orderedIds !== []) {
             $placeholders = implode(', ', array_fill(0, count($orderedIds), '?'));
             $stmt = $pdo->prepare("
-                SELECT m.id, m.tmdb_id, m.title, m.release_year, {$selectRuntime}, m.poster_path, m.vote_average
+                SELECT m.id, m.tmdb_id, {$titleExpr} AS title, m.release_year, {$selectRuntime}, m.poster_path, m.vote_average
                 FROM movies m
                 WHERE m.id IN ({$placeholders})
             ");
@@ -537,11 +541,12 @@ function fetch_similar_movies(PDO $pdo, array $movie, array $excludeMovieIds = [
 
     $groupByRuntime = $hasRuntime ? ', m.runtime' : '';
 
+    $groupByTitleCols = movies_has_i18n_columns($pdo) ? ', m.title_pl, m.title_en' : '';
     $sql = "
         SELECT
             m.id,
             m.tmdb_id,
-            m.title,
+            {$titleExpr} AS title,
             m.release_year,
             {$selectRuntime},
             m.poster_path,
@@ -560,7 +565,7 @@ function fetch_similar_movies(PDO $pdo, array $movie, array $excludeMovieIds = [
         INNER JOIN movie_genres mg2 ON mg2.movie_id = m.id
         INNER JOIN movie_genres mg1 ON mg1.genre_id = mg2.genre_id AND mg1.movie_id = ?
         WHERE m.id NOT IN ({$exclPlaceholders})
-        GROUP BY m.id, m.tmdb_id, m.title, m.release_year{$groupByRuntime}, m.poster_path, m.vote_average, m.director, m.weighted_rating, m.vote_count
+        GROUP BY m.id, m.tmdb_id, m.title{$groupByTitleCols}, m.release_year{$groupByRuntime}, m.poster_path, m.vote_average, m.director, m.weighted_rating, m.vote_count
         ORDER BY sim_score DESC, COALESCE(m.weighted_rating, 0) DESC, COALESCE(m.vote_count, 0) DESC
         LIMIT ?
     ";

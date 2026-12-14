@@ -1,4 +1,5 @@
 (() => {
+  const tr = typeof window.mmTr === "function" ? window.mmTr : (pl) => pl;
   // 1. Podgląd zdjęcia profilowego na żywo w edit_profile.php
   const avatarInput = document.querySelector("#profile-avatar-input");
   const avatarImg = document.querySelector("#avatar-preview-img");
@@ -24,7 +25,10 @@
       if (!ALLOWED_TYPES.has(file.type)) {
         avatarInput.value = "";
         if (avatarError) {
-          avatarError.textContent = "Dozwolone są wyłącznie zdjęcia JPG, PNG lub WebP.";
+          avatarError.textContent = tr(
+            "Dozwolone są wyłącznie zdjęcia JPG, PNG lub WebP.",
+            "Only JPG, PNG, or WebP images are allowed.",
+          );
           avatarError.hidden = false;
         }
         return;
@@ -33,7 +37,10 @@
       if (file.size > MAX_BYTES) {
         avatarInput.value = "";
         if (avatarError) {
-          avatarError.textContent = "Zdjęcie jest zbyt duże. Maksymalny rozmiar to 2 MB.";
+          avatarError.textContent = tr(
+            "Zdjęcie jest zbyt duże. Maksymalny rozmiar to 2 MB.",
+            "Image is too large. Maximum size is 2 MB.",
+          );
           avatarError.hidden = false;
         }
         return;
@@ -87,9 +94,9 @@
       try {
         await navigator.clipboard.writeText(value);
         if (feedback) {
-          feedback.textContent = "Skopiowano!";
+          feedback.textContent = tr("Skopiowano!", "Copied!");
           setTimeout(() => {
-            feedback.textContent = "Kopiuj";
+            feedback.textContent = tr("Kopiuj", "Copy");
           }, 1800);
         }
       } catch {

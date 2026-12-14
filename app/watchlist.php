@@ -8,7 +8,7 @@ require_once __DIR__ . '/config/watchlist_repository.php';
 require_once __DIR__ . '/templates/quick_rating_dialog.php';
 
 start_session();
-$user = require_login('watchlist.php', false, 'Zaloguj się, aby zobaczyć swoją listę filmów do obejrzenia.');
+$user = require_login('watchlist.php', false, tr('Zaloguj się, aby zobaczyć swoją listę filmów do obejrzenia.', 'Log in to view your watchlist.'));
 
 $allowedSorts = ['date_desc', 'date_asc', 'title_asc', 'year_desc', 'rating_desc'];
 $rawSort = isset($_GET['sort']) && is_string($_GET['sort']) ? trim($_GET['sort']) : 'date_desc';
@@ -23,7 +23,7 @@ try {
     $items = fetch_user_watchlist($pdo, $user['id'], $sort, false);
 } catch (PDOException $exception) {
     error_log('MovieMatch watchlist.php DB error: ' . $exception->getMessage());
-    $loadError = 'Nie udało się wczytać listy filmów do obejrzenia. Spróbuj ponownie za chwilę.';
+    $loadError = tr('Nie udało się wczytać listy filmów do obejrzenia. Spróbuj ponownie za chwilę.', 'Failed to load your watchlist. Please try again in a moment.');
 }
 
 $totalCount = count($items);
@@ -52,7 +52,7 @@ $watchlistConfigJson = json_encode(
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP
 );
 
-$pageTitle = 'Do obejrzenia — MovieMatch';
+$pageTitle = tr('Do obejrzenia — MovieMatch', 'Watchlist — MovieMatch');
 $activeNav = 'watchlist';
 $searchQuery = '';
 $catalogHref = 'movies.php';
@@ -65,56 +65,56 @@ require __DIR__ . '/templates/header.php';
     <section id="watchlist-root" aria-labelledby="watchlist-title">
       <div class="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div>
-          <h1 id="watchlist-title" tabindex="-1" class="app-title">Do obejrzenia</h1>
+          <h1 id="watchlist-title" tabindex="-1" class="app-title"><?= e(tr('Do obejrzenia', 'Watchlist')) ?></h1>
           <p class="mt-1.5 text-sm leading-5 text-muted lg:text-base">
-            Twoja osobista watchlista filmów zapisanych na później. Dodawaj tytuły w katalogu, polecanych lub na stronie filmu.
+            <?= e(tr('Twoja osobista watchlista filmów zapisanych na później. Dodawaj tytuły w katalogu, polecanych lub na stronie filmu.', 'Your personal watchlist of movies saved for later. Add titles from the catalog, recommendations, or any movie page.')) ?>
           </p>
         </div>
         <a href="movies.php" class="action action-primary min-h-11 justify-self-start px-4 text-sm lg:min-h-12 lg:justify-self-end">
           <svg class="icon size-5" aria-hidden="true"><use href="#icon-film"/></svg>
-          Przeglądaj filmy
+          <?= e(tr('Przeglądaj filmy', 'Browse movies')) ?>
         </a>
       </div>
 
       <!-- Podsumowanie -->
       <div class="mt-4 grid grid-cols-3 gap-2.5 sm:gap-3.5 lg:mt-6">
         <div class="card-surface rounded-2xl p-3.5 sm:p-4">
-          <p class="text-xs text-muted">Na liście</p>
+          <p class="text-xs text-muted"><?= e(tr('Na liście', 'On list')) ?></p>
           <p id="watchlist-stat-total" class="mt-1 text-2xl font-bold tabular-nums lg:text-3xl"><?= e((string) $totalCount) ?></p>
         </div>
         <div class="card-surface rounded-2xl p-3.5 sm:p-4">
-          <p class="text-xs text-muted">Nieobejrzane</p>
+          <p class="text-xs text-muted"><?= e(tr('Nieobejrzane', 'Unwatched')) ?></p>
           <p id="watchlist-stat-unrated" class="mt-1 text-2xl font-bold tabular-nums text-focus lg:text-3xl"><?= e((string) $unratedCount) ?></p>
         </div>
         <div class="card-surface rounded-2xl p-3.5 sm:p-4">
-          <p class="text-xs text-muted">Już ocenione</p>
+          <p class="text-xs text-muted"><?= e(tr('Już ocenione', 'Already rated')) ?></p>
           <p id="watchlist-stat-rated" class="mt-1 text-2xl font-bold tabular-nums text-match lg:text-3xl"><?= e((string) $ratedCount) ?></p>
         </div>
       </div>
 
       <!-- Filtry i sortowanie -->
       <div class="mt-4 flex flex-wrap items-center justify-between gap-3 lg:mt-5">
-        <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Filtr listy do obejrzenia">
+        <div class="flex flex-wrap items-center gap-2" role="group" aria-label="<?= e(tr('Filtr listy do obejrzenia', 'Watchlist filter')) ?>">
           <a
             href="<?= e('watchlist.php?sort=' . rawurlencode($sort)) ?>"
             id="watchlist-filter-all"
             class="action min-h-10 px-3.5 text-sm <?= !$onlyUnrated ? 'action-primary' : 'action-outline' ?>"
-          >Wszystkie</a>
+          ><?= e(tr('Wszystkie', 'All')) ?></a>
           <a
             href="<?= e('watchlist.php?sort=' . rawurlencode($sort) . '&unrated=1') ?>"
             id="watchlist-filter-unrated"
             class="action min-h-10 px-3.5 text-sm <?= $onlyUnrated ? 'action-primary' : 'action-outline' ?>"
-          >Tylko nieocenione</a>
+          ><?= e(tr('Tylko nieocenione', 'Unrated only')) ?></a>
         </div>
 
         <label class="flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-control bg-surface px-3 text-sm font-semibold sm:min-w-64">
-          <span>Sortuj</span>
+          <span><?= e(tr('Sortuj', 'Sort')) ?></span>
           <select id="watchlist-sort" name="sort" class="min-h-10 min-w-0 flex-1 rounded-lg bg-surface pr-1 text-ink">
-            <option value="date_desc"<?= $sort === 'date_desc' ? ' selected' : '' ?>>Ostatnio dodane</option>
-            <option value="date_asc"<?= $sort === 'date_asc' ? ' selected' : '' ?>>Najstarsze na liście</option>
-            <option value="title_asc"<?= $sort === 'title_asc' ? ' selected' : '' ?>>Tytuł A–Z</option>
-            <option value="year_desc"<?= $sort === 'year_desc' ? ' selected' : '' ?>>Najnowsze premiery</option>
-            <option value="rating_desc"<?= $sort === 'rating_desc' ? ' selected' : '' ?>>Najwyższa ocena TMDB</option>
+            <option value="date_desc"<?= $sort === 'date_desc' ? ' selected' : '' ?>><?= e(tr('Ostatnio dodane', 'Recently added')) ?></option>
+            <option value="date_asc"<?= $sort === 'date_asc' ? ' selected' : '' ?>><?= e(tr('Najstarsze na liście', 'Oldest on list')) ?></option>
+            <option value="title_asc"<?= $sort === 'title_asc' ? ' selected' : '' ?>><?= e(tr('Tytuł A–Z', 'Title A–Z')) ?></option>
+            <option value="year_desc"<?= $sort === 'year_desc' ? ' selected' : '' ?>><?= e(tr('Najnowsze premiery', 'Newest releases')) ?></option>
+            <option value="rating_desc"<?= $sort === 'rating_desc' ? ' selected' : '' ?>><?= e(tr('Najwyższa ocena TMDB', 'Highest TMDB rating')) ?></option>
           </select>
         </label>
       </div>
@@ -127,7 +127,7 @@ require __DIR__ . '/templates/header.php';
         hidden
       >
         <span id="watchlist-undo-text" class="text-muted"></span>
-        <button id="watchlist-undo-btn" type="button" class="action action-outline min-h-10 rounded-lg px-3.5 text-sm">Cofnij</button>
+        <button id="watchlist-undo-btn" type="button" class="action action-outline min-h-10 rounded-lg px-3.5 text-sm"><?= e(tr('Cofnij', 'Undo')) ?></button>
       </div>
 
       <p id="watchlist-notice" role="status" class="mt-3 text-sm text-match empty:sr-only"><?= e($flashSuccess ?? '') ?></p>
@@ -136,7 +136,7 @@ require __DIR__ . '/templates/header.php';
       <!-- Siatka filmów -->
       <ul
         id="watchlist-grid"
-        aria-label="Lista filmów do obejrzenia"
+        aria-label="<?= e(tr('Lista filmów do obejrzenia', 'Watchlist movies')) ?>"
         class="mt-4 grid grid-cols-2 gap-3 sm:gap-3.5 md:grid-cols-3 lg:mt-5 lg:gap-4 xl:grid-cols-4"
         <?= $visibleItems === [] ? 'hidden' : '' ?>
       >
@@ -150,7 +150,7 @@ require __DIR__ . '/templates/header.php';
               <a href="<?= e($detailsUrl) ?>" tabindex="-1" aria-hidden="true" class="relative grid size-full place-items-center">
                 <div class="grid justify-items-center gap-2 text-sm text-muted" data-poster-fallback<?= $hasPoster ? ' hidden' : '' ?>>
                   <svg class="icon size-8 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
-                  Brak plakatu
+                  <?= e(tr('Brak plakatu', 'No poster')) ?>
                 </div>
                 <?php if ($hasPoster): ?>
                   <img
@@ -173,8 +173,8 @@ require __DIR__ . '/templates/header.php';
                 <button
                   type="submit"
                   class="rec-dismiss-btn"
-                  title="Usuń z listy do obejrzenia"
-                  aria-label="<?= e('Usuń z listy do obejrzenia: ' . $movie['title']) ?>"
+                  title="<?= e(tr('Usuń z listy do obejrzenia', 'Remove from watchlist')) ?>"
+                  aria-label="<?= e(tr('Usuń z listy do obejrzenia: :title', 'Remove from watchlist: :title', ['title' => $movie['title']])) ?>"
                 >
                   <svg class="icon size-4" aria-hidden="true"><use href="#icon-close"/></svg>
                 </button>
@@ -192,14 +192,14 @@ require __DIR__ . '/templates/header.php';
                 <p class="mt-1 text-xs leading-5 text-muted sm:text-sm"><?= e($movie['meta']) ?></p>
               <?php endif; ?>
               <p class="mt-1.5 text-xs text-muted sm:text-sm lg:mt-2.5" data-card-rating-row<?= $movie['user_rating'] === null ? ' hidden' : '' ?>>
-                Twoja ocena
+                <?= e(tr('Twoja ocena', 'Your rating')) ?>
                 <strong class="ml-1 font-bold text-match" data-card-rating-value>
                   <?= $movie['user_rating'] !== null ? e(format_rating_pl((float) $movie['user_rating']) . ' / 10') : '' ?>
                 </strong>
               </p>
 
               <div class="mt-auto grid gap-2 pt-2.5 lg:pt-3.5">
-                <a href="<?= e($detailsUrl) ?>" class="action action-primary w-full text-sm">Pokaż film</a>
+                <a href="<?= e($detailsUrl) ?>" class="action action-primary w-full text-sm"><?= e(tr('Pokaż film', 'View movie')) ?></a>
                 <button
                   type="button"
                   class="action action-outline w-full text-sm"
@@ -207,10 +207,10 @@ require __DIR__ . '/templates/header.php';
                   data-movie-id="<?= e((string) $movie['id']) ?>"
                   data-movie-title="<?= e($movie['title']) ?>"
                   data-user-rating="<?= $movie['user_rating'] !== null ? e(number_format((float) $movie['user_rating'], 1, '.', '')) : '' ?>"
-                  aria-label="<?= e(($movie['user_rating'] !== null ? 'Zmień ocenę filmu: ' : 'Oceń film: ') . $movie['title']) ?>"
+                  aria-label="<?= e($movie['user_rating'] !== null ? tr('Zmień ocenę filmu: :title', 'Edit rating for :title', ['title' => $movie['title']]) : tr('Oceń film: :title', 'Rate movie: :title', ['title' => $movie['title']])) ?>"
                 >
                   <svg class="icon size-4 text-accent" aria-hidden="true"><use href="#icon-star"/></svg>
-                  <span data-quick-rate-label><?= $movie['user_rating'] !== null ? 'Zmień ocenę' : 'Oceń film' ?></span>
+                  <span data-quick-rate-label><?= e($movie['user_rating'] !== null ? tr('Zmień ocenę', 'Edit rating') : tr('Oceń film', 'Rate movie')) ?></span>
                 </button>
               </div>
             </div>
@@ -221,14 +221,14 @@ require __DIR__ . '/templates/header.php';
       <section id="watchlist-empty" aria-labelledby="watchlist-empty-title" class="card-surface mt-4 rounded-2xl p-6 text-center sm:p-8"<?= $visibleItems !== [] ? ' hidden' : '' ?>>
         <svg class="icon mx-auto size-10 text-accent" aria-hidden="true"><use href="#icon-bookmark"/></svg>
         <h2 id="watchlist-empty-title" class="mt-3 text-xl font-bold">
-          <?= $onlyUnrated && $totalCount > 0 ? 'Wszystkie filmy na liście zostały już ocenione' : 'Twoja lista do obejrzenia jest pusta' ?>
+          <?= e($onlyUnrated && $totalCount > 0 ? tr('Wszystkie filmy na liście zostały już ocenione', 'All movies on your watchlist have already been rated') : tr('Twoja lista do obejrzenia jest pusta', 'Your watchlist is empty')) ?>
         </h2>
         <p id="watchlist-empty-desc" class="mx-auto mt-1.5 max-w-md text-sm text-muted">
-          <?= $onlyUnrated && $totalCount > 0
-              ? 'Przełącz filtr na „Wszystkie”, aby zobaczyć całą swoją listę, lub dodaj nowe tytuły z katalogu.'
-              : 'Kliknij ikonę zakładki na dowolnej karcie filmu lub na stronie szczegółów, aby zapisać go na później.' ?>
+          <?= e($onlyUnrated && $totalCount > 0
+              ? tr('Przełącz filtr na „Wszystkie”, aby zobaczyć całą swoją listę, lub dodaj nowe tytuły z katalogu.', 'Switch the filter to "All" to see your entire watchlist, or add new titles from the catalog.')
+              : tr('Kliknij ikonę zakładki na dowolnej karcie filmu lub na stronie szczegółów, aby zapisać go na później.', 'Click the bookmark icon on any movie card or movie details page to save it for later.')) ?>
         </p>
-        <a href="movies.php" class="action action-primary mt-5 min-h-11 px-5">Przeglądaj katalog filmów</a>
+        <a href="movies.php" class="action action-primary mt-5 min-h-11 px-5"><?= e(tr('Przeglądaj katalog filmów', 'Browse movie catalog')) ?></a>
       </section>
 
       <script id="watchlist-config" type="application/json"><?= $watchlistConfigJson !== false ? $watchlistConfigJson : '{}' ?></script>

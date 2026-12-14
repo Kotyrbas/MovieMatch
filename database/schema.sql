@@ -32,7 +32,11 @@ CREATE TABLE IF NOT EXISTS movies (
     id INT AUTO_INCREMENT PRIMARY KEY,
     tmdb_id INT NOT NULL,
     title VARCHAR(255) NOT NULL,
+    title_en VARCHAR(255) DEFAULT NULL,
+    title_pl VARCHAR(255) DEFAULT NULL,
     overview TEXT DEFAULT NULL,
+    overview_en TEXT DEFAULT NULL,
+    overview_pl TEXT DEFAULT NULL,
     release_year INT DEFAULT NULL,
     runtime SMALLINT UNSIGNED DEFAULT NULL,
     poster_path VARCHAR(255) DEFAULT NULL,
@@ -42,11 +46,15 @@ CREATE TABLE IF NOT EXISTS movies (
     original_language VARCHAR(10) DEFAULT NULL,
     director VARCHAR(255) DEFAULT NULL,
     genre_ids TEXT DEFAULT NULL,
+    i18n_synced_at DATETIME DEFAULT NULL,
     UNIQUE KEY uq_movies_tmdb_id (tmdb_id),
     INDEX idx_vote_count (vote_count),
     INDEX idx_vote_average (vote_average),
     INDEX idx_weighted_rating (weighted_rating),
     INDEX idx_movies_title (title),
+    INDEX idx_movies_title_en (title_en),
+    INDEX idx_movies_title_pl (title_pl),
+    INDEX idx_movies_i18n_synced (i18n_synced_at),
     INDEX idx_runtime (runtime)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -70,6 +78,8 @@ CREATE TABLE IF NOT EXISTS genres (
     id INT AUTO_INCREMENT PRIMARY KEY,
     tmdb_genre_id INT NOT NULL,
     name VARCHAR(100) NOT NULL,
+    name_en VARCHAR(100) DEFAULT NULL,
+    name_pl VARCHAR(100) DEFAULT NULL,
     UNIQUE KEY uq_genres_tmdb_id (tmdb_genre_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

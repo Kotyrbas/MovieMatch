@@ -16,9 +16,13 @@ const ratingClose = document.querySelector("#rating-close");
 const ratingReviewInput = document.querySelector("#rating-review-text");
 const movieReviewBox = document.querySelector("#movie-review-box");
 const movieReviewValue = document.querySelector("#movie-review-value");
-const ratingFormat = new Intl.NumberFormat("pl-PL", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const ratingFormat = new Intl.NumberFormat(
+  typeof window.mmLocale === "function" ? window.mmLocale() : "pl-PL",
+  { minimumFractionDigits: 1, maximumFractionDigits: 1 },
+);
 
 if (movieRatingAction && ratingDialog && ratingForm) {
+  const tr = typeof window.mmTr === "function" ? window.mmTr : (pl) => pl;
   const initialRaw = movieRatingAction.dataset.userRating;
   let savedRating = initialRaw ? Number(initialRaw) : null;
   if (!Number.isFinite(savedRating) || savedRating < 1 || savedRating > 10) {
@@ -31,7 +35,7 @@ if (movieRatingAction && ratingDialog && ratingForm) {
     movieRatingAction.dataset.userRating = value == null ? "" : value.toFixed(1);
     movieRating.hidden = value == null;
     movieRatingValue.textContent = value == null ? "" : `${ratingFormat.format(value)} / 10`;
-    movieRatingAction.textContent = value == null ? "Oceń film" : "Edytuj ocenę";
+    movieRatingAction.textContent = value == null ? tr("Oceń film", "Rate movie") : tr("Edytuj ocenę", "Edit rating");
     if (movieReviewBox && movieReviewValue && reviewText !== undefined) {
       const clean = typeof reviewText === "string" ? reviewText.trim() : "";
       movieReviewValue.textContent = clean;
@@ -67,9 +71,14 @@ if (movieRatingAction && ratingDialog && ratingForm) {
     const value = Number(entered.replace(",", "."));
 
     if (!entered) {
-      showRatingError("Wpisz ocenę.");
+      showRatingError(tr("Wpisz ocenę.", "Enter a rating."));
     } else if (!/^\d+(?:[.,]\d)?$/.test(entered) || value < 1 || value > 10) {
-      showRatingError("Wpisz ocenę od 1,0 do 10,0 z dokładnością do 0,1.");
+      showRatingError(
+        tr(
+          "Wpisz ocenę od 1,0 do 10,0 z dokładnością do 0,1.",
+          "Enter a rating from 1.0 to 10.0 in 0.1 increments.",
+        ),
+      );
     } else {
       syncRatingRange(value);
       showRatingError("");
@@ -139,7 +148,7 @@ if (movieRatingAction && ratingDialog && ratingForm) {
     saveRequest = request;
     ratingCancel.focus();
     setRatingBusy(true);
-    ratingStatus.textContent = "Zapisywanie oceny…";
+    ratingStatus.textContent = tr("Zapisywanie oceny…", "Saving rating…");
 
     try {
       const response = await fetch(ratingForm.getAttribute("action") || "rate_movie.php", {
@@ -161,12 +170,14 @@ if (movieRatingAction && ratingDialog && ratingForm) {
       }
 
       if (!response.ok || !data?.ok) {
-        throw new Error(data?.error || "Nie udało się zapisać oceny. Spróbuj ponownie.");
+        throw new Error(
+          data?.error || tr("Nie udało się zapisać oceny. Spróbuj ponownie.", "Could not save rating. Please try again."),
+        );
       }
 
       const confirmedRating = Number(data.rating);
       showSavedRating(Number.isFinite(confirmedRating) ? confirmedRating : value, data.review_text ?? (ratingReviewInput ? ratingReviewInput.value : undefined));
-      setHint(data.message || "Zapisano ocenę.", "match");
+      setHint(data.message || tr("Zapisano ocenę.", "Rating saved."), "match");
       saveRequest = null;
       closeRatingDialog();
     } catch (error) {
@@ -176,7 +187,7 @@ if (movieRatingAction && ratingDialog && ratingForm) {
       ratingStatus.textContent =
         error instanceof Error && error.message
           ? error.message
-          : "Nie udało się zapisać oceny. Spróbuj ponownie.";
+          : tr("Nie udało się zapisać oceny. Spróbuj ponownie.", "Could not save rating. Please try again.");
       ratingSave.focus();
     }
   });

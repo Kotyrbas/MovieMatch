@@ -1,4 +1,5 @@
 (() => {
+  const tr = typeof window.mmTr === "function" ? window.mmTr : (pl) => pl;
   const maxSuggestions = 5;
 
   async function findMovies(url, params, isDemo, signal) {
@@ -9,9 +10,9 @@
 
     url.search = params.toString();
     const response = await fetch(url, { headers: { Accept: "application/json" }, signal });
-    if (!response.ok) throw new Error("Nie udało się pobrać filmów.");
+    if (!response.ok) throw new Error(tr("Nie udało się pobrać filmów.", "Could not load movies."));
     const data = await response.json();
-    if (!data.ok || !Array.isArray(data.movies)) throw new Error("Brak listy filmów.");
+    if (!data.ok || !Array.isArray(data.movies)) throw new Error(tr("Brak listy filmów.", "Missing movie list."));
     return data.movies;
   }
 
@@ -31,7 +32,7 @@
     list.id = `${input.id}-suggestions`;
     list.className = "movie-search-options";
     list.setAttribute("role", "listbox");
-    list.setAttribute("aria-label", "Podpowiedzi filmów");
+    list.setAttribute("aria-label", tr("Podpowiedzi filmów", "Movie suggestions"));
     status.className = "px-3 py-2.5 text-sm text-muted";
     status.setAttribute("role", "status");
     panel.append(list, status);
@@ -97,7 +98,7 @@
       });
 
       if (!suggestions.length) {
-        showMessage("Brak pasujących filmów.");
+        showMessage(tr("Brak pasujących filmów.", "No matching movies."));
         return;
       }
 
@@ -124,7 +125,7 @@
           const movies = await findMovies(new URL(form.action), params, isDemo, signal);
           if (!signal.aborted) render(movies, params);
         } catch {
-          if (!signal.aborted) showMessage("Nie udało się wczytać podpowiedzi.");
+          if (!signal.aborted) showMessage(tr("Nie udało się wczytać podpowiedzi.", "Could not load suggestions."));
         }
       }, isDemo ? 0 : 250);
     }

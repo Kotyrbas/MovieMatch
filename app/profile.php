@@ -14,7 +14,11 @@ $requestedUsername = isset($_GET['u']) && is_string($_GET['u']) ? trim($_GET['u'
 $requestedId = isset($_GET['id']) && is_string($_GET['id']) && ctype_digit(trim($_GET['id'])) ? (int) trim($_GET['id']) : 0;
 
 if ($requestedUsername === '' && $requestedId <= 0) {
-    $viewer = require_login('profile.php', false, 'Zaloguj się, aby zobaczyć swój profil.');
+    $viewer = require_login(
+        'profile.php',
+        false,
+        tr('Zaloguj się, aby zobaczyć swój profil.', 'Sign in to view your profile.')
+    );
 }
 
 $profile = null;
@@ -77,7 +81,10 @@ try {
     }
 } catch (PDOException $exception) {
     error_log('MovieMatch profile.php DB error: ' . $exception->getMessage());
-    $loadError = 'Nie udało się wczytać profilu użytkownika. Spróbuj ponownie za chwilę.';
+    $loadError = tr(
+        'Nie udało się wczytać profilu użytkownika. Spróbuj ponownie za chwilę.',
+        'Unable to load the user profile. Please try again in a moment.'
+    );
 }
 
 $isOwnProfile = $viewer !== null && $profile !== null && (int) $viewer['id'] === (int) $profile['id'];
@@ -86,7 +93,7 @@ $flashSuccess = get_flash('profile_success');
 $joinedFormatted = '';
 if ($profile !== null && $profile['created_at'] !== '') {
     try {
-        $joinedFormatted = (new DateTimeImmutable((string) $profile['created_at']))->format('d.m.Y');
+        $joinedFormatted = (new DateTimeImmutable((string) $profile['created_at']))->format(is_english() ? 'M j, Y' : 'd.m.Y');
     } catch (Exception) {
         $joinedFormatted = (string) $profile['created_at'];
     }
@@ -140,9 +147,11 @@ if ($profile !== null) {
 
 $headingName = $profile !== null
     ? ($profile['display_name'] !== '' ? (string) $profile['display_name'] : (string) $profile['username'])
-    : 'Profil użytkownika';
+    : tr('Profil użytkownika', 'User profile');
 
-$pageTitle = $profile !== null ? $headingName . ' — Profil MovieMatch' : 'Profil — MovieMatch';
+$pageTitle = $profile !== null
+    ? tr(':name — Profil MovieMatch', ':name — MovieMatch Profile', ['name' => $headingName])
+    : tr('Profil — MovieMatch', 'Profile — MovieMatch');
 $activeNav = $isOwnProfile ? 'profile' : 'friends';
 $searchQuery = '';
 $catalogHref = 'movies.php';
@@ -160,17 +169,17 @@ require __DIR__ . '/templates/header.php';
 
       <?php if ($loadError !== null): ?>
         <div class="card-surface rounded-2xl p-5">
-          <h1 id="profile-title" class="app-title">Profil</h1>
+          <h1 id="profile-title" class="app-title"><?= e(tr('Profil', 'Profile')) ?></h1>
           <p class="mt-3 text-sm text-error"><?= e($loadError) ?></p>
-          <a href="index.php" class="action action-outline mt-4">Wróć na stronę główną</a>
+          <a href="index.php" class="action action-outline mt-4"><?= e(tr('Wróć na stronę główną', 'Back to home')) ?></a>
         </div>
       <?php elseif ($notFound || $profile === null): ?>
         <div class="card-surface rounded-2xl p-6 text-center">
-          <h1 id="profile-title" class="app-title">Nie znaleziono profilu</h1>
-          <p class="mt-2 text-sm text-muted">Taki użytkownik nie istnieje lub jego konto zostało dezaktywowane.</p>
+          <h1 id="profile-title" class="app-title"><?= e(tr('Nie znaleziono profilu', 'Profile not found')) ?></h1>
+          <p class="mt-2 text-sm text-muted"><?= e(tr('Taki użytkownik nie istnieje lub jego konto zostało dezaktywowane.', 'This user does not exist or their account has been deactivated.')) ?></p>
           <div class="mt-5 flex justify-center gap-3">
-            <a href="friends.php" class="action action-outline">Przejdź do znajomych</a>
-            <a href="index.php" class="action action-primary">Strona główna</a>
+            <a href="friends.php" class="action action-outline"><?= e(tr('Przejdź do znajomych', 'Go to friends')) ?></a>
+            <a href="index.php" class="action action-primary"><?= e(tr('Strona główna', 'Home')) ?></a>
           </div>
         </div>
       <?php else: ?>
@@ -183,7 +192,7 @@ require __DIR__ . '/templates/header.php';
                 <?php if ($profile['avatar_url'] !== null): ?>
                   <img
                     src="<?= e((string) $profile['avatar_url']) ?>"
-                    alt="<?= e('Zdjęcie profilowe: ' . $headingName) ?>"
+                    alt="<?= e(tr('Zdjęcie profilowe: :name', 'Profile picture: :name', ['name' => $headingName])) ?>"
                     width="112"
                     height="112"
                     class="size-24 shrink-0 rounded-full border-4 border-surface bg-raised object-cover shadow-lg sm:size-28"
@@ -209,24 +218,24 @@ require __DIR__ . '/templates/header.php';
                 <?php if ($isOwnProfile): ?>
                   <a href="edit_profile.php" class="action action-primary min-h-11 px-4 text-sm">
                     <svg class="icon size-4" aria-hidden="true"><use href="#icon-edit"/></svg>
-                    Edytuj profil
+                    <?= e(tr('Edytuj profil', 'Edit profile')) ?>
                   </a>
                   <a href="account.php" class="action action-outline min-h-11 px-3.5 text-sm">
                     <svg class="icon size-4" aria-hidden="true"><use href="#icon-settings"/></svg>
-                    Konto
+                    <?= e(tr('Konto', 'Account')) ?>
                   </a>
                 <?php elseif ($viewer !== null): ?>
                   <?php if ($friendStatus === 'friends'): ?>
                     <span class="rounded-xl border border-match/40 bg-selected px-3.5 py-2 text-xs font-semibold text-match">
-                      Znajomy
+                      <?= e(tr('Znajomy', 'Friend')) ?>
                     </span>
                   <?php elseif ($friendStatus === 'outgoing'): ?>
                     <span class="rounded-xl border border-line bg-raised px-3.5 py-2 text-xs text-muted">
-                      Zaproszenie wysłane
+                      <?= e(tr('Zaproszenie wysłane', 'Request sent')) ?>
                     </span>
                   <?php elseif ($friendStatus === 'incoming'): ?>
                     <a href="friends.php" class="action action-primary min-h-10 px-4 text-xs">
-                      Odpowiedz na zaproszenie
+                      <?= e(tr('Odpowiedz na zaproszenie', 'Respond to request')) ?>
                     </a>
                   <?php elseif ($friendStatus === 'none'): ?>
                     <form action="api/friends.php" method="post">
@@ -236,7 +245,7 @@ require __DIR__ . '/templates/header.php';
                       <input type="hidden" name="return_to" value="<?= e('profile.php?u=' . rawurlencode((string) $profile['username'])) ?>">
                       <button type="submit" class="action action-primary min-h-10 px-4 text-xs">
                         <svg class="icon size-4" aria-hidden="true"><use href="#icon-user-plus"/></svg>
-                        Dodaj do znajomych
+                        <?= e(tr('Dodaj do znajomych', 'Add friend')) ?>
                       </button>
                     </form>
                   <?php endif; ?>
@@ -248,38 +257,38 @@ require __DIR__ . '/templates/header.php';
             <dl class="mt-5 flex flex-wrap gap-2.5 text-xs sm:text-sm">
               <?php if ($profile['age'] !== null): ?>
                 <div class="rounded-full border border-line bg-raised/80 px-3.5 py-1.5">
-                  <dt class="inline text-muted">Wiek: </dt>
-                  <dd class="inline font-semibold text-ink"><?= e((string) $profile['age']) ?> lat</dd>
+                  <dt class="inline text-muted"><?= e(tr('Wiek: ', 'Age: ')) ?></dt>
+                  <dd class="inline font-semibold text-ink"><?= e(tr(':age lat', ':age years old', ['age' => (string) $profile['age']])) ?></dd>
                 </div>
               <?php endif; ?>
 
               <?php if ($profile['location'] !== ''): ?>
                 <div class="rounded-full border border-line bg-raised/80 px-3.5 py-1.5">
-                  <dt class="inline text-muted">Lokalizacja: </dt>
+                  <dt class="inline text-muted"><?= e(tr('Lokalizacja: ', 'Location: ')) ?></dt>
                   <dd class="inline font-semibold text-ink"><?= e((string) $profile['location']) ?></dd>
                 </div>
               <?php endif; ?>
 
               <?php if ($profile['favorite_genre'] !== ''): ?>
                 <div class="rounded-full border border-accent/40 bg-selected/70 px-3.5 py-1.5">
-                  <dt class="inline text-muted">Klimat filmowy: </dt>
+                  <dt class="inline text-muted"><?= e(tr('Klimat filmowy: ', 'Movie vibe: ')) ?></dt>
                   <dd class="inline font-semibold text-focus"><?= e((string) $profile['favorite_genre']) ?></dd>
                 </div>
               <?php endif; ?>
 
               <div class="rounded-full border border-line bg-raised/80 px-3.5 py-1.5">
-                <dt class="inline text-muted">Ocenione filmy: </dt>
-                <dd class="inline font-semibold text-ink"><?= e((string) $profile['rated_movies_count']) ?></dd>
+                <dt class="inline text-muted"><?= e(tr('Ocenione filmy: ', 'Rated movies: ')) ?></dt>
+                <dd class="inline font-semibold text-ink"><?= e(format_int_localized((int) $profile['rated_movies_count'])) ?></dd>
               </div>
 
               <div class="rounded-full border border-line bg-raised/80 px-3.5 py-1.5">
-                <dt class="inline text-muted">Do obejrzenia: </dt>
-                <dd class="inline font-semibold text-ink"><?= e((string) $watchlistCount) ?></dd>
+                <dt class="inline text-muted"><?= e(tr('Do obejrzenia: ', 'Watchlist: ')) ?></dt>
+                <dd class="inline font-semibold text-ink"><?= e(format_int_localized((int) $watchlistCount)) ?></dd>
               </div>
 
               <?php if ($joinedFormatted !== ''): ?>
                 <div class="rounded-full border border-line bg-raised/80 px-3.5 py-1.5">
-                  <dt class="inline text-muted">W MovieMatch od: </dt>
+                  <dt class="inline text-muted"><?= e(tr('W MovieMatch od: ', 'Member since: ')) ?></dt>
                   <dd class="inline font-semibold text-ink"><?= e($joinedFormatted) ?></dd>
                 </div>
               <?php endif; ?>
@@ -287,21 +296,27 @@ require __DIR__ . '/templates/header.php';
 
             <!-- Opis / O mnie -->
             <div class="mt-6 border-t border-line/70 pt-5">
-              <h2 class="text-sm font-semibold tracking-wide text-muted uppercase">O mnie</h2>
+              <h2 class="text-sm font-semibold tracking-wide text-muted uppercase"><?= e(tr('O mnie', 'About me')) ?></h2>
               <?php if ($profile['bio'] !== ''): ?>
                 <p class="mt-2 whitespace-pre-line text-sm leading-6 text-ink sm:text-base"><?= e((string) $profile['bio']) ?></p>
               <?php else: ?>
                 <p class="mt-2 text-sm text-muted">
-                  <?= $isOwnProfile
-                      ? 'Nie dodałeś/aś jeszcze opisu. Kliknij „Edytuj profil”, aby napisać kilka słów o sobie i swoich ulubionych filmach.'
-                      : 'Ten użytkownik nie uzupełnił jeszcze swojego opisu.' ?>
+                  <?= e($isOwnProfile
+                      ? tr(
+                          'Nie dodałeś/aś jeszcze opisu. Kliknij „Edytuj profil”, aby napisać kilka słów o sobie i swoich ulubionych filmach.',
+                          'You haven’t added a bio yet. Click "Edit profile" to share a few words about yourself and your favorite movies.'
+                      )
+                      : tr(
+                          'Ten użytkownik nie uzupełnił jeszcze swojego opisu.',
+                          'This user hasn’t added a bio yet.'
+                      )) ?>
                 </p>
               <?php endif; ?>
             </div>
 
             <!-- Odnośniki społecznościowe (Facebook, Instagram, Steam, Discord) -->
             <div class="mt-6 border-t border-line/70 pt-5">
-              <h2 class="text-sm font-semibold tracking-wide text-muted uppercase">Profile i kontakt</h2>
+              <h2 class="text-sm font-semibold tracking-wide text-muted uppercase"><?= e(tr('Profile i kontakt', 'Profiles & contact')) ?></h2>
               <?php if ($socialCards !== []): ?>
                 <div class="mt-3 grid gap-2.5 sm:grid-cols-2">
                   <?php foreach ($socialCards as $card): ?>
@@ -318,7 +333,7 @@ require __DIR__ . '/templates/header.php';
                             <span class="block truncate text-sm font-semibold text-ink"><?= e($card['label']) ?></span>
                           </span>
                         </span>
-                        <span data-copy-feedback class="shrink-0 text-xs font-medium text-accent">Kopiuj</span>
+                        <span data-copy-feedback class="shrink-0 text-xs font-medium text-accent"><?= e(tr('Kopiuj', 'Copy')) ?></span>
                       </button>
                     <?php else: ?>
                       <a
@@ -341,9 +356,15 @@ require __DIR__ . '/templates/header.php';
                 </div>
               <?php else: ?>
                 <p class="mt-2 text-sm text-muted">
-                  <?= $isOwnProfile
-                      ? 'Dodaj linki do Facebooka, Instagrama, Steama lub swój nick Discord w edycji profilu.'
-                      : 'Brak podpiętych linków społecznościowych.' ?>
+                  <?= e($isOwnProfile
+                      ? tr(
+                          'Dodaj linki do Facebooka, Instagrama, Steama lub swój nick Discord w edycji profilu.',
+                          'Add links to Facebook, Instagram, Steam, or your Discord handle in Edit profile.'
+                      )
+                      : tr(
+                          'Brak podpiętych linków społecznościowych.',
+                          'No social links connected.'
+                      )) ?>
                 </p>
               <?php endif; ?>
             </div>
@@ -353,17 +374,23 @@ require __DIR__ . '/templates/header.php';
         <!-- Lista do obejrzenia (Watchlista) -->
         <section aria-labelledby="profile-watchlist-title" class="card-surface mt-5 rounded-2xl p-5 sm:p-6">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="profile-watchlist-title" class="text-xl font-bold text-ink">Do obejrzenia (<?= e((string) $watchlistCount) ?>)</h2>
+            <h2 id="profile-watchlist-title" class="text-xl font-bold text-ink"><?= e(tr('Do obejrzenia (:count)', 'Watchlist (:count)', ['count' => format_int_localized((int) $watchlistCount)])) ?></h2>
             <?php if ($isOwnProfile): ?>
-              <a href="watchlist.php" class="text-sm font-semibold text-accent hover:underline">Zobacz całą listę</a>
+              <a href="watchlist.php" class="text-sm font-semibold text-accent hover:underline"><?= e(tr('Zobacz całą listę', 'View full list')) ?></a>
             <?php endif; ?>
           </div>
 
           <?php if ($watchlistPreview === []): ?>
             <p class="mt-3 text-sm text-muted">
-              <?= $isOwnProfile
-                  ? 'Nie masz jeszcze żadnych filmów na liście do obejrzenia. Dodaj je w katalogu lub na stronie filmu.'
-                  : 'Ten użytkownik nie ma jeszcze żadnych filmów na liście do obejrzenia.' ?>
+              <?= e($isOwnProfile
+                  ? tr(
+                      'Nie masz jeszcze żadnych filmów na liście do obejrzenia. Dodaj je w katalogu lub na stronie filmu.',
+                      'You don’t have any movies on your watchlist yet. Add some from the catalog or a movie page.'
+                  )
+                  : tr(
+                      'Ten użytkownik nie ma jeszcze żadnych filmów na liście do obejrzenia.',
+                      'This user doesn’t have any movies on their watchlist yet.'
+                  )) ?>
             </p>
           <?php else: ?>
             <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -380,7 +407,7 @@ require __DIR__ . '/templates/header.php';
                       >
                     <?php else: ?>
                       <div class="grid aspect-[2/3] w-14 shrink-0 place-items-center rounded-lg border border-line/70 bg-page text-xs text-muted">
-                        Brak
+                        <?= e(tr('Brak', 'N/A')) ?>
                       </div>
                     <?php endif; ?>
                     <div class="min-w-0 flex-1">
@@ -404,14 +431,14 @@ require __DIR__ . '/templates/header.php';
         <!-- Ostatnio ocenione filmy -->
         <section aria-labelledby="profile-ratings-title" class="card-surface mt-5 rounded-2xl p-5 sm:p-6">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="profile-ratings-title" class="text-xl font-bold text-ink">Ostatnio ocenione filmy</h2>
+            <h2 id="profile-ratings-title" class="text-xl font-bold text-ink"><?= e(tr('Ostatnio ocenione filmy', 'Recently rated movies')) ?></h2>
             <?php if ($isOwnProfile): ?>
-              <a href="my_reviews.php" class="text-sm font-semibold text-accent hover:underline">Zobacz moje recenzje</a>
+              <a href="my_reviews.php" class="text-sm font-semibold text-accent hover:underline"><?= e(tr('Zobacz moje recenzje', 'View my reviews')) ?></a>
             <?php endif; ?>
           </div>
 
           <?php if ($recentRatings === []): ?>
-            <p class="mt-3 text-sm text-muted">Brak ocenionych filmów.</p>
+            <p class="mt-3 text-sm text-muted"><?= e(tr('Brak ocenionych filmów.', 'No rated movies yet.')) ?></p>
           <?php else: ?>
             <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <?php foreach ($recentRatings as $item): ?>
@@ -427,7 +454,7 @@ require __DIR__ . '/templates/header.php';
                       >
                     <?php else: ?>
                       <div class="grid aspect-[2/3] w-14 shrink-0 place-items-center rounded-lg border border-line/70 bg-page text-xs text-muted">
-                        Brak
+                        <?= e(tr('Brak', 'N/A')) ?>
                       </div>
                     <?php endif; ?>
                     <div class="min-w-0 flex-1">

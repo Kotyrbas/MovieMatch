@@ -10,6 +10,15 @@
     return;
   }
 
+  const tr = typeof window.mmTr === "function"
+    ? window.mmTr
+    : (pl, _en, params) => {
+        if (!params) return pl;
+        let text = pl;
+        for (const [k, v] of Object.entries(params)) text = text.replaceAll(`:${k}`, String(v));
+        return text;
+      };
+
   const groupId = Number(config.groupId || 0);
   const csrfToken = typeof config.csrfToken === "string" ? config.csrfToken : "";
   if (!groupId) return;
@@ -103,19 +112,30 @@
       }
       if (copyFeedback) copyFeedback.textContent = successMsg;
     } catch {
-      if (copyFeedback) copyFeedback.textContent = "Nie udało się skopiować automatycznie — skopiuj ręcznie.";
+      if (copyFeedback) {
+        copyFeedback.textContent = tr(
+          "Nie udało się skopiować automatycznie — skopiuj ręcznie.",
+          "Could not copy automatically — please copy manually.",
+        );
+      }
     }
   }
 
   if (copyCodeBtn) {
     copyCodeBtn.addEventListener("click", () => {
-      copyToClipboard(copyCodeBtn.dataset.copyValue || "", "Skopiowano kod lobby do schowka.");
+      copyToClipboard(
+        copyCodeBtn.dataset.copyValue || "",
+        tr("Skopiowano kod lobby do schowka.", "Lobby code copied to clipboard."),
+      );
     });
   }
 
   if (copyLinkBtn) {
     copyLinkBtn.addEventListener("click", () => {
-      copyToClipboard(copyLinkBtn.dataset.copyValue || "", "Skopiowano link zaproszeniowy do schowka.");
+      copyToClipboard(
+        copyLinkBtn.dataset.copyValue || "",
+        tr("Skopiowano link zaproszeniowy do schowka.", "Invite link copied to clipboard."),
+      );
     });
   }
 
@@ -151,13 +171,30 @@
       if (movieEmpty) movieEmpty.hidden = false;
 
       if (rejectedCount > 0) {
-        if (movieEmptyTitle) movieEmptyTitle.textContent = "Wszystkie propozycje zostały sprawdzone";
-        if (movieEmptyDesc) movieEmptyDesc.textContent = "Zresetuj listę odrzuconych filmów w tej grupie, aby ponownie dobrać listę 5 wspólnych tytułów.";
+        if (movieEmptyTitle) {
+          movieEmptyTitle.textContent = tr(
+            "Wszystkie propozycje zostały sprawdzone",
+            "All recommendations have been reviewed",
+          );
+        }
+        if (movieEmptyDesc) {
+          movieEmptyDesc.textContent = tr(
+            "Zresetuj listę odrzuconych filmów w tej grupie, aby ponownie dobrać listę 5 wspólnych tytułów.",
+            "Reset the dismissed movies list in this group to generate a fresh list of 5 shared picks.",
+          );
+        }
         if (btnMatchStart) btnMatchStart.hidden = true;
         if (btnMatchReset) btnMatchReset.hidden = false;
       } else {
-        if (movieEmptyTitle) movieEmptyTitle.textContent = "Gotowi na wspólny seans?";
-        if (movieEmptyDesc) movieEmptyDesc.textContent = "Algorytm połączy preferencje wszystkich uczestników pokoju i zaproponuje listę 5 najlepiej dopasowanych filmów.";
+        if (movieEmptyTitle) {
+          movieEmptyTitle.textContent = tr("Gotowi na wspólny seans?", "Ready for a movie night?");
+        }
+        if (movieEmptyDesc) {
+          movieEmptyDesc.textContent = tr(
+            "Algorytm połączy preferencje wszystkich uczestników pokoju i zaproponuje listę 5 najlepiej dopasowanych filmów.",
+            "The algorithm will combine everyone's preferences in the room and suggest the top 5 best-matching movies.",
+          );
+        }
         if (btnMatchStart) btnMatchStart.hidden = false;
         if (btnMatchReset) btnMatchReset.hidden = true;
       }
@@ -169,12 +206,16 @@
 
     const pickedBy = state.picked_by || movies[0]?.picked_by || "";
     if (moviesSubtitleEl) {
-      const base = `Top ${movies.length} propozycji dla grupy`;
-      moviesSubtitleEl.textContent = pickedBy ? `${base} · Dobrał(a): ${pickedBy}` : base;
+      const base = tr("Top :count propozycji dla grupy", "Top :count picks for the group", {
+        count: movies.length,
+      });
+      moviesSubtitleEl.textContent = pickedBy
+        ? tr(":base · Dobrał(a): :user", ":base · Picked by: :user", { base, user: pickedBy })
+        : base;
     }
 
     if (rejectedCounterEl) {
-      rejectedCounterEl.textContent = `Odrzucone: ${rejectedCount}`;
+      rejectedCounterEl.textContent = tr("Odrzucone: :count", "Dismissed: :count", { count: rejectedCount });
       rejectedCounterEl.hidden = rejectedCount <= 0;
     }
 
@@ -203,7 +244,7 @@
 
       const fallback = document.createElement("span");
       fallback.className = "px-1 text-center text-[0.65rem] text-muted";
-      fallback.textContent = "Brak plakatu";
+      fallback.textContent = tr("Brak plakatu", "No poster");
 
       const img = document.createElement("img");
       img.alt = "";
@@ -270,14 +311,14 @@
       const detailsBtn = document.createElement("a");
       detailsBtn.href = detailsHref;
       detailsBtn.className = "action action-outline min-h-9 flex-1 px-3 text-xs sm:flex-none";
-      detailsBtn.textContent = "Szczegóły";
+      detailsBtn.textContent = tr("Szczegóły", "Details");
 
       const dismissBtn = document.createElement("button");
       dismissBtn.type = "button";
       dismissBtn.className = "action min-h-9 flex-1 border border-line bg-page/60 px-2.5 text-xs text-muted hover:border-error/70 hover:text-error sm:flex-none";
-      dismissBtn.title = "Odrzuć ten film i dobierz inny";
+      dismissBtn.title = tr("Odrzuć ten film i dobierz inny", "Dismiss this movie and pick another");
       dismissBtn.dataset.groupMatchAction = "dismiss_one";
-      dismissBtn.append(createIcon("icon-close", "icon size-3.5"), "Odrzuć");
+      dismissBtn.append(createIcon("icon-close", "icon size-3.5"), tr("Odrzuć", "Dismiss"));
       dismissBtn.addEventListener("click", () => {
         postGroupMatch("dismiss_one", movie.id);
       });
@@ -308,7 +349,9 @@
 
       const name = document.createElement("span");
       name.className = "font-semibold wrap-anywhere";
-      name.textContent = member.is_me ? `${member.username} (Ty)` : String(member.username || "");
+      name.textContent = member.is_me
+        ? tr(":name (Ty)", ":name (You)", { name: member.username })
+        : String(member.username || "");
       left.append(name);
 
       const right = document.createElement("div");
@@ -317,15 +360,15 @@
       if (member.is_admin) {
         const badge = document.createElement("span");
         badge.className = "rounded-lg bg-selected px-2 py-0.5 text-xs font-semibold text-focus";
-        badge.textContent = "Administrator";
+        badge.textContent = tr("Administrator", "Admin");
         right.append(badge);
       } else if (isAdmin) {
         const removeBtn = document.createElement("button");
         removeBtn.type = "button";
         removeBtn.className = "action action-outline min-h-9 px-2.5 text-xs text-error";
-        removeBtn.textContent = "Usuń";
+        removeBtn.textContent = tr("Usuń", "Remove");
         removeBtn.addEventListener("click", () => {
-          if (!window.confirm(`Usunąć użytkownika ${member.username} z grupy?`)) return;
+          if (!window.confirm(tr("Usunąć użytkownika :name z grupy?", "Remove :name from the group?", { name: member.username }))) return;
           postGroupAction({
             action: "remove_member",
             group_id: groupId,
@@ -370,7 +413,7 @@
         const targetStrong = document.createElement("strong");
         targetStrong.className = "text-focus";
         targetStrong.textContent = String(req.target_username || "");
-        p.append(requesterStrong, " prosi o dodanie: ", targetStrong);
+        p.append(requesterStrong, tr(" prosi o dodanie: ", " requests to add: "), targetStrong);
 
         const btnRow = document.createElement("div");
         btnRow.className = "mt-2.5 flex flex-wrap gap-2";
@@ -378,7 +421,7 @@
         const approveBtn = document.createElement("button");
         approveBtn.type = "button";
         approveBtn.className = "action action-primary min-h-9 px-3 text-xs";
-        approveBtn.textContent = "Zaakceptuj i wyślij zaproszenie";
+        approveBtn.textContent = tr("Zaakceptuj i wyślij zaproszenie", "Approve & send invite");
         approveBtn.addEventListener("click", () => {
           postGroupAction({
             action: "review_member_request",
@@ -391,7 +434,7 @@
         const rejectBtn = document.createElement("button");
         rejectBtn.type = "button";
         rejectBtn.className = "action action-outline min-h-9 px-3 text-xs";
-        rejectBtn.textContent = "Odrzuć";
+        rejectBtn.textContent = tr("Odrzuć", "Decline");
         rejectBtn.addEventListener("click", () => {
           postGroupAction({
             action: "review_member_request",
@@ -449,12 +492,12 @@
 
         const status = document.createElement("span");
         status.className = "text-accent";
-        status.textContent = "Oczekuje na potwierdzenie";
+        status.textContent = tr("Oczekuje na potwierdzenie", "Pending confirmation");
 
         const cancelBtn = document.createElement("button");
         cancelBtn.type = "button";
         cancelBtn.className = "rounded-lg border border-line px-2 py-1 text-muted hover:text-ink";
-        cancelBtn.textContent = "Anuluj";
+        cancelBtn.textContent = tr("Anuluj", "Cancel");
         cancelBtn.addEventListener("click", () => {
           postGroupAction({
             action: "cancel_group_invite",
@@ -488,12 +531,12 @@
         if (req.status === "pending") {
           const status = document.createElement("span");
           status.className = "text-accent";
-          status.textContent = "Oczekuje na akceptację";
+          status.textContent = tr("Oczekuje na akceptację", "Pending approval");
 
           const cancelBtn = document.createElement("button");
           cancelBtn.type = "button";
           cancelBtn.className = "rounded-lg border border-line px-2 py-1 text-muted hover:text-ink";
-          cancelBtn.textContent = "Anuluj";
+          cancelBtn.textContent = tr("Anuluj", "Cancel");
           cancelBtn.addEventListener("click", () => {
             postGroupAction({
               action: "cancel_member_request",
@@ -505,12 +548,12 @@
         } else if (req.status === "approved") {
           const status = document.createElement("span");
           status.className = "text-match";
-          status.textContent = "Zaakceptowana";
+          status.textContent = tr("Zaakceptowana", "Approved");
           right.append(status);
         } else {
           const status = document.createElement("span");
           status.className = "text-error";
-          status.textContent = "Odrzucona";
+          status.textContent = tr("Odrzucona", "Declined");
           right.append(status);
         }
 
@@ -534,7 +577,7 @@
 
     if (titleEl) titleEl.textContent = String(state.group.name || "");
     if (summaryEl) summaryEl.textContent = String(state.group.summary || "");
-    if (roleBadgeEl) roleBadgeEl.textContent = state.group.is_admin ? "Administrator" : "Członek";
+    if (roleBadgeEl) roleBadgeEl.textContent = state.group.is_admin ? tr("Administrator", "Admin") : tr("Członek", "Member");
 
     if (inviteCodeText) inviteCodeText.textContent = String(state.group.invite_code || "");
     if (copyCodeBtn) copyCodeBtn.dataset.copyValue = String(state.group.invite_code || "");
@@ -575,15 +618,15 @@
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data || data.ok !== true) {
-        setError(data?.error || "Nie udało się dobrać filmów.");
+        setError(data?.error || tr("Nie udało się dobrać filmów.", "Could not match movies."));
         return;
       }
-      setNotice(data.message || "Zaktualizowano listę propozycji.");
+      setNotice(data.message || tr("Zaktualizowano listę propozycji.", "Recommendations updated."));
       if (data.state) {
         applyState(data.state);
       }
     } catch {
-      setError("Błąd połączenia podczas dobierania filmów.");
+      setError(tr("Błąd połączenia podczas dobierania filmów.", "Connection error while matching movies."));
     } finally {
       isBusy = false;
       setMatchButtonsDisabled(false);
@@ -610,16 +653,16 @@
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data || data.ok !== true) {
-        setError(data?.error || "Nie udało się wykonać akcji.");
+        setError(data?.error || tr("Nie udało się wykonać akcji.", "Could not complete the action."));
         return false;
       }
-      setNotice(data.message || "Zapisano zmiany.");
+      setNotice(data.message || tr("Zapisano zmiany.", "Changes saved."));
       if (data.state) {
         applyState(data.state);
       }
       return true;
     } catch {
-      setError("Błąd połączenia z serwerem. Spróbuj ponownie.");
+      setError(tr("Błąd połączenia z serwerem. Spróbuj ponownie.", "Server connection error. Please try again."));
       return false;
     }
   }
@@ -637,7 +680,7 @@
       event.preventDefault();
       const identifier = (memberIdentifierInput?.value || "").trim();
       if (!identifier) {
-        setError("Podaj nazwę użytkownika lub login (e-mail).");
+        setError(tr("Podaj nazwę użytkownika lub login (e-mail).", "Enter a username or email address."));
         return;
       }
       const action = currentState?.group?.is_admin ? "invite_member" : "request_add_member";

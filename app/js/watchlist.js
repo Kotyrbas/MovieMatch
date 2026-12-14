@@ -33,7 +33,17 @@
   const statUnratedEl = document.querySelector("#watchlist-stat-unrated");
   const statRatedEl = document.querySelector("#watchlist-stat-rated");
 
-  const ratingFmt = new Intl.NumberFormat("pl-PL", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const tr = typeof window.mmTr === "function"
+    ? window.mmTr
+    : (pl, _en, params) => {
+        if (!params) return pl;
+        let text = pl;
+        for (const [k, v] of Object.entries(params)) text = text.replaceAll(`:${k}`, String(v));
+        return text;
+      };
+  const activeLocale = typeof window.mmLocale === "function" ? window.mmLocale() : "pl-PL";
+  const activeLang = typeof window.mmLang === "function" ? window.mmLang() : "pl";
+  const ratingFmt = new Intl.NumberFormat(activeLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
   function showNotice(msg) {
     if (errorEl) errorEl.textContent = "";
@@ -52,7 +62,11 @@
       undoText.textContent = "";
       return;
     }
-    undoText.textContent = `Usunięto film „${lastRemoved.title}” z listy do obejrzenia.`;
+    undoText.textContent = tr(
+      "Usunięto film „:title” z listy do obejrzenia.",
+      'Removed ":title" from your watchlist.',
+      { title: lastRemoved.title },
+    );
     undoBar.hidden = false;
   }
 
@@ -86,15 +100,15 @@
       if (sortVal === "date_asc") {
         const da = a.added_at ? Date.parse(a.added_at) : 0;
         const db = b.added_at ? Date.parse(b.added_at) : 0;
-        return da - db || String(a.title || "").localeCompare(String(b.title || ""), "pl");
+        return da - db || String(a.title || "").localeCompare(String(b.title || ""), activeLang);
       }
       if (sortVal === "title_asc") {
-        return String(a.title || "").localeCompare(String(b.title || ""), "pl");
+        return String(a.title || "").localeCompare(String(b.title || ""), activeLang);
       }
       if (sortVal === "year_desc") {
         const ya = Number(a.release_year || 0);
         const yb = Number(b.release_year || 0);
-        return yb - ya || String(a.title || "").localeCompare(String(b.title || ""), "pl");
+        return yb - ya || String(a.title || "").localeCompare(String(b.title || ""), activeLang);
       }
       if (sortVal === "rating_desc") {
         const ra = Number(a.vote_average || 0);
@@ -103,7 +117,7 @@
       }
       const da = a.added_at ? Date.parse(a.added_at) : 0;
       const db = b.added_at ? Date.parse(b.added_at) : 0;
-      return db - da || String(a.title || "").localeCompare(String(b.title || ""), "pl");
+      return db - da || String(a.title || "").localeCompare(String(b.title || ""), activeLang);
     });
   }
 
@@ -135,7 +149,7 @@
 
     const fallback = document.createElement("div");
     fallback.className = "grid justify-items-center gap-2 text-sm text-muted";
-    fallback.append(createSvgIcon("#icon-film", "icon size-8 text-accent"), "Brak plakatu");
+    fallback.append(createSvgIcon("#icon-film", "icon size-8 text-accent"), tr("Brak plakatu", "No poster"));
 
     const img = document.createElement("img");
     img.alt = "";
@@ -158,8 +172,11 @@
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "rec-dismiss-btn";
-    removeBtn.title = "Usuń z listy do obejrzenia";
-    removeBtn.setAttribute("aria-label", `Usuń z listy do obejrzenia: ${movie.title}`);
+    removeBtn.title = tr("Usuń z listy do obejrzenia", "Remove from watchlist");
+    removeBtn.setAttribute(
+      "aria-label",
+      tr("Usuń z listy do obejrzenia: :title", "Remove from watchlist: :title", { title: movie.title }),
+    );
     removeBtn.append(createSvgIcon("#icon-close", "icon size-4"));
     removeBtn.addEventListener("click", () => handleRemove(movie, removeBtn));
 
@@ -196,7 +213,7 @@
     ratingRow.className = "mt-1.5 text-xs text-muted sm:text-sm lg:mt-2.5";
     ratingRow.dataset.cardRatingRow = "";
     ratingRow.hidden = !hasRating;
-    ratingRow.append("Twoja ocena ");
+    ratingRow.append(tr("Twoja ocena ", "Your rating "));
     const ratingStrong = document.createElement("strong");
     ratingStrong.className = "ml-1 font-bold text-match";
     ratingStrong.dataset.cardRatingValue = "";
@@ -210,7 +227,7 @@
     const detailsA = document.createElement("a");
     detailsA.href = detailsUrl;
     detailsA.className = "action action-primary w-full text-sm";
-    detailsA.textContent = "Pokaż film";
+    detailsA.textContent = tr("Pokaż film", "View movie");
 
     const rateBtn = document.createElement("button");
     rateBtn.type = "button";
@@ -219,10 +236,15 @@
     rateBtn.dataset.movieId = String(movie.id);
     rateBtn.dataset.movieTitle = String(movie.title || "");
     rateBtn.dataset.userRating = hasRating ? Number(movie.user_rating).toFixed(1) : "";
-    rateBtn.setAttribute("aria-label", `${hasRating ? "Zmień ocenę filmu: " : "Oceń film: "}${movie.title}`);
+    rateBtn.setAttribute(
+      "aria-label",
+      hasRating
+        ? tr("Zmień ocenę filmu: :title", "Edit rating for: :title", { title: movie.title })
+        : tr("Oceń film: :title", "Rate movie: :title", { title: movie.title }),
+    );
     const rateLabel = document.createElement("span");
     rateLabel.dataset.quickRateLabel = "";
-    rateLabel.textContent = hasRating ? "Zmień ocenę" : "Oceń film";
+    rateLabel.textContent = hasRating ? tr("Zmień ocenę", "Edit rating") : tr("Oceń film", "Rate movie");
     rateBtn.append(createSvgIcon("#icon-star", "icon size-4 text-accent"), rateLabel);
 
     actions.append(detailsA, rateBtn);
@@ -245,11 +267,31 @@
       gridEl.hidden = true;
       emptyEl.hidden = false;
       if (onlyUnrated && items.length > 0) {
-        if (emptyTitleEl) emptyTitleEl.textContent = "Wszystkie filmy na liście zostały już ocenione";
-        if (emptyDescEl) emptyDescEl.textContent = "Przełącz filtr na „Wszystkie”, aby zobaczyć całą swoją listę, lub dodaj nowe tytuły z katalogu.";
+        if (emptyTitleEl) {
+          emptyTitleEl.textContent = tr(
+            "Wszystkie filmy na liście zostały już ocenione",
+            "All movies on your watchlist are already rated",
+          );
+        }
+        if (emptyDescEl) {
+          emptyDescEl.textContent = tr(
+            "Przełącz filtr na „Wszystkie”, aby zobaczyć całą swoją listę, lub dodaj nowe tytuły z katalogu.",
+            'Switch the filter to "All" to see your full list, or add new titles from the catalog.',
+          );
+        }
       } else {
-        if (emptyTitleEl) emptyTitleEl.textContent = "Twoja lista do obejrzenia jest pusta";
-        if (emptyDescEl) emptyDescEl.textContent = "Kliknij ikonę zakładki na dowolnej karcie filmu lub na stronie szczegółów, aby zapisać go na później.";
+        if (emptyTitleEl) {
+          emptyTitleEl.textContent = tr(
+            "Twoja lista do obejrzenia jest pusta",
+            "Your watchlist is empty",
+          );
+        }
+        if (emptyDescEl) {
+          emptyDescEl.textContent = tr(
+            "Kliknij ikonę zakładki na dowolnej karcie filmu lub na stronie szczegółów, aby zapisać go na później.",
+            "Click the bookmark icon on any movie card or details page to save it for later.",
+          );
+        }
       }
       return;
     }
@@ -285,7 +327,7 @@
       return null;
     }
     if (!response.ok || !data?.ok) {
-      throw new Error(data?.error || "Nie udało się zaktualizować listy do obejrzenia.");
+      throw new Error(data?.error || tr("Nie udało się zaktualizować listy do obejrzenia.", "Could not update your watchlist."));
     }
     return data;
   }
@@ -303,7 +345,7 @@
       items = items.filter((m) => Number(m.id) !== Number(movie.id));
       render();
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Nie udało się usunąć filmu z listy.");
+      showError(error instanceof Error ? error.message : tr("Nie udało się usunąć filmu z listy.", "Could not remove the movie from your watchlist."));
       if (btn) btn.disabled = false;
     } finally {
       busy = false;
@@ -324,10 +366,14 @@
         items.unshift(movieToRestore);
       }
       lastRemoved = null;
-      showNotice(`Przywrócono film „${movieToRestore.title}” na listę.`);
+      showNotice(
+        tr("Przywrócono film „:title” na listę.", 'Restored ":title" to your watchlist.', {
+          title: movieToRestore.title,
+        }),
+      );
       render();
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Nie udało się przywrócić filmu.");
+      showError(error instanceof Error ? error.message : tr("Nie udało się przywrócić filmu.", "Could not restore the movie."));
     } finally {
       busy = false;
       if (undoBtn) undoBtn.disabled = false;

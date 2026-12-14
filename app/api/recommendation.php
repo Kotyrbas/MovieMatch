@@ -10,10 +10,10 @@ require_once __DIR__ . '/../config/ml_client.php';
 start_session();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    json_response(['ok' => false, 'error' => 'Metoda niedozwolona. Użyj żądania GET.'], 405);
+    json_response(['ok' => false, 'error' => tr('Metoda niedozwolona. Użyj żądania GET.', 'Method not allowed. Use a GET request.')], 405);
 }
 
-$user = require_login('index.php', true, 'Zaloguj się, aby pobierać indywidualne rekomendacje.');
+$user = require_login('index.php', true, tr('Zaloguj się, aby pobierać indywidualne rekomendacje.', 'Log in to fetch personalized recommendations.'));
 
 $rawLimit = isset($_GET['limit']) && is_string($_GET['limit']) ? trim($_GET['limit']) : '48';
 $limit = ctype_digit($rawLimit) ? max(1, min(50, (int) $rawLimit)) : 48;
@@ -34,6 +34,6 @@ try {
     error_log('MovieMatch api/recommendation.php DB error: ' . $exception->getMessage());
     json_response([
         'ok' => false,
-        'error' => 'Nie udało się pobrać propozycji. Spróbuj ponownie.',
+        'error' => tr('Nie udało się pobrać propozycji. Spróbuj ponownie.', 'Failed to fetch recommendations. Please try again.'),
     ], 500);
 }

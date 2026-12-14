@@ -1,4 +1,5 @@
 (() => {
+  const tr = typeof window.mmTr === "function" ? window.mmTr : (pl) => pl;
   const eventName = document.body?.dataset?.seasonalEvent || "";
   if (eventName !== "christmas") return;
 
@@ -42,11 +43,15 @@
       btn.setAttribute("aria-pressed", enabled ? "true" : "false");
       btn.setAttribute(
         "aria-label",
-        enabled ? "Wyłącz efekt śniegu i lampek" : "Włącz efekt śniegu i lampek"
+        enabled
+          ? tr("Wyłącz efekt śniegu i lampek", "Disable snow and lights effect")
+          : tr("Włącz efekt śniegu i lampek", "Enable snow and lights effect"),
       );
       btn.setAttribute(
         "title",
-        enabled ? "Efekt świąteczny: włączony" : "Efekt świąteczny: wyłączony"
+        enabled
+          ? tr("Efekt świąteczny: włączony", "Holiday effect: on")
+          : tr("Efekt świąteczny: wyłączony", "Holiday effect: off"),
       );
     }
   }

@@ -11,7 +11,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $isJson = wants_json() || (isset($_GET['format']) && $_GET['format'] === 'json');
 
 if ($method === 'GET') {
-    $user = require_login('friends.php', true, 'Zaloguj się, aby zarządzać znajomymi.');
+    $user = require_login('friends.php', true, tr('Zaloguj się, aby zarządzać znajomymi.', 'Sign in to manage friends.'));
 
     try {
         $pdo = get_db();
@@ -30,20 +30,21 @@ if ($method === 'GET') {
         ]);
     } catch (PDOException $exception) {
         error_log('MovieMatch api/friends.php GET error: ' . $exception->getMessage());
-        json_response(['ok' => false, 'error' => 'Nie udało się pobrać listy znajomych.'], 500);
+        json_response(['ok' => false, 'error' => tr('Nie udało się pobrać listy znajomych.', 'Failed to load friends list.')], 500);
     }
 }
 
 if ($method !== 'POST') {
-    json_response(['ok' => false, 'error' => 'Metoda niedozwolona.'], 405);
+    json_response(['ok' => false, 'error' => tr('Metoda niedozwolona.', 'Method not allowed.')], 405);
 }
 
 $user = current_user();
 if ($user === null) {
+    $loginMsg = tr('Zaloguj się, aby zarządzać znajomymi.', 'Sign in to manage friends.');
     if ($isJson) {
-        require_login('friends.php', true, 'Zaloguj się, aby zarządzać znajomymi.');
+        require_login('friends.php', true, $loginMsg);
     }
-    set_flash('login_notice', 'Zaloguj się, aby zarządzać znajomymi.');
+    set_flash('login_notice', $loginMsg);
     header('Location: ../login.php?next=' . rawurlencode('friends.php'));
     exit;
 }
@@ -71,7 +72,7 @@ $redirectBack = safe_redirect_target(
 );
 
 if (!verify_csrf($csrfToken)) {
-    $errMsg = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+    $errMsg = tr('Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.', 'Form session expired. Refresh the page and try again.');
     if ($isJson) {
         json_response(['ok' => false, 'error' => $errMsg], 403);
     }
@@ -107,7 +108,7 @@ try {
             $user['id'],
             isset($payload['friend_user_id']) && is_numeric($payload['friend_user_id']) ? (int) $payload['friend_user_id'] : 0
         ),
-        default => ['ok' => false, 'message' => 'Nieznana akcja.', 'status' => 400],
+        default => ['ok' => false, 'message' => tr('Nieznana akcja.', 'Unknown action.'), 'status' => 400],
     };
 
     if ($isJson) {
@@ -142,7 +143,7 @@ try {
     exit;
 } catch (PDOException $exception) {
     error_log('MovieMatch api/friends.php POST error: ' . $exception->getMessage());
-    $errMsg = 'Nie udało się zapisać zmiany. Spróbuj ponownie.';
+    $errMsg = tr('Nie udało się zapisać zmiany. Spróbuj ponownie.', 'Failed to save changes. Please try again.');
     if ($isJson) {
         json_response(['ok' => false, 'error' => $errMsg], 500);
     }

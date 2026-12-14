@@ -22,7 +22,7 @@ $recConfigJson = json_encode(
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP
 );
 
-$pageTitle = 'Polecane dla Ciebie — MovieMatch';
+$pageTitle = tr('Polecane dla Ciebie — MovieMatch', 'Recommended for You — MovieMatch');
 $activeNav = 'recommendations';
 $searchQuery = '';
 $catalogHref = 'movies.php';
@@ -35,9 +35,9 @@ require __DIR__ . '/templates/header.php';
     <section id="home-recommendations" aria-labelledby="recommendations-title" class="scroll-mt-4">
       <div class="flex flex-wrap items-end justify-between gap-3 px-1 lg:px-2">
         <div class="min-w-0">
-          <h1 id="recommendations-title" tabindex="-1" class="app-title">Polecane dla Ciebie</h1>
+          <h1 id="recommendations-title" tabindex="-1" class="app-title"><?= e(tr('Polecane dla Ciebie', 'Recommended for You')) ?></h1>
           <p id="recommendation-intro" class="mt-1.5 text-[clamp(0.9375rem,4.45vw,1.125rem)] leading-6 text-muted lg:mt-2 lg:text-lg">
-            Lista filmów dopasowanych do Twoich ocen i preferencji — posortowana od najwyższego dopasowania.
+            <?= e(tr('Lista filmów dopasowanych do Twoich ocen i preferencji — posortowana od najwyższego dopasowania.', 'Movies tailored to your ratings and preferences — sorted from highest match.')) ?>
           </p>
         </div>
 
@@ -47,7 +47,7 @@ require __DIR__ . '/templates/header.php';
             type="button"
             class="action action-outline min-h-11 rounded-full px-3.5 text-sm"
             hidden
-          >Przywróć odrzucone</button>
+          ><?= e(tr('Przywróć odrzucone', 'Restore dismissed')) ?></button>
         </div>
       </div>
 
@@ -58,7 +58,7 @@ require __DIR__ . '/templates/header.php';
         hidden
       >
         <span id="recommendation-undo-text" class="text-muted"></span>
-        <button id="recommendation-undo-btn" type="button" class="action action-outline min-h-11 rounded-lg px-3.5 text-sm">Cofnij</button>
+        <button id="recommendation-undo-btn" type="button" class="action action-outline min-h-11 rounded-lg px-3.5 text-sm"><?= e(tr('Cofnij', 'Undo')) ?></button>
       </div>
 
       <p id="recommendation-action-error" class="mt-3 text-sm text-error empty:sr-only" role="alert"></p>
@@ -67,15 +67,15 @@ require __DIR__ . '/templates/header.php';
         <h2 id="recommendation-state-title" tabindex="-1" class="text-xl leading-tight font-bold lg:text-2xl"></h2>
         <p id="recommendation-state-description" class="max-w-lg text-sm text-muted lg:text-base" hidden></p>
         <div class="mt-1 flex flex-wrap gap-2.5">
-          <button id="recommendation-reset" type="button" class="action action-primary min-h-11" hidden>Przywróć odrzucone</button>
-          <button id="recommendation-retry" type="button" class="action action-outline min-h-11" hidden>Spróbuj ponownie</button>
-          <a id="recommendation-catalog-link" href="movies.php" class="action action-outline min-h-11" hidden>Przeglądaj katalog</a>
+          <button id="recommendation-reset" type="button" class="action action-primary min-h-11" hidden><?= e(tr('Przywróć odrzucone', 'Restore dismissed')) ?></button>
+          <button id="recommendation-retry" type="button" class="action action-outline min-h-11" hidden><?= e(tr('Spróbuj ponownie', 'Try again')) ?></button>
+          <a id="recommendation-catalog-link" href="movies.php" class="action action-outline min-h-11" hidden><?= e(tr('Przeglądaj katalog', 'Browse catalog')) ?></a>
         </div>
       </div>
 
       <ul
         id="recommendations-grid"
-        aria-label="Polecane filmy dla Ciebie"
+        aria-label="<?= e(tr('Polecane filmy dla Ciebie', 'Recommended movies for you')) ?>"
         class="mt-4 grid grid-cols-2 gap-3 sm:gap-3.5 md:grid-cols-3 lg:mt-6 lg:gap-4 xl:grid-cols-4"
         hidden
       ></ul>
@@ -87,8 +87,8 @@ require __DIR__ . '/templates/header.php';
       >
         <p id="recommendations-count" class="text-sm text-muted"></p>
         <div class="flex flex-wrap items-center gap-2">
-          <button id="recommendations-collapse" type="button" class="action min-h-11 px-4 text-sm text-focus hover:bg-raised" hidden>Zwiń listę</button>
-          <button id="recommendations-more" type="button" class="action action-outline min-h-11 px-5 text-sm sm:text-base" hidden>Pokaż więcej polecanych</button>
+          <button id="recommendations-collapse" type="button" class="action min-h-11 px-4 text-sm text-focus hover:bg-raised" hidden><?= e(tr('Zwiń listę', 'Collapse list')) ?></button>
+          <button id="recommendations-more" type="button" class="action action-outline min-h-11 px-5 text-sm sm:text-base" hidden><?= e(tr('Pokaż więcej polecanych', 'Show more recommendations')) ?></button>
         </div>
       </div>
 
@@ -98,14 +98,14 @@ require __DIR__ . '/templates/header.php';
             <a tabindex="-1" aria-hidden="true" class="relative grid size-full place-items-center" data-rec-poster-link>
               <div class="grid justify-items-center gap-2 text-sm text-muted" data-poster-fallback>
                 <svg class="icon size-8 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
-                Brak plakatu
+                <?= e(tr('Brak plakatu', 'No poster')) ?>
               </div>
               <img alt="" width="300" height="450" loading="lazy" decoding="async" class="movie-poster" data-poster hidden>
             </a>
-            <button type="button" class="watchlist-card-btn" data-watchlist-toggle data-in-watchlist="0" aria-pressed="false" title="Dodaj do listy do obejrzenia">
+            <button type="button" class="watchlist-card-btn" data-watchlist-toggle data-in-watchlist="0" aria-pressed="false" title="<?= e(tr('Dodaj do listy do obejrzenia', 'Add to watchlist')) ?>">
               <svg class="icon size-4" aria-hidden="true"><use href="#icon-bookmark"/></svg>
             </button>
-            <button type="button" class="rec-dismiss-btn" data-rec-dismiss title="Nie interesuje mnie">
+            <button type="button" class="rec-dismiss-btn" data-rec-dismiss title="<?= e(tr('Nie interesuje mnie', 'Not interested')) ?>">
               <svg class="icon size-4" aria-hidden="true"><use href="#icon-close"/></svg>
             </button>
           </div>
@@ -118,13 +118,13 @@ require __DIR__ . '/templates/header.php';
             <p class="mt-1 text-xs leading-5 text-muted sm:text-sm" data-rec-meta hidden></p>
             <p class="mt-1 text-xs leading-4 text-muted/85" data-rec-reason hidden></p>
             <p class="mt-1.5 text-xs text-muted sm:text-sm lg:mt-2.5" data-card-rating-row hidden>
-              Twoja ocena <strong class="ml-1 font-bold text-match" data-card-rating-value></strong>
+              <?= e(tr('Twoja ocena', 'Your rating')) ?> <strong class="ml-1 font-bold text-match" data-card-rating-value></strong>
             </p>
             <div class="mt-auto grid gap-2 pt-2.5 lg:pt-3.5">
-              <a class="action action-primary w-full text-sm" data-rec-details>Pokaż film</a>
+              <a class="action action-primary w-full text-sm" data-rec-details><?= e(tr('Pokaż film', 'View movie')) ?></a>
               <button type="button" class="action action-outline w-full text-sm" data-quick-rate-btn>
                 <svg class="icon size-4 text-accent" aria-hidden="true"><use href="#icon-star"/></svg>
-                <span data-quick-rate-label>Oceń film</span>
+                <span data-quick-rate-label><?= e(tr('Oceń film', 'Rate movie')) ?></span>
               </button>
             </div>
           </div>
@@ -135,8 +135,8 @@ require __DIR__ . '/templates/header.php';
 
       <noscript>
         <div class="card-surface mt-4 rounded-2xl p-5">
-          <p class="text-sm text-muted">Włącz JavaScript, aby wyświetlać spersonalizowaną listę polecanych filmów.</p>
-          <a href="movies.php" class="action action-outline mt-3">Przeglądaj katalog</a>
+          <p class="text-sm text-muted"><?= e(tr('Włącz JavaScript, aby wyświetlać spersonalizowaną listę polecanych filmów.', 'Enable JavaScript to view your personalized list of recommended movies.')) ?></p>
+          <a href="movies.php" class="action action-outline mt-3"><?= e(tr('Przeglądaj katalog', 'Browse catalog')) ?></a>
         </div>
       </noscript>
 

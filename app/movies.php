@@ -53,7 +53,7 @@ try {
     }
 } catch (PDOException $exception) {
     error_log('MovieMatch movies.php DB error: ' . $exception->getMessage());
-    $loadError = 'Nie udało się wczytać filmów z bazy danych. Spróbuj ponownie za chwilę.';
+    $loadError = tr('Nie udało się wczytać filmów z bazy danych. Spróbuj ponownie za chwilę.', 'Failed to load movies from the database. Please try again in a moment.');
 }
 
 $isJsonRequest = wants_json() || (isset($_GET['format']) && $_GET['format'] === 'json');
@@ -147,8 +147,8 @@ $filterConfigJson = json_encode(
 );
 
 $pageTitle = $catalogQuery !== ''
-    ? 'Wyniki dla „' . $catalogQuery . '” — MovieMatch'
-    : 'Filmy — MovieMatch';
+    ? tr('Wyniki dla „:query” — MovieMatch', 'Results for ":query" — MovieMatch', ['query' => $catalogQuery])
+    : tr('Filmy — MovieMatch', 'Movies — MovieMatch');
 $activeNav = 'movies';
 $searchQuery = $catalogQuery;
 $searchGenreIds = $selectedGenreIds;
@@ -172,9 +172,9 @@ require __DIR__ . '/templates/header.php';
     <div class="grid min-w-0 items-center gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-4">
       <div class="min-w-0">
         <h1 id="catalog-title" tabindex="-1" class="app-title">
-          <?= $catalogQuery !== '' ? e('Wyniki dla „' . $catalogQuery . '”') : 'Filmy' ?>
+          <?= $catalogQuery !== '' ? e(tr('Wyniki dla „:query”', 'Results for ":query"', ['query' => $catalogQuery])) : e(tr('Filmy', 'Movies')) ?>
         </h1>
-        <p class="mt-1.5 text-sm text-muted lg:mt-2 lg:text-base">Od największej liczby głosów</p>
+        <p class="mt-1.5 text-sm text-muted lg:mt-2 lg:text-base"><?= e(tr('Od największej liczby głosów', 'Sorted by most votes')) ?></p>
       </div>
       <?php if ($allGenres !== [] || $user !== null): ?>
         <div class="flex flex-wrap items-center gap-2">
@@ -185,7 +185,7 @@ require __DIR__ . '/templates/header.php';
               role="button"
               aria-pressed="<?= $onlyUnrated ? 'true' : 'false' ?>"
               class="action action-outline min-h-11 rounded-full px-3 text-sm aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
-            >Tylko nieocenione</a>
+            ><?= e(tr('Tylko nieocenione', 'Unrated only')) ?></a>
           <?php endif; ?>
           <?php if ($allGenres !== []): ?>
             <button
@@ -197,7 +197,7 @@ require __DIR__ . '/templates/header.php';
               data-open-filters
             >
               <svg class="icon size-5" aria-hidden="true"><use href="#icon-filters"/></svg>
-              <span data-filter-label><?= $selectedGenreIds !== [] ? e('Filtry (' . count($selectedGenreIds) . ')') : 'Filtry' ?></span>
+              <span data-filter-label><?= $selectedGenreIds !== [] ? e(tr('Filtry (:count)', 'Filters (:count)', ['count' => (string) count($selectedGenreIds)])) : e(tr('Filtry', 'Filters')) ?></span>
             </button>
           <?php endif; ?>
         </div>
@@ -205,26 +205,26 @@ require __DIR__ . '/templates/header.php';
     </div>
 
     <?php if ($allGenres !== []): ?>
-      <div id="catalog-genre-chips" class="mt-3 flex flex-wrap gap-2 lg:mt-4" role="group" aria-label="Popularne gatunki"></div>
+      <div id="catalog-genre-chips" class="mt-3 flex flex-wrap gap-2 lg:mt-4" role="group" aria-label="<?= e(tr('Popularne gatunki', 'Popular genres')) ?>"></div>
     <?php endif; ?>
 
     <?php if ($loadError !== null): ?>
       <p id="catalog-status" role="status" class="mt-5 text-sm text-error"><?= e($loadError) ?></p>
-      <a href="<?= e(build_catalog_url($catalogQuery, $requestedPage, null, $selectedGenreIds, $onlyUnrated)) ?>" class="action action-outline mt-3">Spróbuj ponownie</a>
+      <a href="<?= e(build_catalog_url($catalogQuery, $requestedPage, null, $selectedGenreIds, $onlyUnrated)) ?>" class="action action-outline mt-3"><?= e(tr('Spróbuj ponownie', 'Try again')) ?></a>
     <?php elseif ($isEmptyFiltered): ?>
-      <p id="catalog-status" role="status" class="sr-only">Brak filmów spełniających wybrane kryteria.</p>
+      <p id="catalog-status" role="status" class="sr-only"><?= e(tr('Brak filmów spełniających wybrane kryteria.', 'No movies match the selected filters.')) ?></p>
     <?php elseif ($movies === []): ?>
       <p id="catalog-status" role="status" class="mt-5 text-sm text-muted">
         <?= $catalogQuery !== ''
-            ? 'Brak filmów pasujących do tytułu. Spróbuj innej frazy.'
-            : 'Brak filmów w katalogu.' ?>
+            ? e(tr('Brak filmów pasujących do tytułu. Spróbuj innej frazy.', 'No movies match that title. Try a different search term.'))
+            : e(tr('Brak filmów w katalogu.', 'No movies in the catalog.')) ?>
       </p>
       <?php if ($catalogQuery !== ''): ?>
-        <a href="movies.php" class="action action-outline mt-3">Pokaż wszystkie filmy</a>
+        <a href="movies.php" class="action action-outline mt-3"><?= e(tr('Pokaż wszystkie filmy', 'Show all movies')) ?></a>
       <?php endif; ?>
     <?php else: ?>
       <p id="catalog-status" role="status" class="sr-only">
-        <?= e('Liczba filmów: ' . number_format($total, 0, ',', ' ') . '. Strona ' . $currentPage . '.') ?>
+        <?= e(tr('Liczba filmów: :total. Strona :page.', 'Number of movies: :total. Page :page.', ['total' => format_int_localized($total), 'page' => (string) $currentPage])) ?>
       </p>
 
       <section id="catalog-results" aria-labelledby="catalog-title">
@@ -240,7 +240,7 @@ require __DIR__ . '/templates/header.php';
                 <a href="<?= e($detailsUrl) ?>" tabindex="-1" aria-hidden="true" class="relative grid size-full place-items-center">
                   <div class="grid justify-items-center gap-2 text-sm text-muted" data-poster-fallback<?= $hasPoster ? ' hidden' : '' ?>>
                     <svg class="icon size-8 text-accent" aria-hidden="true"><use href="#icon-film"/></svg>
-                    Brak plakatu
+                    <?= e(tr('Brak plakatu', 'No poster')) ?>
                   </div>
                   <?php if ($hasPoster): ?>
                     <img
@@ -264,8 +264,8 @@ require __DIR__ . '/templates/header.php';
                     data-movie-title="<?= e($movie['title']) ?>"
                     data-in-watchlist="<?= $inWatchlist ? '1' : '0' ?>"
                     aria-pressed="<?= $inWatchlist ? 'true' : 'false' ?>"
-                    title="<?= $inWatchlist ? 'Usuń z listy do obejrzenia' : 'Dodaj do listy do obejrzenia' ?>"
-                    aria-label="<?= e(($inWatchlist ? 'Usuń z listy do obejrzenia: ' : 'Dodaj do listy do obejrzenia: ') . $movie['title']) ?>"
+                    title="<?= e($inWatchlist ? tr('Usuń z listy do obejrzenia', 'Remove from watchlist') : tr('Dodaj do listy do obejrzenia', 'Add to watchlist')) ?>"
+                    aria-label="<?= e($inWatchlist ? tr('Usuń z listy do obejrzenia: :title', 'Remove from watchlist: :title', ['title' => $movie['title']]) : tr('Dodaj do listy do obejrzenia: :title', 'Add to watchlist: :title', ['title' => $movie['title']])) ?>"
                   >
                     <svg class="icon size-4" aria-hidden="true"><use href="<?= $inWatchlist ? '#icon-bookmark-filled' : '#icon-bookmark' ?>"/></svg>
                   </button>
@@ -282,7 +282,7 @@ require __DIR__ . '/templates/header.php';
                 <?php endif; ?>
 
                 <p class="mt-1.5 text-xs text-muted sm:text-sm lg:mt-2.5" data-card-rating-row<?= $movie['user_rating'] === null ? ' hidden' : '' ?>>
-                  Twoja ocena
+                  <?= e(tr('Twoja ocena', 'Your rating')) ?>
                   <strong class="ml-1 font-bold text-match" data-card-rating-value>
                     <?= $movie['user_rating'] !== null ? e(format_rating_pl((float) $movie['user_rating']) . ' / 10') : '' ?>
                   </strong>
@@ -291,9 +291,9 @@ require __DIR__ . '/templates/header.php';
                 <div class="mt-auto grid gap-2 pt-2.5 lg:pt-3.5">
                   <a
                     href="<?= e($detailsUrl) ?>"
-                    aria-label="<?= e('Pokaż film: ' . $movie['title']) ?>"
+                    aria-label="<?= e(tr('Pokaż film: :title', 'View movie: :title', ['title' => $movie['title']])) ?>"
                     class="action action-primary w-full text-sm"
-                  >Pokaż film</a>
+                  ><?= e(tr('Pokaż film', 'View movie')) ?></a>
                   <?php if ($user !== null): ?>
                     <button
                       type="button"
@@ -302,19 +302,19 @@ require __DIR__ . '/templates/header.php';
                       data-movie-id="<?= e((string) $movie['id']) ?>"
                       data-movie-title="<?= e($movie['title']) ?>"
                       data-user-rating="<?= $movie['user_rating'] !== null ? e(number_format((float) $movie['user_rating'], 1, '.', '')) : '' ?>"
-                      aria-label="<?= e(($movie['user_rating'] !== null ? 'Zmień ocenę filmu: ' : 'Oceń film: ') . $movie['title']) ?>"
+                      aria-label="<?= e($movie['user_rating'] !== null ? tr('Zmień ocenę filmu: :title', 'Edit rating for :title', ['title' => $movie['title']]) : tr('Oceń film: :title', 'Rate movie: :title', ['title' => $movie['title']])) ?>"
                     >
                       <svg class="icon size-4 text-accent" aria-hidden="true"><use href="#icon-star"/></svg>
-                      <span data-quick-rate-label><?= $movie['user_rating'] !== null ? 'Zmień ocenę' : 'Oceń film' ?></span>
+                      <span data-quick-rate-label><?= e($movie['user_rating'] !== null ? tr('Zmień ocenę', 'Edit rating') : tr('Oceń film', 'Rate movie')) ?></span>
                     </button>
                   <?php else: ?>
                     <a
                       href="<?= e('login.php?next=' . rawurlencode($detailsUrl)) ?>"
-                      aria-label="<?= e('Zaloguj się, aby ocenić film: ' . $movie['title']) ?>"
+                      aria-label="<?= e(tr('Zaloguj się, aby ocenić film: :title', 'Log in to rate movie: :title', ['title' => $movie['title']])) ?>"
                       class="action action-outline w-full text-sm"
                     >
                       <svg class="icon size-4 text-accent" aria-hidden="true"><use href="#icon-star"/></svg>
-                      Oceń film
+                      <?= e(tr('Oceń film', 'Rate movie')) ?>
                     </a>
                   <?php endif; ?>
                 </div>
@@ -324,24 +324,28 @@ require __DIR__ . '/templates/header.php';
         </ul>
 
         <?php if ($totalPages >= 2): ?>
-          <nav id="catalog-pagination" aria-label="Strony katalogu filmów" class="mt-5 grid gap-2 border-t border-line/70 pt-3 lg:mt-6 lg:flex lg:items-center lg:justify-between">
+          <nav id="catalog-pagination" aria-label="<?= e(tr('Strony katalogu filmów', 'Movie catalog pages')) ?>" class="mt-5 grid gap-2 border-t border-line/70 pt-3 lg:mt-6 lg:flex lg:items-center lg:justify-between">
             <p id="catalog-range" class="text-center text-sm text-muted lg:text-left">
-              <?= e(number_format($firstItem, 0, ',', ' ') . '–' . number_format($lastItem, 0, ',', ' ') . ' z ' . number_format($total, 0, ',', ' ') . ' filmów') ?>
+              <?= e(tr(':first–:last z :total filmów', ':first–:last of :total movies', [
+                  'first' => format_int_localized($firstItem),
+                  'last' => format_int_localized($lastItem),
+                  'total' => format_int_localized($total),
+              ])) ?>
             </p>
 
             <div class="flex items-center justify-between gap-1.5">
               <?php if ($currentPage > 1): ?>
                 <a href="<?= e(build_catalog_url($catalogQuery, $currentPage - 1, null, $selectedGenreIds, $onlyUnrated)) ?>" class="action min-h-11 gap-1 rounded-[0.625rem] border border-line px-2 text-sm hover:bg-raised sm:px-3">
-                  <svg class="icon size-4 rotate-180" aria-hidden="true"><use href="#icon-chevron"/></svg><span>Poprzednia</span>
+                  <svg class="icon size-4 rotate-180" aria-hidden="true"><use href="#icon-chevron"/></svg><span><?= e(tr('Poprzednia', 'Previous')) ?></span>
                 </a>
               <?php else: ?>
                 <a class="action min-h-11 gap-1 rounded-[0.625rem] border border-line px-2 text-sm aria-disabled:text-muted/70 aria-disabled:hover:bg-transparent sm:px-3" aria-disabled="true">
-                  <svg class="icon size-4 rotate-180" aria-hidden="true"><use href="#icon-chevron"/></svg><span>Poprzednia</span>
+                  <svg class="icon size-4 rotate-180" aria-hidden="true"><use href="#icon-chevron"/></svg><span><?= e(tr('Poprzednia', 'Previous')) ?></span>
                 </a>
               <?php endif; ?>
 
               <span class="px-1 text-center text-sm font-semibold whitespace-nowrap lg:hidden">
-                <?= e($currentPage . ' z ' . $totalPages) ?>
+                <?= e(tr(':current z :total', ':current of :total', ['current' => (string) $currentPage, 'total' => (string) $totalPages])) ?>
               </span>
 
               <div class="hidden items-center gap-1.5 lg:flex">
@@ -354,7 +358,7 @@ require __DIR__ . '/templates/header.php';
                 <?php endif; ?>
                   <a
                     href="<?= e(build_catalog_url($catalogQuery, $pageNum, null, $selectedGenreIds, $onlyUnrated)) ?>"
-                    aria-label="<?= e('Strona ' . $pageNum) ?>"
+                    aria-label="<?= e(tr('Strona :page', 'Page :page', ['page' => (string) $pageNum])) ?>"
                     <?= $pageNum === $currentPage ? 'aria-current="page"' : '' ?>
                     class="action size-11 rounded-[0.625rem] border border-line px-0 text-sm hover:bg-raised aria-[current=page]:border-transparent aria-[current=page]:bg-accent aria-[current=page]:text-on-accent"
                   ><?= e((string) $pageNum) ?></a>
@@ -366,11 +370,11 @@ require __DIR__ . '/templates/header.php';
 
               <?php if ($currentPage < $totalPages): ?>
                 <a href="<?= e(build_catalog_url($catalogQuery, $currentPage + 1, null, $selectedGenreIds, $onlyUnrated)) ?>" class="action min-h-11 gap-1 rounded-[0.625rem] border border-line px-2 text-sm hover:bg-raised sm:px-3">
-                  <span>Następna</span><svg class="icon size-4" aria-hidden="true"><use href="#icon-chevron"/></svg>
+                  <span><?= e(tr('Następna', 'Next')) ?></span><svg class="icon size-4" aria-hidden="true"><use href="#icon-chevron"/></svg>
                 </a>
               <?php else: ?>
                 <a class="action min-h-11 gap-1 rounded-[0.625rem] border border-line px-2 text-sm aria-disabled:text-muted/70 aria-disabled:hover:bg-transparent sm:px-3" aria-disabled="true">
-                  <span>Następna</span><svg class="icon size-4" aria-hidden="true"><use href="#icon-chevron"/></svg>
+                  <span><?= e(tr('Następna', 'Next')) ?></span><svg class="icon size-4" aria-hidden="true"><use href="#icon-chevron"/></svg>
                 </a>
               <?php endif; ?>
             </div>
@@ -380,11 +384,11 @@ require __DIR__ . '/templates/header.php';
     <?php endif; ?>
 
     <section id="catalog-filter-empty" class="card-surface mt-4 rounded-2xl p-4 lg:p-5" aria-labelledby="catalog-filter-empty-title"<?= $isEmptyFiltered ? '' : ' hidden' ?>>
-      <h2 id="catalog-filter-empty-title" class="text-xl leading-tight font-bold">Brak filmów spełniających wybrane kryteria.</h2>
+      <h2 id="catalog-filter-empty-title" class="text-xl leading-tight font-bold"><?= e(tr('Brak filmów spełniających wybrane kryteria.', 'No movies match the selected filters.')) ?></h2>
       <div class="mt-3 flex flex-wrap gap-2">
-        <button id="catalog-clear-filters" type="button" class="action action-outline min-h-11">Wyczyść filtry</button>
+        <button id="catalog-clear-filters" type="button" class="action action-outline min-h-11"><?= e(tr('Wyczyść filtry', 'Clear filters')) ?></button>
         <noscript>
-          <a href="<?= e(build_catalog_url($catalogQuery, 1)) ?>" class="action action-outline min-h-11">Wyczyść filtry</a>
+          <a href="<?= e(build_catalog_url($catalogQuery, 1)) ?>" class="action action-outline min-h-11"><?= e(tr('Wyczyść filtry', 'Clear filters')) ?></a>
         </noscript>
       </div>
     </section>
@@ -392,8 +396,8 @@ require __DIR__ . '/templates/header.php';
     <?php if ($allGenres !== []): ?>
       <dialog id="catalog-filter-dialog" class="rating-dialog card-surface max-[375px]:px-3 lg:max-w-[35rem]" aria-labelledby="catalog-filter-title">
         <header class="flex items-center justify-between gap-3">
-          <h2 id="catalog-filter-title" class="text-[1.625rem] leading-tight font-bold tracking-tight lg:text-[1.875rem]">Gatunki</h2>
-          <button type="button" class="grid size-11 shrink-0 place-items-center rounded-xl border border-control/60 bg-raised hover:bg-ink/8" aria-label="Zamknij filtry" data-close-filters autofocus>
+          <h2 id="catalog-filter-title" class="text-[1.625rem] leading-tight font-bold tracking-tight lg:text-[1.875rem]"><?= e(tr('Gatunki', 'Genres')) ?></h2>
+          <button type="button" class="grid size-11 shrink-0 place-items-center rounded-xl border border-control/60 bg-raised hover:bg-ink/8" aria-label="<?= e(tr('Zamknij filtry', 'Close filters')) ?>" data-close-filters autofocus>
             <svg class="icon size-6" aria-hidden="true"><use href="#icon-close"/></svg>
           </button>
         </header>
@@ -405,12 +409,12 @@ require __DIR__ . '/templates/header.php';
             <input type="hidden" name="unrated" value="1">
           <?php endif; ?>
           <fieldset class="min-w-0">
-            <legend class="sr-only">Gatunki filmów</legend>
+            <legend class="sr-only"><?= e(tr('Gatunki filmów', 'Movie genres')) ?></legend>
             <div id="catalog-genre-options" class="grid grid-cols-2 gap-x-1.5 lg:grid-cols-3 lg:gap-x-2.5"></div>
           </fieldset>
           <div class="mt-4 grid gap-2 lg:grid-cols-2">
-            <button type="submit" class="action action-primary min-h-11 lg:col-start-2 lg:row-start-1">Pokaż wyniki</button>
-            <button type="button" class="action min-h-11 text-focus hover:bg-raised lg:col-start-1 lg:row-start-1" data-reset-filters>Wyczyść filtry</button>
+            <button type="submit" class="action action-primary min-h-11 lg:col-start-2 lg:row-start-1"><?= e(tr('Pokaż wyniki', 'Show results')) ?></button>
+            <button type="button" class="action min-h-11 text-focus hover:bg-raised lg:col-start-1 lg:row-start-1" data-reset-filters><?= e(tr('Wyczyść filtry', 'Clear filters')) ?></button>
           </div>
         </form>
       </dialog>

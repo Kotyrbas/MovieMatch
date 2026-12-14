@@ -18,7 +18,7 @@ if ($method === 'GET') {
 }
 
 if ($method !== 'POST') {
-    json_response(['ok' => false, 'error' => 'Niedozwolona metoda HTTP.'], 405);
+    json_response(['ok' => false, 'error' => tr('Niedozwolona metoda HTTP.', 'HTTP method not allowed.')], 405);
 }
 
 $rawBody = file_get_contents('php://input');
@@ -38,7 +38,7 @@ $csrf = isset($payload['csrf_token']) && is_string($payload['csrf_token'])
     : (isset($_SERVER['HTTP_X_CSRF_TOKEN']) && is_string($_SERVER['HTTP_X_CSRF_TOKEN']) ? $_SERVER['HTTP_X_CSRF_TOKEN'] : null);
 
 if (!verify_csrf($csrf)) {
-    json_response(['ok' => false, 'error' => 'Sesja wygasła. Odśwież stronę i spróbuj ponownie.'], 403);
+    json_response(['ok' => false, 'error' => tr('Sesja wygasła. Odśwież stronę i spróbuj ponownie.', 'Session expired. Refresh the page and try again.')], 403);
 }
 
 $action = isset($payload['action']) && is_string($payload['action']) ? trim($payload['action']) : 'save';
@@ -47,7 +47,7 @@ if ($action === 'clear') {
     clear_tracking_cookies();
     json_response([
         'ok' => true,
-        'message' => 'Wyczyszczono ciasteczka preferencji i aktywności.',
+        'message' => tr('Wyczyszczono ciasteczka preferencji i aktywności.', 'Preferences and activity cookies cleared.'),
         'consent' => get_cookie_consent(),
         'preferences' => get_user_pref_cookie(),
         'analytics' => get_user_analytics_cookie(),
@@ -60,7 +60,7 @@ $consent = save_cookie_consent($allowPreferences, $allowAnalytics);
 
 json_response([
     'ok' => true,
-    'message' => 'Zapisano ustawienia plików cookies.',
+    'message' => tr('Zapisano ustawienia plików cookies.', 'Cookie preferences saved.'),
     'consent' => $consent,
     'preferences' => get_user_pref_cookie(),
     'analytics' => get_user_analytics_cookie(),

@@ -43,7 +43,10 @@ try {
             if (!ensure_daily_loldle_tables($pdo)) {
                 json_response([
                     'ok' => false,
-                    'error' => 'Tabele trybu Atrybuty (LoLdle) nie są jeszcze utworzone w bazie danych (uruchom migrację database/migrations/012_watchlist_and_daily_loldle.sql).',
+                    'error' => tr(
+                        'Tabele trybu Atrybuty (LoLdle) nie są jeszcze utworzone w bazie danych (uruchom migrację database/migrations/012_watchlist_and_daily_loldle.sql).',
+                        'Attributes (LoLdle) mode database tables have not been created yet (run migration database/migrations/012_watchlist_and_daily_loldle.sql).'
+                    ),
                 ], 503);
             }
 
@@ -55,7 +58,10 @@ try {
         if (!daily_game_tables_ready($pdo)) {
             json_response([
                 'ok' => false,
-                'error' => 'Tabele gry dziennej nie są jeszcze utworzone w bazie danych (uruchom migrację database/migrations/006_daily_game.sql).',
+                'error' => tr(
+                    'Tabele gry dziennej nie są jeszcze utworzone w bazie danych (uruchom migrację database/migrations/006_daily_game.sql).',
+                    'Daily game database tables have not been created yet (run migration database/migrations/006_daily_game.sql).'
+                ),
             ], 503);
         }
 
@@ -67,7 +73,7 @@ try {
     }
 
     if ($method !== 'POST') {
-        json_response(['ok' => false, 'error' => 'Metoda niedozwolona. Użyj GET lub POST.'], 405);
+        json_response(['ok' => false, 'error' => tr('Metoda niedozwolona. Użyj GET lub POST.', 'Method not allowed. Use GET or POST.')], 405);
     }
 
     $payload = $_POST;
@@ -90,7 +96,7 @@ try {
     if (!verify_csrf($csrfToken)) {
         json_response([
             'ok' => false,
-            'error' => 'Sesja wygasła. Odśwież stronę i spróbuj ponownie.',
+            'error' => tr('Sesja wygasła. Odśwież stronę i spróbuj ponownie.', 'Session expired. Refresh the page and try again.'),
         ], 403);
     }
 
@@ -105,7 +111,7 @@ try {
         if (!ensure_daily_loldle_tables($pdo)) {
             json_response([
                 'ok' => false,
-                'error' => 'Tabele trybu Atrybuty (LoLdle) nie są jeszcze utworzone w bazie danych.',
+                'error' => tr('Tabele trybu Atrybuty (LoLdle) nie są jeszcze utworzone w bazie danych.', 'Attributes (LoLdle) mode database tables have not been created yet.'),
             ], 503);
         }
 
@@ -142,7 +148,7 @@ try {
             if ((int) $play['hints_count'] >= DAILY_LOLDLE_MAX_HINTS) {
                 json_response([
                     'ok' => false,
-                    'error' => 'Wszystkie 3 podpowiedzi zostały już wykorzystane.',
+                    'error' => tr('Wszystkie 3 podpowiedzi zostały już wykorzystane.', 'All 3 hints have already been used.'),
                 ], 400);
             }
 
@@ -157,7 +163,7 @@ try {
         }
 
         if ($action !== 'guess') {
-            json_response(['ok' => false, 'error' => 'Nieznana akcja gry.'], 400);
+            json_response(['ok' => false, 'error' => tr('Nieznana akcja gry.', 'Unknown game action.')], 400);
         }
 
         $rawMovieId = $payload['movie_id'] ?? null;
@@ -166,7 +172,7 @@ try {
             : 0;
 
         if ($guessMovieId <= 0 || !movie_exists($pdo, $guessMovieId)) {
-            json_response(['ok' => false, 'error' => 'Wybierz poprawny film z listy podpowiedzi.'], 400);
+            json_response(['ok' => false, 'error' => tr('Wybierz poprawny film z listy podpowiedzi.', 'Select a valid movie from the suggestions list.')], 400);
         }
 
         foreach ($existingGuesses as $existing) {
@@ -198,7 +204,10 @@ try {
     if (!daily_game_tables_ready($pdo)) {
         json_response([
             'ok' => false,
-            'error' => 'Tabele gry dziennej nie są jeszcze utworzone w bazie danych (uruchom migrację database/migrations/006_daily_game.sql).',
+            'error' => tr(
+                'Tabele gry dziennej nie są jeszcze utworzone w bazie danych (uruchom migrację database/migrations/006_daily_game.sql).',
+                'Daily game database tables have not been created yet (run migration database/migrations/006_daily_game.sql).'
+            ),
         ], 503);
     }
 
@@ -243,7 +252,10 @@ try {
         if ($hint === null) {
             json_response([
                 'ok' => false,
-                'error' => 'Nie udało się pobrać podpowiedzi. Sprawdź, czy mikroserwis ML działa i jest zaktualizowany.',
+                'error' => tr(
+                    'Nie udało się pobrać podpowiedzi. Sprawdź, czy mikroserwis ML działa i jest zaktualizowany.',
+                    'Failed to fetch a hint. Check whether the ML service is running and up to date.'
+                ),
             ], 503);
         }
 
@@ -279,7 +291,7 @@ try {
     }
 
     if ($action !== 'guess') {
-        json_response(['ok' => false, 'error' => 'Nieznana akcja gry.'], 400);
+        json_response(['ok' => false, 'error' => tr('Nieznana akcja gry.', 'Unknown game action.')], 400);
     }
 
     $rawMovieId = $payload['movie_id'] ?? null;
@@ -288,7 +300,7 @@ try {
         : 0;
 
     if ($guessMovieId <= 0 || !movie_exists($pdo, $guessMovieId)) {
-        json_response(['ok' => false, 'error' => 'Wybierz poprawny film z listy podpowiedzi.'], 400);
+        json_response(['ok' => false, 'error' => tr('Wybierz poprawny film z listy podpowiedzi.', 'Select a valid movie from the suggestions list.')], 400);
     }
 
     foreach ($existingGuesses as $existing) {
@@ -304,7 +316,10 @@ try {
     if ($scored === null) {
         json_response([
             'ok' => false,
-            'error' => 'Mikroserwis ML jest chwilowo niedostępny albo nie ma jeszcze endpointów gry (/ml/game/rank).',
+            'error' => tr(
+                'Mikroserwis ML jest chwilowo niedostępny albo nie ma jeszcze endpointów gry (/ml/game/rank).',
+                'The ML service is temporarily unavailable or does not yet expose the game endpoints (/ml/game/rank).'
+            ),
         ], 503);
     }
 
@@ -341,6 +356,6 @@ try {
     error_log('MovieMatch api/daily_game.php error: ' . $exception->getMessage());
     json_response([
         'ok' => false,
-        'error' => 'Wystąpił błąd serwera podczas przetwarzania gry. Spróbuj ponownie.',
+        'error' => tr('Wystąpił błąd serwera podczas przetwarzania gry. Spróbuj ponownie.', 'A server error occurred while processing the game. Please try again.'),
     ], 500);
 }

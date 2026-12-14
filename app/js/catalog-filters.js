@@ -19,6 +19,14 @@ function setCatalogSearchGenres(form, genreIds) {
 }
 
 function initializeCatalogFilters({ genreOptions, quickGenreIds, onChange }) {
+  const tr = typeof window.mmTr === "function"
+    ? window.mmTr
+    : (pl, _en, params) => {
+        if (!params) return pl;
+        let text = pl;
+        for (const [k, v] of Object.entries(params)) text = text.replaceAll(`:${k}`, String(v));
+        return text;
+      };
   const filterButton = document.querySelector("#catalog-filters");
   const filterLabel = filterButton.querySelector("[data-filter-label]");
   const chips = document.querySelector("#catalog-genre-chips");
@@ -76,7 +84,9 @@ function initializeCatalogFilters({ genreOptions, quickGenreIds, onChange }) {
 
   function setSelection(genreIds) {
     activeGenres = new Set(genreIds);
-    filterLabel.textContent = activeGenres.size ? `Filtry (${activeGenres.size})` : "Filtry";
+    filterLabel.textContent = activeGenres.size
+      ? tr("Filtry (:count)", "Filters (:count)", { count: activeGenres.size })
+      : tr("Filtry", "Filters");
     for (const [id, button] of chipButtons) {
       button.setAttribute("aria-pressed", String(activeGenres.has(id)));
     }

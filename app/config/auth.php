@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/i18n.php';
+
 /**
  * Sprawdza, czy bieżące żądanie przyszło przez HTTPS (także za reverse proxy Caddy/Nginx).
  */
@@ -107,7 +109,10 @@ function start_session(): void
         $_SESSION = [];
         session_regenerate_id(true);
         $_SESSION['_flash'] = [
-            'login_notice' => 'Sesja wygasła z powodu bezczynności. Zaloguj się ponownie.',
+            'login_notice' => tr(
+                'Sesja wygasła z powodu bezczynności. Zaloguj się ponownie.',
+                'Your session expired due to inactivity. Please sign in again.'
+            ),
         ];
     }
 
@@ -228,7 +233,10 @@ function enforce_verified_session_user(int $userId): bool
 
         set_flash(
             'verify_notice',
-            'Dostęp do konta wymaga weryfikacji adresu e-mail. Wpisz kod XXXX-XXXX wysłany na Twój e-mail.'
+            tr(
+                'Dostęp do konta wymaga weryfikacji adresu e-mail. Wpisz kod XXXX-XXXX wysłany na Twój e-mail.',
+                'Account access requires email verification. Enter the XXXX-XXXX code sent to your email.'
+            )
         );
 
         $inApiDir = str_ends_with(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/'))), '/api');
@@ -238,7 +246,10 @@ function enforce_verified_session_user(int $userId): bool
             json_response([
                 'ok' => false,
                 'requires_verification' => true,
-                'error' => 'Twoje konto wymaga weryfikacji adresu e-mail (kod XXXX-XXXX).',
+                'error' => tr(
+                    'Twoje konto wymaga weryfikacji adresu e-mail (kod XXXX-XXXX).',
+                    'Your account requires email verification (XXXX-XXXX code).'
+                ),
                 'redirect' => 'verify_email.php',
             ], 403);
         }
@@ -513,35 +524,36 @@ function safe_redirect_target(?string $target, string $default = 'movies.php'): 
  *
  * @return array{id: int, username: string}
  */
-function require_login(?string $nextUrl = null, bool $forceJson = false, string $jsonError = 'Zaloguj się, aby kontynuować.'): array
+function require_login(?string $nextUrl = null, bool $forceJson = false, ?string $jsonError = null): array
 {
     $user = current_user();
     if ($user !== null) {
         return $user;
     }
 
+    $resolvedError = $jsonError ?? tr('Zaloguj się, aby kontynuować.', 'Please sign in to continue.');
     $safeNext = $nextUrl !== null ? safe_redirect_target($nextUrl, '') : '';
     $loginUrl = $safeNext !== '' ? 'login.php?next=' . rawurlencode($safeNext) : 'login.php';
 
     if ($forceJson || wants_json()) {
         json_response([
             'ok' => false,
-            'error' => $jsonError,
+            'error' => $resolvedError,
             'login_url' => $loginUrl,
         ], 401);
     }
 
-    set_flash('login_notice', 'Zaloguj się, aby kontynuować.');
+    set_flash('login_notice', tr('Zaloguj się, aby kontynuować.', 'Please sign in to continue.'));
     header('Location: ' . $loginUrl);
     exit;
 }
 
 /**
- * Formatuje ocenę w polskim formacie z przecinkiem (np. 7.4 -> "7,4").
+ * Formatuje ocenę zgodnie z aktywnym językiem (PL: "7,4", EN: "7.4").
  */
 function format_rating_pl(float $rating): string
 {
-    return number_format($rating, 1, ',', '');
+    return number_format($rating, 1, is_english() ? '.' : ',', '');
 }
 
 /**

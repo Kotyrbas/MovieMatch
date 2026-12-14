@@ -1,4 +1,5 @@
 (() => {
+  const tr = typeof window.mmTr === "function" ? window.mmTr : (pl) => pl;
   const STORAGE_KEY = "mm_browser_settings";
   const DEFAULTS = {
     theme: "dark",
@@ -140,30 +141,34 @@
 
   for (const radio of themeRadios) {
     radio.addEventListener("change", () => {
-      readFormAndApply(radio.value === "light" ? "Włączono jasny motyw." : "Włączono ciemny motyw.");
+      readFormAndApply(
+        radio.value === "light"
+          ? tr("Włączono jasny motyw.", "Light theme enabled.")
+          : tr("Włączono ciemny motyw.", "Dark theme enabled."),
+      );
     });
   }
 
   colorblindSelect?.addEventListener("change", () => {
     readFormAndApply(
       colorblindSelect.value === "none"
-        ? "Wyłączono tryb dla daltonistów."
-        : "Zastosowano tryb dla daltonistów."
+        ? tr("Wyłączono tryb dla daltonistów.", "Colorblind mode disabled.")
+        : tr("Zastosowano tryb dla daltonistów.", "Colorblind mode applied."),
     );
   });
 
   disableEffectsCheckbox?.addEventListener("change", () => {
     readFormAndApply(
       disableEffectsCheckbox.checked
-        ? "Wyłączono efekty wizualne i sezonowe."
-        : "Włączono efekty wizualne i sezonowe."
+        ? tr("Wyłączono efekty wizualne i sezonowe.", "Visual and seasonal effects disabled.")
+        : tr("Włączono efekty wizualne i sezonowe.", "Visual and seasonal effects enabled."),
     );
   });
 
   resetBtn?.addEventListener("click", () => {
     current = applySettings({ ...DEFAULTS }, true);
     syncForm(current);
-    showStatus("Przywrócono domyślne ustawienia przeglądarki.");
+    showStatus(tr("Przywrócono domyślne ustawienia przeglądarki.", "Default browser settings restored."));
   });
 
   syncForm(current);

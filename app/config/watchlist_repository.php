@@ -202,12 +202,13 @@ function fetch_user_watchlist(
     }
 
     $tsCol = watchlist_timestamp_column($pdo);
+    $titleExpr = sql_movie_title_expr($pdo, 'm');
 
     $orderBy = match ($sort) {
         'date_asc' => "w.{$tsCol} ASC, m.id ASC",
-        'title_asc' => 'm.title ASC, m.id ASC',
-        'year_desc' => 'COALESCE(m.release_year, 0) DESC, m.title ASC',
-        'rating_desc' => 'COALESCE(m.vote_average, 0) DESC, COALESCE(m.vote_count, 0) DESC, m.title ASC',
+        'title_asc' => "{$titleExpr} ASC, m.id ASC",
+        'year_desc' => "COALESCE(m.release_year, 0) DESC, {$titleExpr} ASC",
+        'rating_desc' => "COALESCE(m.vote_average, 0) DESC, COALESCE(m.vote_count, 0) DESC, {$titleExpr} ASC",
         default => "w.{$tsCol} DESC, m.id DESC",
     };
 
@@ -219,7 +220,7 @@ function fetch_user_watchlist(
     $sql = "
         SELECT
             m.id,
-            m.title,
+            {$titleExpr} AS title,
             m.release_year,
             {$selectRuntime},
             m.poster_path,

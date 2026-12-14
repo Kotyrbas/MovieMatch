@@ -265,10 +265,12 @@ function fetch_loldle_movie_attributes(PDO $pdo, array $movieIds): array
 
     $hasRuntime = movies_has_runtime_column($pdo);
     $selectRuntime = $hasRuntime ? 'runtime' : 'NULL AS runtime';
+    $titleExpr = sql_movie_title_expr($pdo, '');
+    $overviewExpr = sql_movie_overview_expr($pdo, '');
     $placeholders = implode(', ', array_fill(0, count($cleanIds), '?'));
 
     $stmt = $pdo->prepare("
-        SELECT id, title, overview, release_year, {$selectRuntime}, poster_path, vote_average, director, original_language
+        SELECT id, {$titleExpr} AS title, {$overviewExpr} AS overview, release_year, {$selectRuntime}, poster_path, vote_average, director, original_language
         FROM movies
         WHERE id IN ({$placeholders})
     ");
@@ -546,7 +548,7 @@ function build_loldle_unlocked_hints(array $targetMovie, int $hintsCount): array
         $overview = trim((string) ($targetMovie['overview'] ?? ''));
         $title = trim((string) ($targetMovie['title'] ?? ''));
         if ($overview !== '' && $title !== '') {
-            $masked = preg_replace('/' . preg_quote($title, '/') . '/iu', '[TYTUŁ]', $overview);
+            $masked = preg_replace('/' . preg_quote($title, '/') . '/iu', tr('[TYTUŁ]', '[TITLE]'), $overview);
             if (is_string($masked)) {
                 $overview = $masked;
             }
@@ -556,8 +558,8 @@ function build_loldle_unlocked_hints(array $targetMovie, int $hintsCount): array
         }
         $unlocked[] = [
             'level' => 1,
-            'label' => 'Podpowiedź 1 · Zarys fabuły',
-            'text' => $overview !== '' ? $overview : 'Brak opisu dla tego filmu.',
+            'label' => tr('Podpowiedź 1 · Zarys fabuły', 'Hint 1 · Plot summary'),
+            'text' => $overview !== '' ? $overview : tr('Brak opisu dla tego filmu.', 'No overview available for this movie.'),
         ];
     }
 
@@ -566,8 +568,8 @@ function build_loldle_unlocked_hints(array $targetMovie, int $hintsCount): array
         $actors = is_array($targetMovie['actors']) ? array_slice($targetMovie['actors'], 0, 2) : [];
         $unlocked[] = [
             'level' => 2,
-            'label' => 'Podpowiedź 2 · Główna obsada',
-            'text' => $actors !== [] ? implode(', ', $actors) : 'Brak danych o obsadzie.',
+            'label' => tr('Podpowiedź 2 · Główna obsada', 'Hint 2 · Lead cast'),
+            'text' => $actors !== [] ? implode(', ', $actors) : tr('Brak danych o obsadzie.', 'No cast information available.'),
         ];
     }
 
@@ -577,13 +579,19 @@ function build_loldle_unlocked_hints(array $targetMovie, int $hintsCount): array
         $firstChar = $title !== '' ? utf8_substr($title, 0, 1) : '?';
         $words = preg_split('/\s+/u', $title, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $wordCount = count($words);
-        $wordLabel = $wordCount === 1 ? '1 słowo' : ($wordCount >= 2 && $wordCount <= 4 ? $wordCount . ' słowa' : $wordCount . ' słów');
+        $wordLabel = is_english()
+            ? ($wordCount === 1 ? '1 word' : $wordCount . ' words')
+            : ($wordCount === 1 ? '1 słowo' : ($wordCount >= 2 && $wordCount <= 4 ? $wordCount . ' słowa' : $wordCount . ' słów'));
         $dirs = is_array($targetMovie['directors']) ? $targetMovie['directors'] : [];
-        $dirText = $dirs !== [] ? 'Reżyser: ' . implode(', ', $dirs) . ' · ' : '';
+        $dirText = $dirs !== [] ? tr('Reżyser: ', 'Director: ') . implode(', ', $dirs) . ' · ' : '';
         $unlocked[] = [
             'level' => 3,
-            'label' => 'Podpowiedź 3 · Reżyser i tytuł',
-            'text' => $dirText . 'Tytuł zaczyna się na „' . $firstChar . '” (' . $wordLabel . ').',
+            'label' => tr('Podpowiedź 3 · Reżyser i tytuł', 'Hint 3 · Director & title'),
+            'text' => $dirText . tr(
+                'Tytuł zaczyna się na „:char” (:words).',
+                'Title starts with “:char” (:words).',
+                ['char' => $firstChar, 'words' => $wordLabel]
+            ),
         ];
     }
 

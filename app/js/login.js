@@ -1,3 +1,4 @@
+const loginTr = typeof window.mmTr === "function" ? window.mmTr : (pl) => pl;
 const form = document.querySelector("#login-form");
 const identifier = document.querySelector("#login-identifier");
 const password = document.querySelector("#login-password");
@@ -43,11 +44,16 @@ function validateField(field) {
   if (!field) return true;
   if (field === captchaInput) {
     const empty = !captchaInput.value.trim();
-    showFieldError(captchaInput, empty ? "Przepisz 5-znakowy kod z obrazka." : "");
+    showFieldError(
+      captchaInput,
+      empty ? loginTr("Przepisz 5-znakowy kod z obrazka.", "Enter the 5-character code from the image.") : "",
+    );
     return !empty;
   }
   const empty = field === identifier ? !identifier.value.trim() : password.validity.valueMissing;
-  const message = field === identifier ? "Podaj e-mail lub nazwę użytkownika." : "Podaj hasło.";
+  const message = field === identifier
+    ? loginTr("Podaj e-mail lub nazwę użytkownika.", "Enter your email or username.")
+    : loginTr("Podaj hasło.", "Enter your password.");
   showFieldError(field, empty ? message : "");
   return !empty;
 }
@@ -69,7 +75,7 @@ form.addEventListener("submit", async (event) => {
   const captchaIsValid = captchaInput ? validateField(captchaInput) : true;
 
   if (!identifierIsValid || !passwordIsValid || !captchaIsValid) {
-    setStatus("Sprawdź oznaczone pola.", "error");
+    setStatus(loginTr("Sprawdź oznaczone pola.", "Please check the highlighted fields."), "error");
     if (!identifierIsValid) identifier.focus();
     else if (!passwordIsValid) password.focus();
     else if (captchaInput) captchaInput.focus();
@@ -77,14 +83,20 @@ form.addEventListener("submit", async (event) => {
   }
 
   if (!isPhpForm) {
-    setStatus("Logowanie będzie dostępne po podłączeniu serwera.", "muted");
+    setStatus(
+      loginTr(
+        "Logowanie będzie dostępne po podłączeniu serwera.",
+        "Signing in will be available once the server is connected.",
+      ),
+      "muted",
+    );
     return;
   }
 
   isSubmitting = true;
   submitButton.disabled = true;
   showCaptchaError("");
-  setStatus("Logowanie…", "muted");
+  setStatus(loginTr("Logowanie…", "Signing in…"), "muted");
 
   try {
     const response = await fetch(form.getAttribute("action") || "login.php", {
@@ -117,13 +129,16 @@ form.addEventListener("submit", async (event) => {
       password.value = "";
     }
 
-    setStatus(data?.message || "Nieprawidłowy login lub hasło.", "error");
+    setStatus(data?.message || loginTr("Nieprawidłowy login lub hasło.", "Invalid login or password."), "error");
 
     if (data?.errors?.identifier) identifier.focus();
     else if (data?.errors?.password || response.status === 401) password.focus();
     else if (data?.errors?.captcha && captchaInput) captchaInput.focus();
   } catch {
-    setStatus("Nie udało się połączyć z serwerem. Spróbuj ponownie.", "error");
+    setStatus(
+      loginTr("Nie udało się połączyć z serwerem. Spróbuj ponownie.", "Could not connect to the server. Please try again."),
+      "error",
+    );
   } finally {
     isSubmitting = false;
     submitButton.disabled = false;

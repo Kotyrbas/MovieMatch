@@ -1,4 +1,5 @@
 (() => {
+  const tr = typeof window.mmTr === "function" ? window.mmTr : (pl) => pl;
   const deleteBtn = document.querySelector("#open-delete-group-btn");
   const deleteDialog = document.querySelector("#delete-group-dialog");
   const cancelDeleteBtn = document.querySelector("#cancel-delete-group-dialog");
@@ -42,9 +43,16 @@
           document.execCommand("copy");
           tmp.remove();
         }
-        if (copyFeedback) copyFeedback.textContent = "Skopiowano link zaproszeniowy do schowka.";
+        if (copyFeedback) {
+          copyFeedback.textContent = tr("Skopiowano link zaproszeniowy do schowka.", "Invite link copied to clipboard.");
+        }
       } catch {
-        if (copyFeedback) copyFeedback.textContent = "Nie udało się skopiować automatycznie — skopiuj link ręcznie.";
+        if (copyFeedback) {
+          copyFeedback.textContent = tr(
+            "Nie udało się skopiować automatycznie — skopiuj link ręcznie.",
+            "Could not copy automatically — please copy the link manually.",
+          );
+        }
       }
     });
   }

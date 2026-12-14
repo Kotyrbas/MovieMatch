@@ -1,3 +1,4 @@
+const registerTr = typeof window.mmTr === "function" ? window.mmTr : (pl) => pl;
 const form = document.querySelector("#registration-form");
 const email = document.querySelector("#register-email");
 const username = document.querySelector("#register-username");
@@ -25,35 +26,50 @@ const BLOCKED_EMAIL_DOMAINS = new Set([
 function validationMessage(field) {
   if (field === email) {
     const trimmedEmail = email.value.trim().toLowerCase();
-    if (!trimmedEmail) return "Podaj adres e-mail.";
-    if (email.validity.typeMismatch) return "Podaj adres e-mail w poprawnym formacie, np. adres@example.com.";
+    if (!trimmedEmail) return registerTr("Podaj adres e-mail.", "Enter your email address.");
+    if (email.validity.typeMismatch) {
+      return registerTr(
+        "Podaj adres e-mail w poprawnym formacie, np. adres@example.com.",
+        "Enter a valid email address, e.g. name@example.com.",
+      );
+    }
     const at = trimmedEmail.lastIndexOf("@");
     if (isPhpForm && at !== -1) {
       const domain = trimmedEmail.slice(at + 1);
       if (BLOCKED_EMAIL_DOMAINS.has(domain) || /(10minutemail|tempmail|temp-mail|guerrillamail|mailinator|yopmail|trashmail|koszmail)/.test(domain)) {
-        return "Tymczasowe i testowe adresy e-mail nie są dozwolone. Podaj swoją prawdziwą skrzynkę.";
+        return registerTr(
+          "Tymczasowe i testowe adresy e-mail nie są dozwolone. Podaj swoją prawdziwą skrzynkę.",
+          "Disposable and test email addresses are not allowed. Please use your real inbox.",
+        );
       }
     }
   } else if (field === username) {
     const trimmed = username.value.trim();
-    if (!trimmed) return "Podaj nazwę użytkownika.";
+    if (!trimmed) return registerTr("Podaj nazwę użytkownika.", "Enter a username.");
     if (isPhpForm && (trimmed.length < 3 || trimmed.length > 50)) {
-      return "Nazwa użytkownika musi mieć od 3 do 50 znaków.";
+      return registerTr("Nazwa użytkownika musi mieć od 3 do 50 znaków.", "Username must be between 3 and 50 characters.");
     }
     if (isPhpForm && !/^[a-zA-Z0-9._-]+$/.test(trimmed)) {
-      return "Nazwa użytkownika może zawierać tylko litery, cyfry oraz znaki . _ -";
+      return registerTr(
+        "Nazwa użytkownika może zawierać tylko litery, cyfry oraz znaki . _ -",
+        "Username may only contain letters, digits, and . _ - characters.",
+      );
     }
   } else if (field === password) {
-    if (password.validity.valueMissing) return "Podaj hasło.";
+    if (password.validity.valueMissing) return registerTr("Podaj hasło.", "Enter a password.");
     if (isPhpForm && window.MovieMatchPasswordPolicy) {
-      return window.MovieMatchPasswordPolicy.errorMessage(password.value, "Podaj hasło.");
+      return window.MovieMatchPasswordPolicy.errorMessage(password.value, registerTr("Podaj hasło.", "Enter a password."));
     }
-    if (isPhpForm && password.value.length < 10) return "Hasło nie spełnia wymagań bezpieczeństwa.";
+    if (isPhpForm && password.value.length < 10) {
+      return registerTr("Hasło nie spełnia wymagań bezpieczeństwa.", "Password does not meet security requirements.");
+    }
   } else if (field === confirmation) {
-    if (confirmation.validity.valueMissing) return "Powtórz hasło.";
-    if (confirmation.value !== password.value) return "Hasła muszą być identyczne.";
+    if (confirmation.validity.valueMissing) return registerTr("Powtórz hasło.", "Confirm your password.");
+    if (confirmation.value !== password.value) return registerTr("Hasła muszą być identyczne.", "Passwords must match.");
   } else if (field === captchaInput) {
-    if (!captchaInput.value.trim()) return "Przepisz 5-znakowy kod z obrazka.";
+    if (!captchaInput.value.trim()) {
+      return registerTr("Przepisz 5-znakowy kod z obrazka.", "Enter the 5-character code from the image.");
+    }
   }
 
   return "";
@@ -92,19 +108,25 @@ form.addEventListener("submit", async (event) => {
   }
 
   if (firstInvalidField) {
-    setStatus("Sprawdź oznaczone pola.", "error");
+    setStatus(registerTr("Sprawdź oznaczone pola.", "Please check the highlighted fields."), "error");
     firstInvalidField.focus();
     return;
   }
 
   if (!isPhpForm) {
-    setStatus("Formularz jest poprawny. Rejestracja będzie dostępna po podłączeniu serwera.", "muted");
+    setStatus(
+      registerTr(
+        "Formularz jest poprawny. Rejestracja będzie dostępna po podłączeniu serwera.",
+        "The form is valid. Registration will be available once the server is connected.",
+      ),
+      "muted",
+    );
     return;
   }
 
   isSubmitting = true;
   submitButton.disabled = true;
-  setStatus("Tworzenie konta…", "muted");
+  setStatus(registerTr("Tworzenie konta…", "Creating account…"), "muted");
 
   try {
     const response = await fetch(form.getAttribute("action") || "register.php", {
@@ -119,7 +141,10 @@ form.addEventListener("submit", async (event) => {
     const data = await response.json().catch(() => null);
 
     if (response.ok && data?.ok) {
-      setStatus(data.message || "Konto zostało utworzone. Przekierowanie do logowania…", "match");
+      setStatus(
+        data.message || registerTr("Konto zostało utworzone. Przekierowanie do logowania…", "Account created. Redirecting to sign in…"),
+        "match",
+      );
       location.assign(data.redirect || "login.php");
       return;
     }
@@ -150,10 +175,16 @@ form.addEventListener("submit", async (event) => {
       window.MovieMatchCaptcha.refresh(form);
     }
 
-    setStatus(data?.message || "Nie udało się utworzyć konta. Sprawdź dane i spróbuj ponownie.", "error");
+    setStatus(
+      data?.message || registerTr("Nie udało się utworzyć konta. Sprawdź dane i spróbuj ponownie.", "Could not create account. Check your details and try again."),
+      "error",
+    );
     if (firstServerInvalid) firstServerInvalid.focus();
   } catch {
-    setStatus("Nie udało się połączyć z serwerem. Spróbuj ponownie.", "error");
+    setStatus(
+      registerTr("Nie udało się połączyć z serwerem. Spróbuj ponownie.", "Could not connect to the server. Please try again."),
+      "error",
+    );
   } finally {
     isSubmitting = false;
     submitButton.disabled = false;

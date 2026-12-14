@@ -18,6 +18,15 @@
     return;
   }
 
+  const tr = typeof window.mmTr === "function"
+    ? window.mmTr
+    : (pl, _en, params) => {
+        if (!params) return pl;
+        let text = pl;
+        for (const [k, v] of Object.entries(params)) text = text.replaceAll(`:${k}`, String(v));
+        return text;
+      };
+
   const csrfToken = typeof config.csrfToken === "string" ? config.csrfToken : "";
   const isPreview = config.mode === "preview";
   const persistVisible = config.persistVisible !== false && !isPreview;
@@ -90,7 +99,9 @@
 
     const matchText = typeof raw.match === "string" && raw.match
       ? raw.match
-      : (typeof raw.match_percent === "number" ? `${raw.match_percent}% dopasowania` : "");
+      : (typeof raw.match_percent === "number"
+          ? tr(":pct% dopasowania", ":pct% match", { pct: raw.match_percent })
+          : "");
 
     return {
       id,
@@ -114,20 +125,26 @@
     stateDescription.hidden = true;
 
     if (mode === "loading") {
-      stateTitle.textContent = "Wczytywanie polecanych filmów…";
+      stateTitle.textContent = tr("Wczytywanie polecanych filmów…", "Loading recommended movies…");
     } else if (mode === "empty") {
-      stateTitle.textContent = "Brak dostępnych propozycji";
+      stateTitle.textContent = tr("Brak dostępnych propozycji", "No recommendations available");
       stateDescription.hidden = false;
       if (rejectedCount > 0) {
-        stateDescription.textContent = "Odrzucono wszystkie bieżące propozycje. Przywróć je, aby znów wyświetlić listę.";
+        stateDescription.textContent = tr(
+          "Odrzucono wszystkie bieżące propozycje. Przywróć je, aby znów wyświetlić listę.",
+          "All current recommendations have been dismissed. Restore them to view the list again.",
+        );
         resetStateBtn.hidden = false;
       } else {
-        stateDescription.textContent = "Wygląda na to, że wszystkie dostępne filmy zostały już ocenione lub obejrzane.";
+        stateDescription.textContent = tr(
+          "Wygląda na to, że wszystkie dostępne filmy zostały już ocenione lub obejrzane.",
+          "It looks like all available movies have already been rated or watched.",
+        );
         catalogLink.hidden = false;
       }
     } else {
-      stateTitle.textContent = "Nie udało się pobrać polecanych filmów";
-      stateDescription.textContent = "Sprawdź połączenie i spróbuj ponownie.";
+      stateTitle.textContent = tr("Nie udało się pobrać polecanych filmów", "Could not load recommended movies");
+      stateDescription.textContent = tr("Sprawdź połączenie i spróbuj ponownie.", "Check your connection and try again.");
       stateDescription.hidden = false;
       retryBtn.hidden = false;
     }
@@ -138,7 +155,9 @@
   function updateHeaderReset() {
     if (!resetHeaderBtn) return;
     if (rejectedCount > 0) {
-      resetHeaderBtn.textContent = `Przywróć odrzucone (${rejectedCount})`;
+      resetHeaderBtn.textContent = tr("Przywróć odrzucone (:count)", "Restore dismissed (:count)", {
+        count: rejectedCount,
+      });
       resetHeaderBtn.hidden = false;
     } else {
       resetHeaderBtn.hidden = true;
@@ -151,7 +170,7 @@
       undoText.textContent = "";
       return;
     }
-    undoText.textContent = `Ukryto film „${lastDismissed.title}”.`;
+    undoText.textContent = tr("Ukryto film „:title”.", 'Hidden ":title".', { title: lastDismissed.title });
     undoBar.hidden = false;
   }
 
@@ -174,13 +193,13 @@
     titleLink.href = item.detailsUrl;
     titleLink.textContent = item.title;
     detailsLink.href = item.detailsUrl;
-    detailsLink.setAttribute("aria-label", `Pokaż film: ${item.title}`);
+    detailsLink.setAttribute("aria-label", tr("Pokaż film: :title", "View movie: :title", { title: item.title }));
 
     if (quickRateBtn) {
       quickRateBtn.dataset.movieId = String(item.id);
       quickRateBtn.dataset.movieTitle = item.title;
       quickRateBtn.dataset.userRating = "";
-      quickRateBtn.setAttribute("aria-label", `Oceń film: ${item.title}`);
+      quickRateBtn.setAttribute("aria-label", tr("Oceń film: :title", "Rate movie: :title", { title: item.title }));
     }
 
     if (item.match) {
@@ -202,7 +221,9 @@
       watchlistBtn.dataset.movieTitle = item.title;
       watchlistBtn.dataset.inWatchlist = saved ? "1" : "0";
       watchlistBtn.setAttribute("aria-pressed", saved ? "true" : "false");
-      const actionLabel = saved ? "Usuń z listy do obejrzenia" : "Dodaj do listy do obejrzenia";
+      const actionLabel = saved
+        ? tr("Usuń z listy do obejrzenia", "Remove from watchlist")
+        : tr("Dodaj do listy do obejrzenia", "Add to watchlist");
       watchlistBtn.title = actionLabel;
       watchlistBtn.setAttribute("aria-label", `${actionLabel}: ${item.title}`);
       const iconUse = watchlistBtn.querySelector("svg use");
@@ -211,7 +232,7 @@
       }
     }
 
-    dismissBtn.setAttribute("aria-label", `Nie interesuje mnie: ${item.title}`);
+    dismissBtn.setAttribute("aria-label", tr("Nie interesuje mnie: :title", "Not interested: :title", { title: item.title }));
     dismissBtn.addEventListener("click", () => handleDismiss(item, dismissBtn));
 
     if (typeof showMoviePoster === "function") {
@@ -249,12 +270,18 @@
       footer.hidden = false;
       const remaining = items.length - shownCount;
       if (countEl) {
-        countEl.textContent = `Pokazano ${shownCount} z ${items.length} polecanych filmów`;
+        countEl.textContent = tr(
+          "Pokazano :shown z :total polecanych filmów",
+          "Showing :shown of :total recommended movies",
+          { shown: shownCount, total: items.length },
+        );
       }
       if (moreBtn) {
         if (remaining > 0) {
           const nextStep = Math.min(pageSize, remaining);
-          moreBtn.textContent = `Pokaż więcej polecanych (+${nextStep})`;
+          moreBtn.textContent = tr("Pokaż więcej polecanych (+:step)", "Show more recommendations (+:step)", {
+            step: nextStep,
+          });
           moreBtn.hidden = false;
         } else {
           moreBtn.hidden = true;
@@ -265,7 +292,9 @@
       }
     }
 
-    statusEl.textContent = `Wyświetlono ${shownCount} polecanych filmów.`;
+    statusEl.textContent = tr("Wyświetlono :count polecanych filmów.", "Displayed :count recommended movies.", {
+      count: shownCount,
+    });
   }
 
   function setBusy(nextBusy) {
@@ -300,7 +329,7 @@
     }
     const data = await response.json().catch(() => null);
     if (!response.ok || !data || data.ok !== true) {
-      throw new Error(data?.error || "Nie udało się pobrać danych.");
+      throw new Error(data?.error || tr("Nie udało się pobrać danych.", "Could not load data."));
     }
     return data;
   }
@@ -326,7 +355,7 @@
       render();
     } catch (error) {
       if (items.length > 0) {
-        errorEl.textContent = error.message || "Nie udało się odświeżyć polecanych filmów.";
+        errorEl.textContent = error.message || tr("Nie udało się odświeżyć polecanych filmów.", "Could not refresh recommended movies.");
       } else {
         showState("error");
       }
@@ -364,7 +393,7 @@
       applyPayload(data);
       render();
     } catch (error) {
-      errorEl.textContent = error.message || "Nie udało się ukryć propozycji. Spróbuj ponownie.";
+      errorEl.textContent = error.message || tr("Nie udało się ukryć propozycji. Spróbuj ponownie.", "Could not hide the recommendation. Please try again.");
       button?.focus({ preventScroll: true });
     } finally {
       setBusy(false);
@@ -382,9 +411,11 @@
       lastDismissed = null;
       applyPayload(data);
       render();
-      statusEl.textContent = `Przywrócono film ${movieToRestore.title}.`;
+      statusEl.textContent = tr("Przywrócono film :title.", 'Restored ":title".', {
+        title: movieToRestore.title,
+      });
     } catch (error) {
-      errorEl.textContent = error.message || "Nie udało się cofnąć odrzucenia. Spróbuj ponownie.";
+      errorEl.textContent = error.message || tr("Nie udało się cofnąć odrzucenia. Spróbuj ponownie.", "Could not undo dismissal. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -401,9 +432,9 @@
       rejectedCount = 0;
       applyPayload(data);
       render();
-      statusEl.textContent = "Przywrócono odrzucone propozycje.";
+      statusEl.textContent = tr("Przywrócono odrzucone propozycje.", "Restored dismissed recommendations.");
     } catch (error) {
-      errorEl.textContent = error.message || "Nie udało się przywrócić odrzuconych propozycji.";
+      errorEl.textContent = error.message || tr("Nie udało się przywrócić odrzuconych propozycji.", "Could not restore dismissed recommendations.");
     } finally {
       setBusy(false);
     }

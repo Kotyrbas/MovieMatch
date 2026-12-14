@@ -111,8 +111,10 @@ function render_seasonal_toggle_button(?string $event = null, string $extraClass
     }
 
     $classAttr = trim('app-seasonal-trigger ' . $extraClass);
+    $ariaLabel = e(tr('Wyłącz efekt śniegu i lampek', 'Turn off snow and lights effect'));
+    $titleAttr = e(tr('Efekt świąteczny (śnieg)', 'Holiday effect (snow)'));
 
-    return '<button type="button" class="' . e($classAttr) . '" data-seasonal-toggle aria-pressed="true" aria-label="Wyłącz efekt śniegu i lampek" title="Efekt świąteczny (śnieg)">'
+    return '<button type="button" class="' . e($classAttr) . '" data-seasonal-toggle aria-pressed="true" aria-label="' . $ariaLabel . '" title="' . $titleAttr . '">'
         . '<svg class="icon size-5" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M4.93 4.93l14.14 14.14M2 12h20M4.93 19.07 19.07 4.93M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M4.5 9.5 7 12l-2.5 2.5M19.5 9.5 17 12l2.5 2.5"/></svg>'
         . '</button>';
 }

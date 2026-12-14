@@ -1,4 +1,5 @@
 (() => {
+  const tr = typeof window.mmTr === "function" ? window.mmTr : (pl) => pl;
   const openBtn = document.querySelector("#account-delete-open");
   const dialog = document.querySelector("#account-delete-dialog");
   const form = document.querySelector("#account-delete-form");
@@ -48,7 +49,7 @@
   form.addEventListener("submit", () => {
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.textContent = "Usuwanie konta…";
+      submitBtn.textContent = tr("Usuwanie konta…", "Deleting account…");
     }
   });
 

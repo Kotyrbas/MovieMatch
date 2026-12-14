@@ -93,7 +93,7 @@ track_user_activity_cookie(
 );
 ?>
 <!doctype html>
-<html lang="pl" class="app-viewport">
+<html lang="<?= e(current_lang()) ?>" class="app-viewport">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -103,6 +103,7 @@ track_user_activity_cookie(
   <?php endif; ?>
   <title><?= e($pageTitle) ?></title>
   <script src="<?= e(asset_url('js/browser-settings-init.js')) ?>"></script>
+  <script src="<?= e(asset_url('js/i18n.js')) ?>"></script>
   <link rel="stylesheet" href="<?= e(asset_url('css/output.css')) ?>">
   <script src="<?= e(asset_url('js/catalog-navigation.js')) ?>" defer></script>
   <script src="<?= e(asset_url('js/movie-posters.js')) ?>" defer></script>
@@ -123,11 +124,11 @@ track_user_activity_cookie(
 <body class="page-shell app-layout"<?= $activeSeasonalEvent !== null ? ' data-seasonal-event="' . e($activeSeasonalEvent) . '"' : '' ?>>
   <?php require __DIR__ . '/icons.php'; ?>
 
-  <a href="#<?= e($mainId) ?>" class="sr-only z-50 rounded-xl bg-accent px-4 py-3 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Przejdź do treści</a>
+  <a href="#<?= e($mainId) ?>" class="sr-only z-50 rounded-xl bg-accent px-4 py-3 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3"><?= e(tr('Przejdź do treści', 'Skip to content')) ?></a>
 
   <header id="start" class="app-header">
     <div class="app-header-brand">
-      <a href="index.php" aria-label="MovieMatch — strona główna" class="brand-link">
+      <a href="index.php" aria-label="<?= e(tr('MovieMatch — strona główna', 'MovieMatch — Home')) ?>" class="brand-link">
         <span class="brand-icon-wrap">
           <svg class="brand-icon" aria-hidden="true"><use href="#icon-play"/></svg>
           <?= render_brand_event_accessory($activeSeasonalEvent) ?>
@@ -137,8 +138,8 @@ track_user_activity_cookie(
     </div>
 
     <form id="<?= e($navPrefix) ?>-search" action="movies.php" method="get" role="search" class="app-search" data-movie-search>
-      <label for="<?= e($navPrefix) ?>-query" class="sr-only">Szukaj filmów po tytule</label>
-      <button type="submit" aria-label="Szukaj">
+      <label for="<?= e($navPrefix) ?>-query" class="sr-only"><?= e(tr('Szukaj filmów po tytule', 'Search movies by title')) ?></label>
+      <button type="submit" aria-label="<?= e(tr('Szukaj', 'Search')) ?>">
         <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
       </button>
       <input
@@ -148,7 +149,7 @@ track_user_activity_cookie(
         maxlength="120"
         autocomplete="off"
         value="<?= e($searchQuery) ?>"
-        placeholder="Szukaj filmów po tytule"
+        placeholder="<?= e(tr('Szukaj filmów po tytule', 'Search movies by title')) ?>"
       >
       <?php foreach ($searchGenreIds as $searchGenreId): ?>
         <input type="hidden" name="genres[]" value="<?= e((string) (int) $searchGenreId) ?>">
@@ -159,12 +160,26 @@ track_user_activity_cookie(
     </form>
 
     <div class="app-header-actions">
+      <div class="app-lang-switch" role="group" aria-label="<?= e(tr('Wybór języka', 'Language selector')) ?>">
+        <a
+          href="<?= e(build_language_switch_url('pl')) ?>"
+          data-lang-switch="pl"
+          aria-current="<?= !is_english() ? 'true' : 'false' ?>"
+          class="app-lang-btn"
+        >PL</a>
+        <a
+          href="<?= e(build_language_switch_url('en')) ?>"
+          data-lang-switch="en"
+          aria-current="<?= is_english() ? 'true' : 'false' ?>"
+          class="app-lang-btn"
+        >EN</a>
+      </div>
       <?= render_seasonal_toggle_button($activeSeasonalEvent) ?>
       <?php if ($user !== null): ?>
         <button
           type="button"
           popovertarget="<?= e($navPrefix) ?>-notifications"
-          aria-label="<?= $notifTotalCount > 0 ? e('Powiadomienia (' . $notifTotalCount . ' nowe)') : 'Powiadomienia' ?>"
+          aria-label="<?= $notifTotalCount > 0 ? e(tr('Powiadomienia (:count nowe)', 'Notifications (:count new)', ['count' => $notifTotalCount])) : e(tr('Powiadomienia', 'Notifications')) ?>"
           class="app-notif-trigger"
           data-notif-trigger
         >
@@ -178,7 +193,7 @@ track_user_activity_cookie(
       <button
         type="button"
         popovertarget="<?= e($navPrefix) ?>-profile"
-        aria-label="<?= $user !== null ? e('Profil: ' . $user['username']) : 'Profil' ?>"
+        aria-label="<?= $user !== null ? e(tr('Profil: :name', 'Profile: :name', ['name' => $user['username']])) : e(tr('Profil', 'Profile')) ?>"
         class="app-profile-trigger overflow-hidden"
       >
         <?php if ($headerAvatarUrl !== null): ?>
@@ -193,12 +208,12 @@ track_user_activity_cookie(
       <nav
         id="<?= e($navPrefix) ?>-notifications"
         popover
-        aria-label="Powiadomienia"
+        aria-label="<?= e(tr('Powiadomienia', 'Notifications')) ?>"
         class="app-menu-panel app-notif-popover app-notif-pointer"
         data-notif-popover
       >
         <div class="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
-          <p class="text-sm font-bold text-ink">Powiadomienia</p>
+          <p class="text-sm font-bold text-ink"><?= e(tr('Powiadomienia', 'Notifications')) ?></p>
           <span class="rounded-full bg-match px-2 py-0.5 text-xs font-bold text-page" data-notif-badge<?= $notifTotalCount <= 0 ? ' hidden' : '' ?>>
             <?= e($notifTotalCount > 9 ? '9+' : (string) $notifTotalCount) ?>
           </span>
@@ -208,7 +223,7 @@ track_user_activity_cookie(
 
         <div class="max-h-[min(24rem,60dvh)] overflow-y-auto p-2">
           <p class="px-2 py-4 text-center text-sm text-muted" data-notif-empty<?= $notifTotalCount > 0 ? ' hidden' : '' ?>>
-            Brak nowych powiadomień.
+            <?= e(tr('Brak nowych powiadomień.', 'No new notifications.')) ?>
           </p>
           <ul class="grid gap-2" data-notif-list<?= $notifTotalCount <= 0 ? ' hidden' : '' ?>>
             <?php foreach ($notificationsData['items'] as $notif): ?>
@@ -216,7 +231,7 @@ track_user_activity_cookie(
                 <p class="text-xs font-semibold text-accent"><?= e((string) $notif['title']) ?></p>
                 <p class="mt-0.5 text-sm leading-5 text-ink wrap-anywhere"><?= e((string) $notif['description']) ?></p>
                 <div class="mt-2.5 flex flex-wrap gap-2">
-                  <a href="<?= e((string) $notif['href']) ?>" class="action action-outline min-h-9 px-3 text-xs">Zobacz</a>
+                  <a href="<?= e((string) $notif['href']) ?>" class="action action-outline min-h-9 px-3 text-xs"><?= e(tr('Zobacz', 'View')) ?></a>
                 </div>
               </li>
             <?php endforeach; ?>
@@ -224,68 +239,68 @@ track_user_activity_cookie(
         </div>
 
         <div class="grid grid-cols-2 gap-1.5 border-t border-line pt-2">
-          <a href="friends.php" class="panel-action justify-center text-xs">Znajomi</a>
-          <a href="groups.php" class="panel-action justify-center text-xs">Grupy</a>
+          <a href="friends.php" class="panel-action justify-center text-xs"><?= e(tr('Znajomi', 'Friends')) ?></a>
+          <a href="groups.php" class="panel-action justify-center text-xs"><?= e(tr('Grupy', 'Groups')) ?></a>
         </div>
       </nav>
       <script id="app-notifications-config" type="application/json"><?= $notificationsConfigJson !== false ? $notificationsConfigJson : '{}' ?></script>
     <?php endif; ?>
 
-    <nav id="<?= e($navPrefix) ?>-profile" popover aria-label="Menu profilu" class="app-menu-panel app-profile-popover app-profile-pointer">
+    <nav id="<?= e($navPrefix) ?>-profile" popover aria-label="<?= e(tr('Menu profilu', 'Profile menu')) ?>" class="app-menu-panel app-profile-popover app-profile-pointer">
       <?php if ($user !== null): ?>
         <div class="border-b border-line px-3 py-2">
-          <p class="text-xs text-muted">Zalogowano jako</p>
+          <p class="text-xs text-muted"><?= e(tr('Zalogowano jako', 'Signed in as')) ?></p>
           <p class="font-semibold text-ink wrap-anywhere"><?= e($user['username']) ?></p>
         </div>
         <div class="pt-1">
-          <a href="profile.php" class="panel-action"<?= $activeNav === 'profile' ? ' aria-current="page"' : '' ?>>Mój profil</a>
-          <a href="my_reviews.php" class="panel-action"<?= $activeNav === 'reviews' ? ' aria-current="page"' : '' ?>>Moje recenzje</a>
+          <a href="profile.php" class="panel-action"<?= $activeNav === 'profile' ? ' aria-current="page"' : '' ?>><?= e(tr('Mój profil', 'My profile')) ?></a>
+          <a href="my_reviews.php" class="panel-action"<?= $activeNav === 'reviews' ? ' aria-current="page"' : '' ?>><?= e(tr('Moje recenzje', 'My reviews')) ?></a>
           <form action="logout.php" method="post" class="mt-1 border-t border-line pt-1">
             <?= csrf_field() ?>
-            <button type="submit" class="panel-action">Wyloguj się</button>
+            <button type="submit" class="panel-action"><?= e(tr('Wyloguj się', 'Sign out')) ?></button>
           </form>
         </div>
       <?php else: ?>
-        <a href="login.php" class="panel-action">Zaloguj się</a>
-        <a href="register.php" class="panel-action">Zarejestruj się</a>
+        <a href="login.php" class="panel-action"><?= e(tr('Zaloguj się', 'Sign in')) ?></a>
+        <a href="register.php" class="panel-action"><?= e(tr('Zarejestruj się', 'Sign up')) ?></a>
       <?php endif; ?>
     </nav>
   </header>
 
   <aside class="app-sidebar">
-    <nav aria-label="Nawigacja główna">
+    <nav aria-label="<?= e(tr('Nawigacja główna', 'Main navigation')) ?>">
       <ul>
         <li>
           <a href="index.php" class="side-link"<?= $activeNav === 'home' ? ' aria-current="page"' : '' ?>>
-            <svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg>Start
+            <svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg><?= e(tr('Start', 'Home')) ?>
           </a>
         </li>
         <li>
           <a href="recommendations.php" class="side-link"<?= $activeNav === 'recommendations' ? ' aria-current="page"' : '' ?>>
-            <svg class="icon" aria-hidden="true"><use href="#icon-sparkles"/></svg>Polecane
+            <svg class="icon" aria-hidden="true"><use href="#icon-sparkles"/></svg><?= e(tr('Polecane', 'For you')) ?>
           </a>
         </li>
         <li>
           <a href="<?= e($catalogHref) ?>" class="side-link"<?= $moviesAriaCurrent !== '' ? ' aria-current="' . e($moviesAriaCurrent) . '"' : '' ?>>
-            <svg class="icon" aria-hidden="true"><use href="#icon-film"/></svg>Filmy
+            <svg class="icon" aria-hidden="true"><use href="#icon-film"/></svg><?= e(tr('Filmy', 'Movies')) ?>
           </a>
         </li>
         <?php if ($user !== null): ?>
           <li>
             <a href="watchlist.php" class="side-link"<?= $activeNav === 'watchlist' ? ' aria-current="page"' : '' ?>>
-              <svg class="icon" aria-hidden="true"><use href="#icon-bookmark"/></svg>Do obejrzenia
+              <svg class="icon" aria-hidden="true"><use href="#icon-bookmark"/></svg><?= e(tr('Do obejrzenia', 'Watchlist')) ?>
             </a>
           </li>
         <?php endif; ?>
         <li>
           <a href="gra.php" class="side-link"<?= $activeNav === 'game' ? ' aria-current="page"' : '' ?>>
-            <svg class="icon" aria-hidden="true"><use href="#icon-game"/></svg>Film dnia
+            <svg class="icon" aria-hidden="true"><use href="#icon-game"/></svg><?= e(tr('Film dnia', 'Daily movie')) ?>
           </a>
         </li>
         <li>
           <a href="groups.php" class="side-link"<?= $activeNav === 'groups' ? ' aria-current="page"' : '' ?>>
             <svg class="icon" aria-hidden="true"><use href="#icon-group"/></svg>
-            <span class="flex-1">Grupy</span>
+            <span class="flex-1"><?= e(tr('Grupy', 'Groups')) ?></span>
             <?php if ($user !== null): ?>
               <span class="rounded-full bg-match px-2 py-0.5 text-xs font-bold text-page" data-nav-groups-badge<?= $notifGroupsCount <= 0 ? ' hidden' : '' ?>>
                 <?= e($notifGroupsCount > 9 ? '9+' : (string) $notifGroupsCount) ?>
@@ -296,7 +311,7 @@ track_user_activity_cookie(
         <li>
           <a href="friends.php" class="side-link"<?= $activeNav === 'friends' ? ' aria-current="page"' : '' ?>>
             <svg class="icon" aria-hidden="true"><use href="#icon-user-plus"/></svg>
-            <span class="flex-1">Znajomi</span>
+            <span class="flex-1"><?= e(tr('Znajomi', 'Friends')) ?></span>
             <?php if ($user !== null): ?>
               <span class="rounded-full bg-match px-2 py-0.5 text-xs font-bold text-page" data-nav-friends-badge<?= $notifFriendsCount <= 0 ? ' hidden' : '' ?>>
                 <?= e($notifFriendsCount > 9 ? '9+' : (string) $notifFriendsCount) ?>
@@ -306,7 +321,7 @@ track_user_activity_cookie(
         </li>
         <li class="mt-3 border-t border-line/60 pt-3">
           <button type="button" data-open-browser-settings class="side-link text-sm text-muted">
-            <svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>Ustawienia przeglądarki
+            <svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><?= e(tr('Ustawienia przeglądarki', 'Browser settings')) ?>
           </button>
         </li>
         <li>
