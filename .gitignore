@@ -34,3 +34,5 @@ app/uploads/avatars/*
 !app/uploads/avatars/.gitkeep
 !app/uploads/avatars/.htaccess
 
+ml-service/data
+
