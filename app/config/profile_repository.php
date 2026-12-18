@@ -109,8 +109,8 @@ function normalize_social_link(string $platform, string $raw): array
         ];
     }
 
-    // Ochrona przed schematami javascript:, data:, vbscript: itp.
-    if (preg_match('/^\s*(javascript|data|vbscript|file):/i', $trimmed)) {
+    // Ochrona przed znakami kontrolnymi, ukośnikami odwrotnymi oraz schematami javascript:, data:, vbscript: itp.
+    if (preg_match('/[\x00-\x1F\x7F\\\\]/', $trimmed) || preg_match('/^\s*(javascript|data|vbscript|file):/i', $trimmed)) {
         return [
             'ok' => false,
             'value' => null,
@@ -120,10 +120,17 @@ function normalize_social_link(string $platform, string $raw): array
 
     if ($platform === 'discord') {
         if (preg_match('#^https?://#i', $trimmed)) {
+            if (preg_match('/[\s\x00-\x1F\x7F\\\\]/', $trimmed)) {
+                return ['ok' => false, 'value' => null, 'error' => 'Nieprawidłowy adres linku Discord.'];
+            }
             $parsed = parse_url($trimmed);
+            if ($parsed === false || isset($parsed['user']) || isset($parsed['pass']) || isset($parsed['port'])) {
+                return ['ok' => false, 'value' => null, 'error' => 'Nieprawidłowy adres linku Discord.'];
+            }
+            $scheme = strtolower((string) ($parsed['scheme'] ?? ''));
             $host = strtolower((string) ($parsed['host'] ?? ''));
             $allowed = ['discord.com', 'www.discord.com', 'discord.gg', 'discordapp.com', 'www.discordapp.com'];
-            if (!in_array($host, $allowed, true)) {
+            if (!in_array($scheme, ['http', 'https'], true) || !in_array($host, $allowed, true)) {
                 return [
                     'ok' => false,
                     'value' => null,
@@ -133,7 +140,12 @@ function normalize_social_link(string $platform, string $raw): array
                     ),
                 ];
             }
-            $httpsUrl = preg_replace('#^http://#i', 'https://', $trimmed) ?? $trimmed;
+            $rawPath = trim((string) ($parsed['path'] ?? ''), '/');
+            $path = $rawPath !== '' ? (preg_replace('#/+#', '/', $rawPath) ?? $rawPath) : '';
+            $httpsUrl = 'https://' . $host . ($path !== '' ? '/' . $path : '');
+            if (utf8_strlen($httpsUrl) > 100) {
+                return ['ok' => false, 'value' => null, 'error' => 'Link Discord może mieć maksymalnie 100 znaków.'];
+            }
             return ['ok' => true, 'value' => $httpsUrl, 'error' => ''];
         }
 
@@ -192,10 +204,27 @@ function normalize_social_link(string $platform, string $raw): array
     }
 
     if ($looksLikeUrl) {
+        if (preg_match('/[\s\x00-\x1F\x7F\\\\]/', $trimmed)) {
+            return [
+                'ok' => false,
+                'value' => null,
+                'error' => 'Link ' . $rule['label'] . ' zawiera niedozwolone znaki.',
+            ];
+        }
+
         $parsed = parse_url($trimmed);
+        if ($parsed === false || isset($parsed['user']) || isset($parsed['pass']) || isset($parsed['port'])) {
+            return [
+                'ok' => false,
+                'value' => null,
+                'error' => 'Nieprawidłowy adres linku ' . $rule['label'] . '.',
+            ];
+        }
+
         $scheme = strtolower((string) ($parsed['scheme'] ?? ''));
         $host = strtolower((string) ($parsed['host'] ?? ''));
-        $path = trim((string) ($parsed['path'] ?? ''), '/');
+        $rawPath = trim((string) ($parsed['path'] ?? ''), '/');
+        $path = $rawPath !== '' ? (preg_replace('#/+#', '/', $rawPath) ?? $rawPath) : '';
 
         if (!in_array($scheme, ['http', 'https'], true) || !in_array($host, $rule['hosts'], true)) {
             return [
@@ -221,7 +250,22 @@ function normalize_social_link(string $platform, string $raw): array
             ];
         }
 
-        $httpsUrl = preg_replace('#^http://#i', 'https://', $trimmed) ?? $trimmed;
+        $httpsUrl = 'https://' . $host . '/' . $path;
+        if ($platform === 'facebook' && strcasecmp($path, 'profile.php') === 0 && isset($parsed['query'])) {
+            parse_str((string) $parsed['query'], $queryParams);
+            if (isset($queryParams['id']) && is_string($queryParams['id']) && ctype_digit($queryParams['id'])) {
+                $httpsUrl .= '?id=' . $queryParams['id'];
+            }
+        }
+
+        if (utf8_strlen($httpsUrl) > 255) {
+            return [
+                'ok' => false,
+                'value' => null,
+                'error' => 'Adres linku ' . $rule['label'] . ' jest zbyt długi.',
+            ];
+        }
+
         return ['ok' => true, 'value' => $httpsUrl, 'error' => ''];
     }
 
@@ -285,7 +329,7 @@ function fetch_user_profile_by_id(PDO $pdo, int $userId): ?array
                 u.id,
                 u.username,
                 u.email,
-                u.rated_movies_count,
+                (SELECT COUNT(*) FROM ratings r WHERE r.user_id = u.id) AS rated_movies_count,
                 u.created_at,
                 p.avatar_path,
                 p.display_name,
@@ -309,7 +353,7 @@ function fetch_user_profile_by_id(PDO $pdo, int $userId): ?array
                 u.id,
                 u.username,
                 u.email,
-                u.rated_movies_count,
+                (SELECT COUNT(*) FROM ratings r WHERE r.user_id = u.id) AS rated_movies_count,
                 u.created_at
             FROM users u
             WHERE u.id = ? AND u.is_active = 1
@@ -346,7 +390,7 @@ function fetch_user_profile_by_username(PDO $pdo, string $username): ?array
                 u.id,
                 u.username,
                 u.email,
-                u.rated_movies_count,
+                (SELECT COUNT(*) FROM ratings r WHERE r.user_id = u.id) AS rated_movies_count,
                 u.created_at,
                 p.avatar_path,
                 p.display_name,
@@ -370,7 +414,7 @@ function fetch_user_profile_by_username(PDO $pdo, string $username): ?array
                 u.id,
                 u.username,
                 u.email,
-                u.rated_movies_count,
+                (SELECT COUNT(*) FROM ratings r WHERE r.user_id = u.id) AS rated_movies_count,
                 u.created_at
             FROM users u
             WHERE u.username = ? AND u.is_active = 1
@@ -629,49 +673,69 @@ function process_avatar_upload(int $userId, array $file): array
             default => false,
         };
 
-        if ($srcImage !== false) {
-            $side = min($width, $height);
-            $srcX = intdiv($width - $side, 2);
-            $srcY = intdiv($height - $side, 2);
-
-            $dstSize = PROFILE_AVATAR_SIZE_PX;
-            $dstImage = imagecreatetruecolor($dstSize, $dstSize);
-            imagealphablending($dstImage, false);
-            imagesavealpha($dstImage, true);
-            $transparent = imagecolorallocatealpha($dstImage, 0, 0, 0, 127);
-            imagefilledrectangle($dstImage, 0, 0, $dstSize, $dstSize, $transparent);
-
-            imagecopyresampled($dstImage, $srcImage, 0, 0, $srcX, $srcY, $dstSize, $dstSize, $side, $side);
-
-            $useWebp = function_exists('imagewebp');
-            $ext = $useWebp ? 'webp' : ($mime === 'image/png' ? 'png' : 'jpg');
-            $filename = 'u' . $userId . '_' . $randomToken . '.' . $ext;
-            $destPath = $avatarsDir . DIRECTORY_SEPARATOR . $filename;
-
-            $saved = false;
-            if ($useWebp) {
-                $saved = @imagewebp($dstImage, $destPath, 86);
-            } elseif ($ext === 'png') {
-                $saved = @imagepng($dstImage, $destPath, 6);
-            } else {
-                $saved = @imagejpeg($dstImage, $destPath, 88);
-            }
-
-            imagedestroy($srcImage);
-            imagedestroy($dstImage);
-
-            if ($saved && is_file($destPath)) {
-                return ['ok' => true, 'path' => 'uploads/avatars/' . $filename, 'error' => ''];
-            }
+        if ($srcImage === false) {
+            return [
+                'ok' => false,
+                'path' => null,
+                'error' => 'Nie udało się bezpiecznie przetworzyć pliku obrazu. Wybierz poprawny plik JPG, PNG lub WebP.',
+            ];
         }
+
+        $side = min($width, $height);
+        $srcX = intdiv($width - $side, 2);
+        $srcY = intdiv($height - $side, 2);
+
+        $dstSize = PROFILE_AVATAR_SIZE_PX;
+        $dstImage = imagecreatetruecolor($dstSize, $dstSize);
+        imagealphablending($dstImage, false);
+        imagesavealpha($dstImage, true);
+        $transparent = imagecolorallocatealpha($dstImage, 0, 0, 0, 127);
+        imagefilledrectangle($dstImage, 0, 0, $dstSize, $dstSize, $transparent);
+
+        imagecopyresampled($dstImage, $srcImage, 0, 0, $srcX, $srcY, $dstSize, $dstSize, $side, $side);
+
+        $useWebp = function_exists('imagewebp');
+        $ext = $useWebp ? 'webp' : ($mime === 'image/png' ? 'png' : 'jpg');
+        $filename = 'u' . $userId . '_' . $randomToken . '.' . $ext;
+        $destPath = $avatarsDir . DIRECTORY_SEPARATOR . $filename;
+
+        $saved = false;
+        if ($useWebp) {
+            $saved = @imagewebp($dstImage, $destPath, 86);
+        } elseif ($ext === 'png') {
+            $saved = @imagepng($dstImage, $destPath, 6);
+        } else {
+            $saved = @imagejpeg($dstImage, $destPath, 88);
+        }
+
+        imagedestroy($srcImage);
+        imagedestroy($dstImage);
+
+        if ($saved && is_file($destPath)) {
+            return ['ok' => true, 'path' => 'uploads/avatars/' . $filename, 'error' => ''];
+        }
+
+        if (is_file($destPath)) {
+            @unlink($destPath);
+        }
+
+        return [
+            'ok' => false,
+            'path' => null,
+            'error' => 'Nie udało się bezpiecznie przetworzyć pliku obrazu. Wybierz poprawny plik JPG, PNG lub WebP.',
+        ];
     }
 
-    // Fallback gdy brak rozszerzenia GD — zapisujemy zweryfikowany obraz pod bezpieczną nazwą
+    // Fallback gdy brak rozszerzenia GD — akceptujemy wyłącznie prawdziwy plik z uploadu HTTP
+    if (!is_uploaded_file($tmpPath)) {
+        return ['ok' => false, 'path' => null, 'error' => 'Nieprawidłowe źródło pliku zdjęcia.'];
+    }
+
     $ext = $mimeToExt[$mime];
     $filename = 'u' . $userId . '_' . $randomToken . '.' . $ext;
     $destPath = $avatarsDir . DIRECTORY_SEPARATOR . $filename;
 
-    $moved = is_uploaded_file($tmpPath) ? @move_uploaded_file($tmpPath, $destPath) : @copy($tmpPath, $destPath);
+    $moved = @move_uploaded_file($tmpPath, $destPath);
     if (!$moved || !is_file($destPath)) {
         return [
             'ok' => false,
@@ -830,46 +894,53 @@ function validate_and_save_user_profile(
         }
     }
 
-    $stmt = $pdo->prepare('
-        INSERT INTO user_profiles (
-            user_id,
-            avatar_path,
-            display_name,
-            bio,
-            age,
-            location,
-            favorite_genre,
-            facebook_url,
-            instagram_url,
-            steam_url,
-            discord_handle
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE
-            avatar_path = VALUES(avatar_path),
-            display_name = VALUES(display_name),
-            bio = VALUES(bio),
-            age = VALUES(age),
-            location = VALUES(location),
-            favorite_genre = VALUES(favorite_genre),
-            facebook_url = VALUES(facebook_url),
-            instagram_url = VALUES(instagram_url),
-            steam_url = VALUES(steam_url),
-            discord_handle = VALUES(discord_handle)
-    ');
+    try {
+        $stmt = $pdo->prepare('
+            INSERT INTO user_profiles (
+                user_id,
+                avatar_path,
+                display_name,
+                bio,
+                age,
+                location,
+                favorite_genre,
+                facebook_url,
+                instagram_url,
+                steam_url,
+                discord_handle
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                avatar_path = VALUES(avatar_path),
+                display_name = VALUES(display_name),
+                bio = VALUES(bio),
+                age = VALUES(age),
+                location = VALUES(location),
+                favorite_genre = VALUES(favorite_genre),
+                facebook_url = VALUES(facebook_url),
+                instagram_url = VALUES(instagram_url),
+                steam_url = VALUES(steam_url),
+                discord_handle = VALUES(discord_handle)
+        ');
 
-    $stmt->execute([
-        $userId,
-        $newAvatarPath,
-        $displayName !== '' ? $displayName : null,
-        $bio !== '' ? $bio : null,
-        $ageValue,
-        $location !== '' ? $location : null,
-        $favoriteGenre !== '' ? $favoriteGenre : null,
-        $fbCheck['value'],
-        $igCheck['value'],
-        $steamCheck['value'],
-        $discordCheck['value'],
-    ]);
+        $stmt->execute([
+            $userId,
+            $newAvatarPath,
+            $displayName !== '' ? $displayName : null,
+            $bio !== '' ? $bio : null,
+            $ageValue,
+            $location !== '' ? $location : null,
+            $favoriteGenre !== '' ? $favoriteGenre : null,
+            $fbCheck['value'],
+            $igCheck['value'],
+            $steamCheck['value'],
+            $discordCheck['value'],
+        ]);
+    } catch (Throwable $exception) {
+        if ($uploadedNewPath !== null) {
+            delete_avatar_file($uploadedNewPath);
+        }
+        throw $exception;
+    }
 
     // Usuń stary plik awatara dopiero po udanym zapisie do bazy
     if (is_string($oldAvatarPath) && $oldAvatarPath !== '' && $oldAvatarPath !== $newAvatarPath) {

@@ -12,6 +12,18 @@ function ml_service_url(): string
 }
 
 /**
+ * Zwraca kod statusu HTTP ostatniego żądania wykonanego przez ml_http_request() (0 przy braku odpowiedzi / błędzie połączenia).
+ */
+function ml_last_http_status(?int $setStatus = null): int
+{
+    static $lastStatus = 0;
+    if ($setStatus !== null) {
+        $lastStatus = $setStatus;
+    }
+    return $lastStatus;
+}
+
+/**
  * Wysyła żądanie HTTP do lokalnego mikroserwisu ML z krótkim timeoutem (fail-safe).
  * Zwraca zdekodowaną tablicę JSON lub null w razie błędu / niedostępności serwisu.
  *
@@ -20,6 +32,7 @@ function ml_service_url(): string
  */
 function ml_http_request(string $method, string $path, ?array $jsonBody = null): ?array
 {
+    ml_last_http_status(0);
     $url = ml_service_url() . $path;
     $encodedBody = null;
     if ($jsonBody !== null) {
@@ -54,6 +67,7 @@ function ml_http_request(string $method, string $path, ?array $jsonBody = null):
 
         $body = curl_exec($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        ml_last_http_status($status);
         $curlError = curl_error($ch);
         curl_close($ch);
 
@@ -95,6 +109,7 @@ function ml_http_request(string $method, string $path, ?array $jsonBody = null):
         if (isset($headers[0]) && is_string($headers[0]) && preg_match('/\s(\d{3})\b/', $headers[0], $matches)) {
             $status = (int) $matches[1];
         }
+        ml_last_http_status($status);
 
         if (!is_string($body) || $status !== 200) {
             error_log("MovieMatch ML stream error ({$method} {$path}): HTTP {$status}");
@@ -203,6 +218,7 @@ function ml_get_group_recommendations(array $userIds, array $excludedMovieIds = 
 function ml_game_rank(int $targetMovieId, int $guessMovieId): ?array
 {
     if ($targetMovieId <= 0 || $guessMovieId <= 0) {
+        ml_last_http_status(0);
         return null;
     }
 
@@ -234,6 +250,7 @@ function ml_game_rank(int $targetMovieId, int $guessMovieId): ?array
 function ml_game_hint(int $targetMovieId, ?int $bestRank = null, array $excludeMovieIds = []): ?array
 {
     if ($targetMovieId <= 0) {
+        ml_last_http_status(0);
         return null;
     }
 

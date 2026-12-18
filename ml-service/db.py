@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Iterator
 
@@ -22,6 +23,35 @@ class UserProfileInputs:
     onboarding_movies: list[tuple[int, bool, bool | None]]
     rejected_movie_ids: list[int]
     onboarding_reaction_scores: dict[int, int] = field(default_factory=dict)
+    profile_updated_at: datetime | None = None
+
+
+@dataclass
+class StoredUserVector:
+    vector: np.ndarray | None
+    updated_at: datetime | None
+
+
+def _max_dt(current: datetime | None, candidate: datetime | None) -> datetime | None:
+    if not isinstance(candidate, datetime):
+        return current
+    if current is None:
+        return candidate
+    if (current.tzinfo is None) != (candidate.tzinfo is None):
+        return current
+    return candidate if candidate > current else current
+
+
+def _parse_vector_blob(row: dict, expected_dim: int) -> np.ndarray | None:
+    if int(row["vector_dim"]) != expected_dim:
+        return None
+    raw = row.get("vector")
+    if not raw or len(raw) != expected_dim * 4:
+        return None
+    vec = np.frombuffer(raw, dtype=np.float32).copy()
+    if vec.shape[0] != expected_dim:
+        return None
+    return vec
 
 
 def _connect() -> pymysql.Connection:
@@ -54,7 +84,8 @@ def get_connection() -> Iterator[pymysql.Connection]:
     try:
         yield conn
     finally:
-        conn.close()
+        if conn.open:
+            conn.close()
 
 
 def fetch_catalog_for_embeddings(conn: pymysql.Connection) -> tuple[list[dict], list[dict]]:
@@ -128,35 +159,52 @@ def fetch_catalog_for_embeddings(conn: pymysql.Connection) -> tuple[list[dict], 
 
 
 def fetch_user_profile_inputs(conn: pymysql.Connection, user_id: int) -> UserProfileInputs:
+    latest_updated_at: datetime | None = None
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT movie_id, rating FROM ratings WHERE user_id = %s",
+            "SELECT movie_id, rating, updated_at FROM ratings WHERE user_id = %s",
             (user_id,),
         )
-        ratings = [(int(r["movie_id"]), float(r["rating"])) for r in cur.fetchall()]
+        ratings: list[tuple[int, float]] = []
+        for r in cur.fetchall():
+            ratings.append((int(r["movie_id"]), float(r["rating"])))
+            latest_updated_at = _max_dt(latest_updated_at, r.get("updated_at"))
 
         cur.execute(
-            "SELECT genre_id FROM user_onboarding_genres WHERE user_id = %s",
+            "SELECT updated_at FROM user_onboarding_surveys WHERE user_id = %s LIMIT 1",
             (user_id,),
         )
-        survey_genre_ids = [int(r["genre_id"]) for r in cur.fetchall()]
+        survey_row = cur.fetchone()
+        if survey_row:
+            latest_updated_at = _max_dt(latest_updated_at, survey_row.get("updated_at"))
+
+        cur.execute(
+            "SELECT genre_id, created_at FROM user_onboarding_genres WHERE user_id = %s",
+            (user_id,),
+        )
+        survey_genre_ids: list[int] = []
+        for r in cur.fetchall():
+            survey_genre_ids.append(int(r["genre_id"]))
+            latest_updated_at = _max_dt(latest_updated_at, r.get("created_at"))
 
         onboarding_movies: list[tuple[int, bool, bool | None]] = []
         onboarding_reaction_scores: dict[int, int] = {}
         try:
             cur.execute(
                 """
-                SELECT movie_id, seen, liked, reaction_score
+                SELECT movie_id, seen, liked, reaction_score, created_at
                 FROM user_onboarding_movie_responses
                 WHERE user_id = %s
                 """,
                 (user_id,),
             )
             has_reaction_col = True
-        except pymysql.err.OperationalError:
+        except pymysql.err.OperationalError as exc:
+            if not (exc.args and exc.args[0] == 1054):
+                raise
             cur.execute(
                 """
-                SELECT movie_id, seen, liked
+                SELECT movie_id, seen, liked, created_at
                 FROM user_onboarding_movie_responses
                 WHERE user_id = %s
                 """,
@@ -171,6 +219,7 @@ def fetch_user_profile_inputs(conn: pymysql.Connection, user_id: int) -> UserPro
             onboarding_movies.append((mid, seen, liked))
             if has_reaction_col and r.get("reaction_score") is not None:
                 onboarding_reaction_scores[mid] = int(r["reaction_score"])
+            latest_updated_at = _max_dt(latest_updated_at, r.get("created_at"))
 
         cur.execute(
             "SELECT movie_id FROM user_rejected_movies WHERE user_id = %s",
@@ -185,6 +234,7 @@ def fetch_user_profile_inputs(conn: pymysql.Connection, user_id: int) -> UserPro
         onboarding_movies=onboarding_movies,
         rejected_movie_ids=rejected_movie_ids,
         onboarding_reaction_scores=onboarding_reaction_scores,
+        profile_updated_at=latest_updated_at,
     )
 
 
@@ -213,21 +263,44 @@ def delete_user_vector(conn: pymysql.Connection, user_id: int) -> None:
     conn.commit()
 
 
-def load_user_vector(conn: pymysql.Connection, user_id: int, expected_dim: int) -> np.ndarray | None:
+def delete_user_vectors_batch(conn: pymysql.Connection, user_ids: list[int]) -> None:
+    """Wsadowo usuwa osierocone/nieaktualne wektory użytkowników jednym zapytaniem IN."""
+    unique_ids: list[int] = list(dict.fromkeys(int(uid) for uid in user_ids if int(uid) > 0))
+    if not unique_ids:
+        return
+    placeholders = ", ".join(["%s"] * len(unique_ids))
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT vector, vector_dim FROM user_vectors WHERE user_id = %s LIMIT 1",
+            f"DELETE FROM user_vectors WHERE user_id IN ({placeholders})",
+            unique_ids,
+        )
+    conn.commit()
+
+
+def load_user_vector_with_meta(
+    conn: pymysql.Connection,
+    user_id: int,
+    expected_dim: int,
+) -> StoredUserVector | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT vector, vector_dim, updated_at FROM user_vectors WHERE user_id = %s LIMIT 1",
             (user_id,),
         )
         row = cur.fetchone()
     if not row:
         return None
-    if int(row["vector_dim"]) != expected_dim:
-        return None
-    vec = np.frombuffer(row["vector"], dtype=np.float32).copy()
-    if vec.shape[0] != expected_dim:
-        return None
-    return vec
+    vec = _parse_vector_blob(row, expected_dim)
+    updated_at = row.get("updated_at")
+    return StoredUserVector(
+        vector=vec,
+        updated_at=updated_at if isinstance(updated_at, datetime) else None,
+    )
+
+
+def load_user_vector(conn: pymysql.Connection, user_id: int, expected_dim: int) -> np.ndarray | None:
+    stored = load_user_vector_with_meta(conn, user_id, expected_dim=expected_dim)
+    return stored.vector if stored is not None else None
 
 
 def fetch_users_profile_inputs_batch(
@@ -235,7 +308,7 @@ def fetch_users_profile_inputs_batch(
     user_ids: list[int],
 ) -> dict[int, UserProfileInputs]:
     """
-    Wsadowo pobiera dane wejściowe profili dla całej grupy (4 zapytania IN zamiast 4*K — brak N+1).
+    Wsadowo pobiera dane wejściowe profili dla całej grupy (zapytania IN zamiast zapytań N+1).
     Zwraca mapę user_id -> UserProfileInputs dla każdego przekazanego ID.
     """
     unique_ids: list[int] = list(dict.fromkeys(int(uid) for uid in user_ids if int(uid) > 0))
@@ -255,33 +328,50 @@ def fetch_users_profile_inputs_batch(
     placeholders = ", ".join(["%s"] * len(unique_ids))
     with conn.cursor() as cur:
         cur.execute(
-            f"SELECT user_id, movie_id, rating FROM ratings WHERE user_id IN ({placeholders})",
+            f"SELECT user_id, movie_id, rating, updated_at FROM ratings WHERE user_id IN ({placeholders})",
             unique_ids,
         )
         for r in cur.fetchall():
-            result[int(r["user_id"])].ratings.append((int(r["movie_id"]), float(r["rating"])))
+            uid = int(r["user_id"])
+            entry = result[uid]
+            entry.ratings.append((int(r["movie_id"]), float(r["rating"])))
+            entry.profile_updated_at = _max_dt(entry.profile_updated_at, r.get("updated_at"))
 
         cur.execute(
-            f"SELECT user_id, genre_id FROM user_onboarding_genres WHERE user_id IN ({placeholders})",
+            f"SELECT user_id, updated_at FROM user_onboarding_surveys WHERE user_id IN ({placeholders})",
             unique_ids,
         )
         for r in cur.fetchall():
-            result[int(r["user_id"])].survey_genre_ids.append(int(r["genre_id"]))
+            uid = int(r["user_id"])
+            entry = result[uid]
+            entry.profile_updated_at = _max_dt(entry.profile_updated_at, r.get("updated_at"))
+
+        cur.execute(
+            f"SELECT user_id, genre_id, created_at FROM user_onboarding_genres WHERE user_id IN ({placeholders})",
+            unique_ids,
+        )
+        for r in cur.fetchall():
+            uid = int(r["user_id"])
+            entry = result[uid]
+            entry.survey_genre_ids.append(int(r["genre_id"]))
+            entry.profile_updated_at = _max_dt(entry.profile_updated_at, r.get("created_at"))
 
         try:
             cur.execute(
                 f"""
-                SELECT user_id, movie_id, seen, liked, reaction_score
+                SELECT user_id, movie_id, seen, liked, reaction_score, created_at
                 FROM user_onboarding_movie_responses
                 WHERE user_id IN ({placeholders})
                 """,
                 unique_ids,
             )
             has_reaction_col = True
-        except pymysql.err.OperationalError:
+        except pymysql.err.OperationalError as exc:
+            if not (exc.args and exc.args[0] == 1054):
+                raise
             cur.execute(
                 f"""
-                SELECT user_id, movie_id, seen, liked
+                SELECT user_id, movie_id, seen, liked, created_at
                 FROM user_onboarding_movie_responses
                 WHERE user_id IN ({placeholders})
                 """,
@@ -294,9 +384,11 @@ def fetch_users_profile_inputs_batch(
             mid = int(r["movie_id"])
             seen = bool(r["seen"])
             liked = None if r["liked"] is None else bool(r["liked"])
-            result[uid].onboarding_movies.append((mid, seen, liked))
+            entry = result[uid]
+            entry.onboarding_movies.append((mid, seen, liked))
             if has_reaction_col and r.get("reaction_score") is not None:
-                result[uid].onboarding_reaction_scores[mid] = int(r["reaction_score"])
+                entry.onboarding_reaction_scores[mid] = int(r["reaction_score"])
+            entry.profile_updated_at = _max_dt(entry.profile_updated_at, r.get("created_at"))
 
         cur.execute(
             f"SELECT user_id, movie_id FROM user_rejected_movies WHERE user_id IN ({placeholders})",
@@ -308,32 +400,47 @@ def fetch_users_profile_inputs_batch(
     return result
 
 
+def load_user_vectors_with_meta_batch(
+    conn: pymysql.Connection,
+    user_ids: list[int],
+    expected_dim: int,
+) -> dict[int, StoredUserVector]:
+    """Wsadowo wczytuje zapisane wektory i ich znaczniki czasu jednym zapytaniem IN."""
+    unique_ids: list[int] = list(dict.fromkeys(int(uid) for uid in user_ids if int(uid) > 0))
+    if not unique_ids:
+        return {}
+
+    placeholders = ", ".join(["%s"] * len(unique_ids))
+    stored_map: dict[int, StoredUserVector] = {}
+    with conn.cursor() as cur:
+        cur.execute(
+            f"SELECT user_id, vector, vector_dim, updated_at FROM user_vectors WHERE user_id IN ({placeholders})",
+            unique_ids,
+        )
+        for row in cur.fetchall():
+            uid = int(row["user_id"])
+            vec = _parse_vector_blob(row, expected_dim)
+            updated_at = row.get("updated_at")
+            stored_map[uid] = StoredUserVector(
+                vector=vec,
+                updated_at=updated_at if isinstance(updated_at, datetime) else None,
+            )
+
+    return stored_map
+
+
 def load_user_vectors_batch(
     conn: pymysql.Connection,
     user_ids: list[int],
     expected_dim: int,
 ) -> dict[int, np.ndarray]:
     """Wsadowo wczytuje zapisane wektory użytkowników jednym zapytaniem IN."""
-    unique_ids: list[int] = list(dict.fromkeys(int(uid) for uid in user_ids if int(uid) > 0))
-    if not unique_ids:
-        return {}
-
-    placeholders = ", ".join(["%s"] * len(unique_ids))
-    vectors: dict[int, np.ndarray] = {}
-    with conn.cursor() as cur:
-        cur.execute(
-            f"SELECT user_id, vector, vector_dim FROM user_vectors WHERE user_id IN ({placeholders})",
-            unique_ids,
-        )
-        for row in cur.fetchall():
-            if int(row["vector_dim"]) != expected_dim:
-                continue
-            vec = np.frombuffer(row["vector"], dtype=np.float32).copy()
-            if vec.shape[0] != expected_dim:
-                continue
-            vectors[int(row["user_id"])] = vec
-
-    return vectors
+    stored_map = load_user_vectors_with_meta_batch(conn, user_ids, expected_dim=expected_dim)
+    return {
+        uid: stored.vector
+        for uid, stored in stored_map.items()
+        if stored.vector is not None
+    }
 
 
 def save_user_vectors_batch(

@@ -181,7 +181,15 @@
   closeBtn?.addEventListener("click", closeDialog);
 
   dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) {
+    if (event.target !== dialog) return;
+    if (event.clientX === 0 && event.clientY === 0) return;
+    const rect = dialog.getBoundingClientRect();
+    const isOutside =
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom;
+    if (isOutside) {
       closeDialog();
     }
   });
@@ -255,9 +263,17 @@
         : ratingFormat.format(savedNumeric);
 
       updateCardsAfterSave(activeMovieId, savedNumeric, formatted);
-      document.dispatchEvent(new CustomEvent("moviematch:rating-saved", {
-        detail: { movieId: Number(activeMovieId), rating: savedNumeric, formatted },
-      }));
+      document.dispatchEvent(
+        new CustomEvent("moviematch:rating-saved", {
+          bubbles: true,
+          detail: {
+            movieId: Number(activeMovieId),
+            rating: savedNumeric,
+            formatted,
+            formattedRating: formatted,
+          },
+        }),
+      );
       saveRequest = null;
       setBusy(false);
       closeDialog();

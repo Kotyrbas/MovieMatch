@@ -68,7 +68,7 @@
       driftFreq: 0.45 + Math.random() * 0.75,
       phase: Math.random() * Math.PI * 2,
       alpha: 0.22 + depth * 0.52,
-      tint: Math.random() < 0.28 ? "229, 217, 255" : "245, 245, 250",
+      accent: Math.random() < 0.28,
     };
   }
 
@@ -125,6 +125,10 @@
 
     ctx.clearRect(0, 0, width, height);
 
+    const isLightTheme = document.documentElement?.dataset?.theme === "light";
+    const primaryRgb = isLightTheme ? "96, 118, 168" : "245, 245, 250";
+    const accentRgb = isLightTheme ? "108, 71, 224" : "229, 217, 255";
+
     for (let i = 0; i < flakes.length; i++) {
       const f = flakes[i];
       f.y += f.speedY * dt;
@@ -139,7 +143,7 @@
 
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${f.tint}, ${f.alpha})`;
+      ctx.fillStyle = `rgba(${f.accent ? accentRgb : primaryRgb}, ${f.alpha})`;
       ctx.fill();
     }
 
@@ -192,7 +196,7 @@
 
   window.addEventListener("moviematch:browser-settings-changed", (event) => {
     const disabled = Boolean(event?.detail?.disableEffects);
-    enabled = !disabled;
+    enabled = disabled ? false : readInitialEnabled();
     updateToggleUI();
     if (enabled) startSnow();
     else stopSnow();

@@ -14,6 +14,7 @@ const ratingSave = document.querySelector("#rating-save");
 const ratingCancel = document.querySelector("#rating-cancel");
 const ratingClose = document.querySelector("#rating-close");
 const ratingReviewInput = document.querySelector("#rating-review-text");
+const ratingReviewCharCount = document.querySelector("#rating-review-char-count");
 const movieReviewBox = document.querySelector("#movie-review-box");
 const movieReviewValue = document.querySelector("#movie-review-value");
 const ratingFormat = new Intl.NumberFormat(
@@ -28,7 +29,14 @@ if (movieRatingAction && ratingDialog && ratingForm) {
   if (!Number.isFinite(savedRating) || savedRating < 1 || savedRating > 10) {
     savedRating = null;
   }
+  let savedReview = ratingReviewInput ? ratingReviewInput.value : "";
   let saveRequest = null;
+
+  function updateReviewCharCount() {
+    if (!ratingReviewCharCount || !ratingReviewInput) return;
+    const maxLen = ratingReviewInput.maxLength > 0 ? ratingReviewInput.maxLength : 2000;
+    ratingReviewCharCount.textContent = `${ratingReviewInput.value.length} / ${maxLen}`;
+  }
 
   function showSavedRating(value, reviewText) {
     savedRating = value;
@@ -36,11 +44,15 @@ if (movieRatingAction && ratingDialog && ratingForm) {
     movieRating.hidden = value == null;
     movieRatingValue.textContent = value == null ? "" : `${ratingFormat.format(value)} / 10`;
     movieRatingAction.textContent = value == null ? tr("Oceń film", "Rate movie") : tr("Edytuj ocenę", "Edit rating");
-    if (movieReviewBox && movieReviewValue && reviewText !== undefined) {
+    if (reviewText !== undefined) {
       const clean = typeof reviewText === "string" ? reviewText.trim() : "";
-      movieReviewValue.textContent = clean;
-      movieReviewBox.hidden = clean === "";
+      savedReview = clean;
+      if (movieReviewBox && movieReviewValue) {
+        movieReviewValue.textContent = clean;
+        movieReviewBox.hidden = clean === "";
+      }
       if (ratingReviewInput) ratingReviewInput.value = clean;
+      updateReviewCharCount();
     }
   }
 
@@ -50,6 +62,15 @@ if (movieRatingAction && ratingDialog && ratingForm) {
     if (tone === "error") movieRatingHint.classList.add("text-error");
     else if (tone === "match") movieRatingHint.classList.add("text-match");
     else movieRatingHint.classList.add("text-muted");
+  }
+
+  function setRatingStatus(message, tone = "muted") {
+    if (!ratingStatus) return;
+    ratingStatus.textContent = message;
+    ratingStatus.classList.remove("text-muted", "text-error", "text-match");
+    if (tone === "error") ratingStatus.classList.add("text-error");
+    else if (tone === "match") ratingStatus.classList.add("text-match");
+    else ratingStatus.classList.add("text-muted");
   }
 
   function syncRatingRange(value) {
@@ -90,13 +111,14 @@ if (movieRatingAction && ratingDialog && ratingForm) {
   function setRatingDraft(value) {
     syncRatingRange(value);
     ratingNumber.value = ratingFormat.format(value);
-    ratingStatus.textContent = "";
+    setRatingStatus("");
     showRatingError("");
   }
 
   function setRatingBusy(busy) {
     ratingNumber.disabled = busy;
     ratingRange.disabled = busy;
+    if (ratingReviewInput) ratingReviewInput.disabled = busy;
     ratingSave.disabled = busy;
   }
 
@@ -112,14 +134,25 @@ if (movieRatingAction && ratingDialog && ratingForm) {
     ratingMovieTitle.textContent = movieRatingAction.dataset.movieTitle || "";
     setRatingBusy(false);
     setRatingDraft(savedRating ?? 5.5);
+    if (ratingReviewInput) {
+      ratingReviewInput.value = savedReview;
+      updateReviewCharCount();
+    }
     ratingDialog.showModal();
     ratingNumber.select();
   });
 
   ratingNumber.addEventListener("input", () => {
-    ratingStatus.textContent = "";
+    setRatingStatus("");
     validateRating();
   });
+
+  if (ratingReviewInput) {
+    ratingReviewInput.addEventListener("input", () => {
+      setRatingStatus("");
+      updateReviewCharCount();
+    });
+  }
 
   ratingNumber.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -148,7 +181,7 @@ if (movieRatingAction && ratingDialog && ratingForm) {
     saveRequest = request;
     ratingCancel.focus();
     setRatingBusy(true);
-    ratingStatus.textContent = tr("Zapisywanie oceny…", "Saving rating…");
+    setRatingStatus(tr("Zapisywanie oceny…", "Saving rating…"), "muted");
 
     try {
       const response = await fetch(ratingForm.getAttribute("action") || "rate_movie.php", {
@@ -176,7 +209,11 @@ if (movieRatingAction && ratingDialog && ratingForm) {
       }
 
       const confirmedRating = Number(data.rating);
-      showSavedRating(Number.isFinite(confirmedRating) ? confirmedRating : value, data.review_text ?? (ratingReviewInput ? ratingReviewInput.value : undefined));
+      const nextReview = Object.prototype.hasOwnProperty.call(data, "review_text")
+        ? (data.review_text ?? "")
+        : (ratingReviewInput ? ratingReviewInput.value : undefined);
+      showSavedRating(Number.isFinite(confirmedRating) ? confirmedRating : value, nextReview);
+      setRatingStatus("", "match");
       setHint(data.message || tr("Zapisano ocenę.", "Rating saved."), "match");
       saveRequest = null;
       closeRatingDialog();
@@ -184,10 +221,12 @@ if (movieRatingAction && ratingDialog && ratingForm) {
       if (request.signal.aborted) return;
       saveRequest = null;
       setRatingBusy(false);
-      ratingStatus.textContent =
+      setRatingStatus(
         error instanceof Error && error.message
           ? error.message
-          : tr("Nie udało się zapisać oceny. Spróbuj ponownie.", "Could not save rating. Please try again.");
+          : tr("Nie udało się zapisać oceny. Spróbuj ponownie.", "Could not save rating. Please try again."),
+        "error",
+      );
       ratingSave.focus();
     }
   });

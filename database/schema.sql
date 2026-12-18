@@ -1,8 +1,8 @@
 -- MovieMatch — Kompletny schemat bazy danych (Sprint 3)
--- Kompatybilny z MariaDB 10.4+ oraz MySQL 8.0+ (UTF-8 / utf8mb4, InnoDB).
+-- Wymaga MariaDB 10.6+ (UTF-8 / utf8mb4, InnoDB; migracje używają składni MariaDB IF NOT EXISTS).
 --
 -- Uruchomienie w terminalu:
---   mysql -u root -p < database/schema.sql
+--   mariadb -u root -p < database/schema.sql
 -- (lub import tego pliku w phpMyAdmin)
 
 CREATE DATABASE IF NOT EXISTS moviematch
@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
     username VARCHAR(50) NOT NULL,
     email VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
+    session_version INT UNSIGNED NOT NULL DEFAULT 1,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     email_verified_at DATETIME DEFAULT NULL,
     email_verification_code_hash VARCHAR(255) DEFAULT NULL,
@@ -226,7 +227,7 @@ CREATE TABLE IF NOT EXISTS watch_groups (
     name VARCHAR(80) NOT NULL,
     invite_code VARCHAR(16) NOT NULL,
     is_temporary TINYINT(1) NOT NULL DEFAULT 0,
-    created_by INT NOT NULL,
+    created_by INT DEFAULT NULL,
     current_movie_id INT DEFAULT NULL,
     current_match_percent TINYINT UNSIGNED DEFAULT NULL,
     current_match_reason VARCHAR(255) DEFAULT NULL,
@@ -240,7 +241,7 @@ CREATE TABLE IF NOT EXISTS watch_groups (
     UNIQUE KEY uq_watch_groups_invite_code (invite_code),
     INDEX idx_watch_groups_activity (is_temporary, last_activity_at),
     INDEX idx_watch_groups_creator (created_by),
-    CONSTRAINT fk_wg_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_wg_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_wg_current_movie FOREIGN KEY (current_movie_id) REFERENCES movies(id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_wg_picked_by FOREIGN KEY (current_movie_picked_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

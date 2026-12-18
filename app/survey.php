@@ -100,7 +100,20 @@ try {
             save_onboarding_survey($pdo, $user['id'], $selectedGenreIds, $parsedMovieResponses);
 
             // Fail-safe przeliczenie wektora użytkownika po COMMIT transakcji SQL
-            ml_recompute_user($user['id']);
+            $mlRecomputed = false;
+            try {
+                $mlRecomputed = ml_recompute_user($user['id']);
+            } catch (Throwable $mlException) {
+                error_log('MovieMatch survey.php ML recompute error: ' . $mlException->getMessage());
+            }
+            if (!$mlRecomputed) {
+                try {
+                    $invalidateStmt = $pdo->prepare('DELETE FROM user_vectors WHERE user_id = ?');
+                    $invalidateStmt->execute([$user['id']]);
+                } catch (PDOException $invalidateException) {
+                    error_log('MovieMatch survey.php user_vectors invalidate error: ' . $invalidateException->getMessage());
+                }
+            }
 
             $redirectAfterSurvey = isset($_SESSION['onboarding_next']) && is_string($_SESSION['onboarding_next'])
                 ? safe_redirect_target($_SESSION['onboarding_next'], 'index.php')
@@ -144,6 +157,9 @@ $selectedCount = count($selectedGenreIds);
 $statusClass = $statusTone === 'error' ? 'text-error' : 'text-muted';
 
 $pageTitle = tr('Twoje preferencje filmowe — MovieMatch', 'Your movie preferences — MovieMatch');
+$authExtraScripts = ($dbError && $genres === [])
+    ? []
+    : ['js/movie-posters.js', 'js/survey-movie-options.js', 'js/survey.js'];
 require __DIR__ . '/templates/auth_header.php';
 ?>
     <?php if ($dbError && $genres === []): ?>
@@ -218,9 +234,6 @@ require __DIR__ . '/templates/auth_header.php';
           <button type="submit" class="text-sm text-muted underline underline-offset-4 hover:text-accent"><?= e(tr('Wyloguj się i dokończ później', 'Sign out and finish later')) ?></button>
         </form>
       </div>
-      <script src="js/movie-posters.js" defer></script>
-      <script src="js/survey-movie-options.js" defer></script>
-      <script src="js/survey.js" defer></script>
     <?php endif; ?>
 <?php
 require __DIR__ . '/templates/auth_footer.php';
