@@ -760,10 +760,10 @@ function build_daily_game_state_payload(
         $mid = (int) $raw['movie_id'];
         $card = $cardsMap[$mid] ?? [
             'id' => $mid,
-            'title' => 'Film #' . $mid,
+            'title' => tr('Film niedostępny', 'Movie unavailable'),
             'release_year' => null,
             'poster' => null,
-            'details_url' => 'movie.php?id=' . $mid,
+            'details_url' => null,
         ];
         return [
             'movie_id' => $mid,

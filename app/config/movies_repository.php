@@ -1542,12 +1542,8 @@ function fetch_recommendations_for_user(PDO $pdo, int $userId, int $limit = 36):
 
     $limit = max(1, min(50, $limit));
     $mlItems = ml_get_user_recommendations($userId, $limit);
-    if ($mlItems === null) {
+    if ($mlItems === null || $mlItems === []) {
         return fetch_fallback_sql_recommendations($pdo, $userId, $limit);
-    }
-
-    if ($mlItems === []) {
-        return [];
     }
 
     $orderedIds = [];
@@ -1582,6 +1578,20 @@ function fetch_recommendations_for_user(PDO $pdo, int $userId, int $limit = 36):
             : null;
 
         $results[] = format_recommendation_payload($summaries[$movieId], $matchPercent, $reason);
+        if (count($results) >= $limit) {
+            return $results;
+        }
+    }
+
+    // Po zmianie katalogu część wyników ML może już nie istnieć. Zachowaj kolejność ML.
+    foreach (fetch_fallback_sql_recommendations($pdo, $userId, $limit) as $movie) {
+        if (isset($seenIds[$movie['id']])) {
+            continue;
+        }
+        $results[] = $movie;
+        if (count($results) >= $limit) {
+            break;
+        }
     }
 
     return $results;

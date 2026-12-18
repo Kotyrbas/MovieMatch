@@ -88,7 +88,7 @@ require __DIR__ . '/templates/header.php';
         <p id="recommendations-count" class="text-sm text-muted"></p>
         <div class="flex flex-wrap items-center gap-2">
           <button id="recommendations-collapse" type="button" class="action min-h-11 px-4 text-sm text-focus hover:bg-raised" hidden><?= e(tr('Zwiń listę', 'Collapse list')) ?></button>
-          <button id="recommendations-more" type="button" class="action action-outline min-h-11 px-5 text-sm sm:text-base" hidden><?= e(tr('Pokaż więcej polecanych', 'Show more recommendations')) ?></button>
+          <button id="recommendations-load-more" type="button" class="action action-outline min-h-11 px-5 text-sm sm:text-base" hidden><?= e(tr('Pokaż więcej polecanych', 'Show more recommendations')) ?></button>
         </div>
       </div>
 

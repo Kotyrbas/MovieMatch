@@ -15,6 +15,7 @@ $activeSeasonalEvent = get_active_seasonal_event();
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101116">
   <title><?= e($pageTitle) ?></title>
+  <link rel="icon" type="image/svg+xml" href="<?= e(asset_url('assets/favicon.svg')) ?>">
   <script src="<?= e(asset_url('js/browser-settings-init.js')) ?>"></script>
   <script src="<?= e(asset_url('js/i18n.js')) ?>"></script>
   <link rel="stylesheet" href="<?= e(asset_url('css/output.css')) ?>">

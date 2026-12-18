@@ -40,6 +40,8 @@
   const errorEl = document.querySelector("#group-room-error");
 
   const movieCard = document.querySelector("#group-movie-card");
+  const matchControls = document.querySelector("#group-match-controls");
+  const matchWaiting = document.querySelector("#group-match-waiting");
   const movieEmpty = document.querySelector("#group-movie-empty");
   const movieEmptyTitle = document.querySelector("#group-movie-empty-title");
   const movieEmptyDesc = document.querySelector("#group-movie-empty-desc");
@@ -596,9 +598,7 @@
     renderMembers(state);
     renderRequestsAndFriends(state);
 
-    if (isBusy) {
-      setMatchButtonsDisabled(true);
-    }
+    syncMatchControls();
     if (isActionBusy) {
       setGroupActionControlsDisabled(true);
     }
@@ -633,6 +633,7 @@
   function handleSessionExpired(loginUrl) {
     if (sessionExpired) return;
     sessionExpired = true;
+    syncMatchControls();
     stopPolling();
 
     const targetUrl =
@@ -663,10 +664,10 @@
     setError("Twoja sesja wygasła. Zaloguj się ponownie, aby wznowić synchronizację pokoju.");
   }
 
-  function setMatchButtonsDisabled(disabled) {
-    for (const btn of root.querySelectorAll("[data-group-match-form] button[type='submit'], [data-group-match-action]")) {
-      btn.disabled = disabled;
-    }
+  function syncMatchControls() {
+    const waiting = (currentState?.members?.length ?? 0) < 2;
+    if (matchWaiting) matchWaiting.hidden = !waiting;
+    if (matchControls) matchControls.disabled = waiting || isBusy || sessionExpired;
   }
 
   function setGroupActionControlsDisabled(disabled) {
@@ -684,9 +685,9 @@
   }
 
   async function postGroupMatch(mode, movieId = null) {
-    if (isBusy || sessionExpired) return;
+    if (isBusy || sessionExpired || matchControls?.disabled) return;
     isBusy = true;
-    setMatchButtonsDisabled(true);
+    syncMatchControls();
 
     const formData = new FormData();
     formData.set("csrf_token", csrfToken);
@@ -722,7 +723,7 @@
       setError(tr("Błąd połączenia podczas dobierania filmów.", "Connection error while matching movies."));
     } finally {
       isBusy = false;
-      setMatchButtonsDisabled(false);
+      syncMatchControls();
     }
   }
 
@@ -774,7 +775,8 @@
   for (const form of root.querySelectorAll("[data-group-match-form]")) {
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      const mode = form.getAttribute("data-group-match-form") || "next";
+      const mode = form.getAttribute("data-group-match-form");
+      if (!mode) return;
       postGroupMatch(mode);
     });
   }

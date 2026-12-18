@@ -53,8 +53,7 @@ if (!verify_csrf($csrfToken)) {
     exit;
 }
 
-$rawMode = isset($payload['mode']) && is_string($payload['mode']) ? trim($payload['mode']) : 'next';
-$mode = in_array($rawMode, ['match', 'next', 'random', 'reset', 'dismiss_one'], true) ? $rawMode : 'next';
+$mode = is_string($payload['mode'] ?? null) ? trim($payload['mode']) : '';
 $rawDismissMovieId = $payload['movie_id'] ?? null;
 $dismissMovieId = null;
 if (is_int($rawDismissMovieId)) {

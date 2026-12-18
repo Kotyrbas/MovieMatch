@@ -62,20 +62,29 @@ def _score_to_match_percent(final_score: float) -> int:
 
 
 class MovieRecommender:
-    def __init__(self, embeddings_path: Path) -> None:
+    def __init__(self, embeddings_path: Path, catalog_ids: list[int] | None = None) -> None:
         if not embeddings_path.is_file():
             raise FileNotFoundError(
                 f"Brak pliku wektorów: {embeddings_path}. Uruchom najpierw: python build_embeddings.py"
             )
 
-        data = np.load(embeddings_path, allow_pickle=False)
-        self.movie_matrix: np.ndarray = np.ascontiguousarray(data["vectors"], dtype=np.float32)
-        self.movie_ids: np.ndarray = data["movie_ids"].astype(np.int32)
-        self.norm_quality: np.ndarray = data["norm_quality"].astype(np.float32)
-        self.genre_ids: np.ndarray = data["genre_ids"].astype(np.int32)
-        self.genre_names: list[str] = [str(g) for g in data["genre_names"]]
-        self.genre_vectors: np.ndarray = data["genre_vectors"].astype(np.float32)
-        self.movie_genre_mask: np.ndarray = data["movie_genre_mask"].astype(np.uint8)
+        with np.load(embeddings_path, allow_pickle=False) as data:
+            self.movie_matrix = np.ascontiguousarray(data["vectors"], dtype=np.float32)
+            self.movie_ids = data["movie_ids"].astype(np.int32)
+            self.norm_quality = data["norm_quality"].astype(np.float32)
+            self.genre_ids = data["genre_ids"].astype(np.int32)
+            self.genre_names = [str(g) for g in data["genre_names"]]
+            self.genre_vectors = data["genre_vectors"].astype(np.float32)
+            self.movie_genre_mask = data["movie_genre_mask"].astype(np.uint8)
+
+        # Ten sam wybór wierszy dla rankingu, rekomendacji i gry. Gatunki mają osobny indeks.
+        if catalog_ids is not None:
+            keep = np.isin(self.movie_ids, catalog_ids)
+            if not keep.all():
+                self.movie_matrix = self.movie_matrix[keep]
+                self.movie_ids = self.movie_ids[keep]
+                self.norm_quality = self.norm_quality[keep]
+                self.movie_genre_mask = self.movie_genre_mask[keep]
 
         self.num_movies, self.vector_dim = self.movie_matrix.shape
         self.id_to_idx: dict[int, int] = {int(mid): idx for idx, mid in enumerate(self.movie_ids)}

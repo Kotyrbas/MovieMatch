@@ -43,7 +43,7 @@
   const resetHeaderBtn = document.querySelector("#recommendations-reset-header");
   const footer = document.querySelector("#recommendations-footer");
   const countEl = document.querySelector("#recommendations-count");
-  const moreBtn = document.querySelector("#recommendations-more");
+  const moreBtn = document.querySelector("#recommendations-load-more");
   const collapseBtn = document.querySelector("#recommendations-collapse");
   const undoBar = document.querySelector("#recommendation-undo");
   const undoText = document.querySelector("#recommendation-undo-text");

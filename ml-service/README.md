@@ -26,6 +26,12 @@ python3 -m venv .venv
 ```
 
 ### 2. Dostarczenie pliku `data/embeddings.npz`
+Przy starcie usługa pobiera `movies.id` z MariaDB. Rekomendacje i gra korzystają z tych wierszy pliku, których identyfikatory są w katalogu. Podpięta baza musi używać tego samego przypisania identyfikatorów do filmów co plik. Dla `seed_sample.sql` i pełnego indeksu zespołu pole `movies_loaded` w `GET /ml/health` powinno wynosić 30.
+
+Po wymianie katalogu lub pliku wektorów uruchom usługę ponownie. Jeśli podczas startu MariaDB nie odpowiada, usługa zapisuje ostrzeżenie i wczytuje indeks z pliku. Po odzyskaniu połączenia uruchom ją ponownie, żeby przefiltrować indeks. PHP sprawdza dostępność podpowiedzi przed jej naliczeniem i uzupełnia niepełne listy rekomendacji z bazy.
+
+Testy zgodności indeksu z katalogiem uruchom z katalogu `ml-service` poleceniem `python -m unittest test_catalog`. Używają tymczasowego pliku z czterema filmami i wymagają tylko NumPy.
+
 * **Szybka opcja (bez instalowania PyTorcha na serwerze):** wgraj gotowy plik `embeddings.npz` do `ml-service/data/embeddings.npz` (np. przez `scp`).
 * **Opcja pełna (wygenerowanie bezpośrednio na serwerze po dodaniu nowych filmów):**
   ```bash

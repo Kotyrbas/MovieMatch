@@ -6,12 +6,12 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
 
 start_session();
-$user = require_login('my_reviews.php', false, tr('Zaloguj się, aby zobaczyć i edytować swoje recenzje.', 'Log in to view and edit your reviews.'));
-
 $allowedSorts = ['date_desc', 'date_asc', 'rating_desc', 'rating_asc'];
 $rawSort = isset($_GET['sort']) && is_string($_GET['sort']) ? trim($_GET['sort']) : 'date_desc';
 $sort = in_array($rawSort, $allowedSorts, true) ? $rawSort : 'date_desc';
 $onlyWithText = isset($_GET['with_text']) && $_GET['with_text'] === '1';
+$nextUrl = 'my_reviews.php?sort=' . $sort . ($onlyWithText ? '&with_text=1' : '');
+$user = require_login($nextUrl, false, tr('Zaloguj się, aby zobaczyć i edytować swoje recenzje.', 'Log in to view and edit your reviews.'));
 
 $reviews = [];
 $loadError = null;

@@ -102,6 +102,7 @@ track_user_activity_cookie(
     <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
   <?php endif; ?>
   <title><?= e($pageTitle) ?></title>
+  <link rel="icon" type="image/svg+xml" href="<?= e(asset_url('assets/favicon.svg')) ?>">
   <script src="<?= e(asset_url('js/browser-settings-init.js')) ?>"></script>
   <script src="<?= e(asset_url('js/i18n.js')) ?>"></script>
   <link rel="stylesheet" href="<?= e(asset_url('css/output.css')) ?>">
@@ -133,7 +134,7 @@ track_user_activity_cookie(
           <svg class="brand-icon" aria-hidden="true"><use href="#icon-play"/></svg>
           <?= render_brand_event_accessory($activeSeasonalEvent) ?>
         </span>
-        MovieMatch
+        <span class="brand-name">MovieMatch</span>
       </a>
     </div>
 
