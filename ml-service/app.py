@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Literal
 
 import numpy as np
@@ -19,12 +20,15 @@ from pydantic import BaseModel, Field
 
 from config import settings
 from db import (
+    StoredUserVector,
+    UserProfileInputs,
     delete_user_vector,
+    delete_user_vectors_batch,
     fetch_user_profile_inputs,
     fetch_users_profile_inputs_batch,
     get_connection,
-    load_user_vector,
-    load_user_vectors_batch,
+    load_user_vector_with_meta,
+    load_user_vectors_with_meta_batch,
     save_user_vector,
     save_user_vectors_batch,
 )
@@ -150,6 +154,59 @@ def recompute_user_vector(user_id: int) -> dict:
     }
 
 
+def _safe_rollback(conn: pymysql.Connection) -> None:
+    if conn.open:
+        try:
+            conn.rollback()
+        except pymysql.MySQLError:
+            pass
+
+
+def _is_vector_cache_fresh(
+    stored: StoredUserVector | None,
+    computed_vec: np.ndarray,
+    profile_updated_at: datetime | None,
+) -> bool:
+    if stored is None or stored.vector is None:
+        return False
+    if stored.vector.shape != computed_vec.shape:
+        return False
+    if not bool(np.allclose(stored.vector, computed_vec, rtol=1e-4, atol=1e-5)):
+        return False
+    if (
+        profile_updated_at is not None
+        and stored.updated_at is not None
+        and (stored.updated_at.tzinfo is None) == (profile_updated_at.tzinfo is None)
+        and stored.updated_at < profile_updated_at
+    ):
+        return False
+    return True
+
+
+def _resolve_user_vector(
+    rec: MovieRecommender,
+    inputs: UserProfileInputs,
+    stored: StoredUserVector | None,
+) -> tuple[np.ndarray | None, str, bool, bool]:
+    """
+    Zwraca (user_vec, source, needs_save, needs_delete).
+    Przelicza aktualny wektor w pamięci (<0.1 ms) z bieżących ocen/ankiety,
+    eliminując permanentne rozjazdy i osierocone wiersze w user_vectors.
+    Zapis/usunięcie w bazie następuje tylko wtedy, gdy cache odbiega od stanu bieżącego.
+    """
+    computed_vec, source = rec.compute_user_vector(
+        ratings=inputs.ratings,
+        survey_genre_ids=inputs.survey_genre_ids,
+        onboarding_movies=inputs.onboarding_movies,
+        onboarding_reaction_scores=inputs.onboarding_reaction_scores,
+    )
+    if computed_vec is None:
+        return None, "popular", False, stored is not None
+
+    is_fresh = _is_vector_cache_fresh(stored, computed_vec, inputs.profile_updated_at)
+    return computed_vec, source, not is_fresh, False
+
+
 @app.get("/ml/users/{user_id}/recommend")
 def recommend_for_user(
     user_id: int,
@@ -161,25 +218,21 @@ def recommend_for_user(
     rec = get_recommender()
     with get_connection() as conn:
         inputs = fetch_user_profile_inputs(conn, user_id)
+        stored = load_user_vector_with_meta(conn, user_id, expected_dim=rec.vector_dim)
+        user_vec, source, needs_save, needs_delete = _resolve_user_vector(rec, inputs, stored)
 
-        # Określ źródło profilu i pobierz zapisany wektor (lub policz i zapisz, jeśli jeszcze go nie ma)
-        has_ratings = len(inputs.ratings) > 0
-        has_survey = len(inputs.survey_genre_ids) > 0 or any(
-            seen and liked is not None for _, seen, liked in inputs.onboarding_movies
-        )
-
-        user_vec = load_user_vector(conn, user_id, expected_dim=rec.vector_dim)
-        if user_vec is not None and (has_ratings or has_survey):
-            source = "ratings" if has_ratings else "survey"
-        else:
-            user_vec, source = rec.compute_user_vector(
-                ratings=inputs.ratings,
-                survey_genre_ids=inputs.survey_genre_ids,
-                onboarding_movies=inputs.onboarding_movies,
-                onboarding_reaction_scores=inputs.onboarding_reaction_scores,
-            )
-            if user_vec is not None:
+        if needs_save and user_vec is not None:
+            try:
                 save_user_vector(conn, user_id, user_vec)
+            except pymysql.MySQLError as exc:
+                _safe_rollback(conn)
+                logger.warning("Nie udało się zapisać cache wektora user_id=%s (kontynuuję): %s", user_id, exc)
+        elif needs_delete:
+            try:
+                delete_user_vector(conn, user_id)
+            except pymysql.MySQLError as exc:
+                _safe_rollback(conn)
+                logger.warning("Nie udało się usunąć osieroconego wektora user_id=%s (kontynuuję): %s", user_id, exc)
 
     excluded_ids: set[int] = set(inputs.rejected_movie_ids)
     excluded_ids.update(mid for mid, _ in inputs.ratings)
@@ -214,44 +267,39 @@ def recommend_for_group(payload: GroupRecommendRequest) -> dict:
     rec = get_recommender()
     with get_connection() as conn:
         inputs_by_user = fetch_users_profile_inputs_batch(conn, unique_user_ids)
-        cached_vectors = load_user_vectors_batch(conn, unique_user_ids, expected_dim=rec.vector_dim)
+        cached_vectors = load_user_vectors_with_meta_batch(conn, unique_user_ids, expected_dim=rec.vector_dim)
 
         member_vectors: dict[int, np.ndarray] = {}
         vectors_to_save: dict[int, np.ndarray] = {}
+        vectors_to_delete: list[int] = []
         cold_start_user_ids: list[int] = []
 
         for uid in unique_user_ids:
             inputs = inputs_by_user[uid]
-
-            has_ratings = len(inputs.ratings) > 0
-            has_survey = len(inputs.survey_genre_ids) > 0 or any(
-                seen and liked is not None for _, seen, liked in inputs.onboarding_movies
-            )
-
-            vec = cached_vectors.get(uid)
-            if vec is not None and (has_ratings or has_survey):
+            stored = cached_vectors.get(uid)
+            vec, _, needs_save, needs_delete = _resolve_user_vector(rec, inputs, stored)
+            if vec is not None:
                 member_vectors[uid] = vec
-                continue
-
-            if has_ratings or has_survey:
-                computed, _ = rec.compute_user_vector(
-                    ratings=inputs.ratings,
-                    survey_genre_ids=inputs.survey_genre_ids,
-                    onboarding_movies=inputs.onboarding_movies,
-                    onboarding_reaction_scores=inputs.onboarding_reaction_scores,
-                )
-                if computed is not None:
-                    member_vectors[uid] = computed
-                    vectors_to_save[uid] = computed
-                    continue
-
-            cold_start_user_ids.append(uid)
+                if needs_save:
+                    vectors_to_save[uid] = vec
+            else:
+                if needs_delete:
+                    vectors_to_delete.append(uid)
+                cold_start_user_ids.append(uid)
 
         if vectors_to_save:
             try:
                 save_user_vectors_batch(conn, vectors_to_save)
             except pymysql.MySQLError as exc:
+                _safe_rollback(conn)
                 logger.warning("Nie udało się zapisać cache wektorów grupy (kontynuuję): %s", exc)
+
+        if vectors_to_delete:
+            try:
+                delete_user_vectors_batch(conn, vectors_to_delete)
+            except pymysql.MySQLError as exc:
+                _safe_rollback(conn)
+                logger.warning("Nie udało się usunąć osieroconych wektorów grupy (kontynuuję): %s", exc)
 
     # Zbuduj mapę obejrzanych filmów, listę słabo ocenionych (dla trybu "smart") oraz wspólne gatunki z ankiet
     seen_by_movie: dict[int, list[tuple[int, float | None]]] = {}

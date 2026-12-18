@@ -81,7 +81,7 @@ function render_quick_rating_dialog(string $returnUrl = 'movies.php'): string
 
       <div class="mt-5 grid grid-cols-[1fr_1.3fr] gap-2.5 lg:mt-6 lg:gap-3">
         <button id="quick-rating-cancel" type="button" class="action action-outline min-h-12 px-2">Anuluj</button>
-        <button id="quick-rating-save" type="submit" class="action action-primary min-h-12 px-2 transition-none disabled:bg-[#3f3857] disabled:bg-none disabled:text-focus">Zapisz ocenę</button>
+        <button id="quick-rating-save" type="submit" class="action action-primary min-h-12 px-2 transition-none disabled:border disabled:border-line disabled:bg-raised disabled:bg-none disabled:text-muted disabled:opacity-75">Zapisz ocenę</button>
       </div>
     </form>
   </dialog>

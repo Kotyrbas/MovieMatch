@@ -1,13 +1,14 @@
 """
 Silnik codziennej gry kontekstowej (typu Contexto / Contextle) oparty na macierzy
 embeddings.npz (403D) z MovieRecommender. Liczy pełny ranking 8 243 filmów w ~0,5 ms
-i cache'uje go w pamięci RAM (LRU na maks. 8 filmów docelowych).
+i cache'uje go w pamięci RAM (wątkowo bezpieczne LRU na maks. 32 filmy docelowe).
 """
 
 from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass
+import threading
 
 import numpy as np
 
@@ -23,16 +24,18 @@ class _TargetRankingCache:
 
 
 class DailyGameEngine:
-    def __init__(self, recommender: MovieRecommender, cache_size: int = 8) -> None:
+    def __init__(self, recommender: MovieRecommender, cache_size: int = 32) -> None:
         self.rec = recommender
         self._cache_size = max(1, cache_size)
         self._cache: OrderedDict[int, _TargetRankingCache] = OrderedDict()
+        self._cache_lock = threading.Lock()
 
     def _get_ranking(self, target_movie_id: int) -> _TargetRankingCache:
-        cached = self._cache.get(target_movie_id)
-        if cached is not None:
-            self._cache.move_to_end(target_movie_id)
-            return cached
+        with self._cache_lock:
+            cached = self._cache.get(target_movie_id)
+            if cached is not None:
+                self._cache.move_to_end(target_movie_id)
+                return cached
 
         target_idx = self.rec.id_to_idx.get(target_movie_id)
         if target_idx is None:
@@ -57,9 +60,14 @@ class DailyGameEngine:
             sims_by_idx=sims,
             sorted_indices=sorted_indices,
         )
-        self._cache[target_movie_id] = entry
-        while len(self._cache) > self._cache_size:
-            self._cache.popitem(last=False)
+        with self._cache_lock:
+            existing = self._cache.get(target_movie_id)
+            if existing is not None:
+                self._cache.move_to_end(target_movie_id)
+                return existing
+            self._cache[target_movie_id] = entry
+            while len(self._cache) > self._cache_size:
+                self._cache.popitem(last=False)
 
         return entry
 

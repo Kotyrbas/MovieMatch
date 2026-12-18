@@ -11,6 +11,7 @@ const TEMP_GROUP_TTL_HOURS = 6;
 const GROUP_INVITE_CODE_LENGTH = 8;
 const GROUP_INVITE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const GROUP_MATCH_LIST_SIZE = 5;
+const GROUP_MAX_MEMBERS = 50;
 
 /**
  * Sprawdza raz na żądanie, czy tabela watch_groups ma kolumnę current_movies_json (migracja 010).
@@ -391,7 +392,7 @@ function fetch_group_by_invite_code(PDO $pdo, string $rawCode): ?array
             u.username AS creator_username,
             (SELECT COUNT(*) FROM group_members gm WHERE gm.group_id = g.id) AS member_count
         FROM watch_groups g
-        INNER JOIN users u ON u.id = g.created_by
+        LEFT JOIN users u ON u.id = g.created_by
         WHERE g.invite_code = ?
         LIMIT 1
     ');
@@ -420,7 +421,7 @@ function fetch_group_by_invite_code(PDO $pdo, string $rawCode): ?array
         'invite_code' => (string) $row['invite_code'],
         'is_temporary' => $isTemporary,
         'member_count' => $memberCount,
-        'creator_username' => (string) $row['creator_username'],
+        'creator_username' => $row['creator_username'] !== null ? (string) $row['creator_username'] : 'Administrator',
         'summary' => implode(' · ', $summaryParts),
         'expiry_label' => $isTemporary ? format_temporary_expiry_label($remainingSeconds) : null,
     ];
@@ -486,7 +487,7 @@ function fetch_group_membership(PDO $pdo, int $groupId, int $userId): ?array
         'name' => (string) $row['name'],
         'invite_code' => (string) $row['invite_code'],
         'is_temporary' => (int) $row['is_temporary'] === 1,
-        'created_by' => (int) $row['created_by'],
+        'created_by' => $row['created_by'] !== null ? (int) $row['created_by'] : null,
         'current_movie_id' => $currentMovieId,
         'current_match_percent' => $currentMatchPercent,
         'current_match_reason' => $currentMatchReason,
@@ -604,35 +605,76 @@ function respond_to_group_invitation(PDO $pdo, int $userId, int $invitationId, s
 
     purge_expired_temporary_groups($pdo);
 
-    $stmt = $pdo->prepare('
-        SELECT
-            gi.id,
-            gi.group_id,
-            gi.invited_user_id,
-            gi.status,
-            g.name AS group_name
-        FROM group_invitations gi
-        INNER JOIN watch_groups g ON g.id = gi.group_id
-        WHERE gi.id = ? AND gi.invited_user_id = ?
-        LIMIT 1
-    ');
-    $stmt->execute([$invitationId, $userId]);
-    $row = $stmt->fetch();
-
-    if ($row === false || $row['status'] !== 'pending') {
-        return ['ok' => false, 'message' => 'Zaproszenie nie istnieje, wygasło lub zostało już rozpatrzone.', 'status' => 404];
-    }
-
-    $groupId = (int) $row['group_id'];
-    $groupName = (string) $row['group_name'];
-
     $pdo->beginTransaction();
     try {
+        $findInvStmt = $pdo->prepare('
+            SELECT group_id
+            FROM group_invitations
+            WHERE id = ? AND invited_user_id = ?
+            LIMIT 1
+        ');
+        $findInvStmt->execute([$invitationId, $userId]);
+        $invRow = $findInvStmt->fetch();
+
+        if ($invRow === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Zaproszenie nie istnieje, wygasło lub zostało już rozpatrzone.', 'status' => 404];
+        }
+
+        $groupId = (int) $invRow['group_id'];
+
+        $lockGroupStmt = $pdo->prepare('SELECT id, name FROM watch_groups WHERE id = ? FOR UPDATE');
+        $lockGroupStmt->execute([$groupId]);
+        $groupRow = $lockGroupStmt->fetch();
+
+        if ($groupRow === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Zaproszenie nie istnieje, wygasło lub zostało już rozpatrzone.', 'status' => 404];
+        }
+
+        $groupName = (string) $groupRow['name'];
+
         if ($decision === 'accept') {
-            $pdo->prepare('
-                INSERT IGNORE INTO group_members (group_id, user_id, role)
-                VALUES (?, ?, \'member\')
-            ')->execute([$groupId, $userId]);
+            $claimStmt = $pdo->prepare('
+                UPDATE group_invitations
+                SET status = \'accepted\', responded_at = NOW()
+                WHERE id = ? AND invited_user_id = ? AND status = \'pending\'
+            ');
+            $claimStmt->execute([$invitationId, $userId]);
+
+            if ($claimStmt->rowCount() === 0) {
+                $pdo->rollBack();
+                return ['ok' => false, 'message' => 'Zaproszenie nie istnieje, wygasło lub zostało już rozpatrzone.', 'status' => 404];
+            }
+
+            $alreadyMemberStmt = $pdo->prepare('
+                SELECT 1
+                FROM group_members
+                WHERE group_id = ? AND user_id = ?
+                LIMIT 1
+            ');
+            $alreadyMemberStmt->execute([$groupId, $userId]);
+            $alreadyMember = $alreadyMemberStmt->fetchColumn() !== false;
+
+            if (!$alreadyMember) {
+                $countStmt = $pdo->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ?');
+                $countStmt->execute([$groupId]);
+                $memberCount = (int) $countStmt->fetchColumn();
+
+                if ($memberCount >= GROUP_MAX_MEMBERS) {
+                    $pdo->rollBack();
+                    return [
+                        'ok' => false,
+                        'message' => 'Grupa osiągnęła maksymalny limit ' . GROUP_MAX_MEMBERS . ' członków.',
+                        'status' => 409,
+                    ];
+                }
+
+                $pdo->prepare('
+                    INSERT IGNORE INTO group_members (group_id, user_id, role)
+                    VALUES (?, ?, \'member\')
+                ')->execute([$groupId, $userId]);
+            }
 
             $pdo->prepare('
                 UPDATE group_invitations
@@ -650,11 +692,31 @@ function respond_to_group_invitation(PDO $pdo, int $userId, int $invitationId, s
             ];
         }
 
-        $pdo->prepare('
+        $statusStmt = $pdo->prepare('
+            SELECT status
+            FROM group_invitations
+            WHERE id = ? AND group_id = ? AND invited_user_id = ?
+            LIMIT 1
+        ');
+        $statusStmt->execute([$invitationId, $groupId, $userId]);
+        $invStatus = $statusStmt->fetchColumn();
+
+        if ($invStatus !== 'pending') {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Zaproszenie nie istnieje, wygasło lub zostało już rozpatrzone.', 'status' => 404];
+        }
+
+        $declineStmt = $pdo->prepare('
             UPDATE group_invitations
             SET status = \'declined\', responded_at = NOW()
-            WHERE id = ? AND invited_user_id = ?
-        ')->execute([$invitationId, $userId]);
+            WHERE group_id = ? AND invited_user_id = ? AND status = \'pending\'
+        ');
+        $declineStmt->execute([$groupId, $userId]);
+
+        if ($declineStmt->rowCount() === 0) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Zaproszenie nie istnieje, wygasło lub zostało już rozpatrzone.', 'status' => 404];
+        }
 
         touch_watch_group($pdo, $groupId);
         $pdo->commit();
@@ -720,18 +782,53 @@ function join_group_by_code(PDO $pdo, int $userId, string $rawCode): array
     }
 
     $groupId = (int) $group['id'];
-    $existing = fetch_group_membership($pdo, $groupId, $userId);
-    if ($existing !== null) {
-        return [
-            'ok' => true,
-            'message' => 'Jesteś już uczestnikiem grupy "' . $group['name'] . '".',
-            'group_id' => $groupId,
-            'already_member' => true,
-        ];
-    }
+    $hasInvitationsTable = group_invitations_table_exists($pdo);
 
     $pdo->beginTransaction();
     try {
+        $lockGroupStmt = $pdo->prepare('SELECT id, name FROM watch_groups WHERE id = ? FOR UPDATE');
+        $lockGroupStmt->execute([$groupId]);
+        $lockedGroup = $lockGroupStmt->fetch();
+        if ($lockedGroup === false) {
+            $pdo->rollBack();
+            return [
+                'ok' => false,
+                'message' => 'Nieprawidłowy kod zaproszenia lub lobby wygasło.',
+                'status' => 404,
+            ];
+        }
+
+        $groupName = (string) $lockedGroup['name'];
+
+        $existingStmt = $pdo->prepare('
+            SELECT 1
+            FROM group_members
+            WHERE group_id = ? AND user_id = ?
+            LIMIT 1
+        ');
+        $existingStmt->execute([$groupId, $userId]);
+        if ($existingStmt->fetchColumn() !== false) {
+            $pdo->rollBack();
+            return [
+                'ok' => true,
+                'message' => 'Jesteś już uczestnikiem grupy "' . $groupName . '".',
+                'group_id' => $groupId,
+                'already_member' => true,
+            ];
+        }
+
+        $countStmt = $pdo->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ?');
+        $countStmt->execute([$groupId]);
+        $memberCount = (int) $countStmt->fetchColumn();
+        if ($memberCount >= GROUP_MAX_MEMBERS) {
+            $pdo->rollBack();
+            return [
+                'ok' => false,
+                'message' => 'Grupa osiągnęła maksymalny limit ' . GROUP_MAX_MEMBERS . ' członków.',
+                'status' => 409,
+            ];
+        }
+
         $insert = $pdo->prepare('
             INSERT IGNORE INTO group_members (group_id, user_id, role)
             VALUES (?, ?, \'member\')
@@ -746,7 +843,7 @@ function join_group_by_code(PDO $pdo, int $userId, string $rawCode): array
         ');
         $resolveReq->execute([$groupId, $userId]);
 
-        if (group_invitations_table_exists($pdo)) {
+        if ($hasInvitationsTable) {
             $resolveInv = $pdo->prepare('
                 UPDATE group_invitations
                 SET status = \'accepted\', responded_at = NOW()
@@ -766,7 +863,7 @@ function join_group_by_code(PDO $pdo, int $userId, string $rawCode): array
 
     return [
         'ok' => true,
-        'message' => 'Dołączono do grupy "' . $group['name'] . '".',
+        'message' => 'Dołączono do grupy "' . $groupName . '".',
         'group_id' => $groupId,
         'already_member' => false,
     ];
@@ -810,27 +907,67 @@ function add_member_to_group_as_admin(
     }
 
     $targetId = $targetUser['id'];
-    if (fetch_group_membership($pdo, $groupId, $targetId) !== null) {
-        return ['ok' => false, 'message' => 'Użytkownik ' . $targetUser['username'] . ' należy już do tej grupy.', 'status' => 409];
-    }
-
-    $dupInvStmt = $pdo->prepare('
-        SELECT id
-        FROM group_invitations
-        WHERE group_id = ? AND invited_user_id = ? AND status = \'pending\'
-        LIMIT 1
-    ');
-    $dupInvStmt->execute([$groupId, $targetId]);
-    if ($dupInvStmt->fetch() !== false) {
-        return [
-            'ok' => false,
-            'message' => 'Użytkownik ' . $targetUser['username'] . ' ma już wysłane zaproszenie i musi je potwierdzić.',
-            'status' => 409,
-        ];
-    }
 
     $pdo->beginTransaction();
     try {
+        $lockGroupStmt = $pdo->prepare('SELECT id FROM watch_groups WHERE id = ? FOR UPDATE');
+        $lockGroupStmt->execute([$groupId]);
+        if ($lockGroupStmt->fetchColumn() === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
+        }
+
+        $callerRoleStmt = $pdo->prepare('SELECT role FROM group_members WHERE group_id = ? AND user_id = ? LIMIT 1');
+        $callerRoleStmt->execute([$groupId, $adminUserId]);
+        $callerRole = $callerRoleStmt->fetchColumn();
+        if ($callerRole === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
+        }
+        if ($callerRole !== 'admin') {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Tylko administrator grupy może bezpośrednio zapraszać użytkowników.', 'status' => 403];
+        }
+
+        $targetMemberStmt = $pdo->prepare('
+            SELECT 1
+            FROM group_members
+            WHERE group_id = ? AND user_id = ?
+            LIMIT 1
+        ');
+        $targetMemberStmt->execute([$groupId, $targetId]);
+        if ($targetMemberStmt->fetchColumn() !== false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Użytkownik ' . $targetUser['username'] . ' należy już do tej grupy.', 'status' => 409];
+        }
+
+        $countStmt = $pdo->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ?');
+        $countStmt->execute([$groupId]);
+        if ((int) $countStmt->fetchColumn() >= GROUP_MAX_MEMBERS) {
+            $pdo->rollBack();
+            return [
+                'ok' => false,
+                'message' => 'Grupa osiągnęła maksymalny limit ' . GROUP_MAX_MEMBERS . ' członków.',
+                'status' => 409,
+            ];
+        }
+
+        $dupInvStmt = $pdo->prepare('
+            SELECT id
+            FROM group_invitations
+            WHERE group_id = ? AND invited_user_id = ? AND status = \'pending\'
+            LIMIT 1
+        ');
+        $dupInvStmt->execute([$groupId, $targetId]);
+        if ($dupInvStmt->fetch() !== false) {
+            $pdo->rollBack();
+            return [
+                'ok' => false,
+                'message' => 'Użytkownik ' . $targetUser['username'] . ' ma już wysłane zaproszenie i musi je potwierdzić.',
+                'status' => 409,
+            ];
+        }
+
         $insertInv = $pdo->prepare('
             INSERT INTO group_invitations (group_id, invited_user_id, invited_by_user_id, status)
             VALUES (?, ?, ?, \'pending\')
@@ -959,57 +1096,104 @@ function create_member_add_request(
     }
 
     $targetId = $targetUser['id'];
-    if (fetch_group_membership($pdo, $groupId, $targetId) !== null) {
-        return ['ok' => false, 'message' => 'Użytkownik ' . $targetUser['username'] . ' należy już do tej grupy.', 'status' => 409];
-    }
-
-    if (group_invitations_table_exists($pdo)) {
-        $dupInvStmt = $pdo->prepare('
-            SELECT id
-            FROM group_invitations
-            WHERE group_id = ? AND invited_user_id = ? AND status = \'pending\'
-            LIMIT 1
-        ');
-        $dupInvStmt->execute([$groupId, $targetId]);
-        if ($dupInvStmt->fetch() !== false) {
-            return [
-                'ok' => false,
-                'message' => 'Użytkownik ' . $targetUser['username'] . ' ma już wysłane zaproszenie do tej grupy i czeka ono na jego potwierdzenie.',
-                'status' => 409,
-            ];
-        }
-    }
-
-    $dupStmt = $pdo->prepare('
-        SELECT id
-        FROM group_member_requests
-        WHERE group_id = ? AND target_user_id = ? AND status = \'pending\'
-        LIMIT 1
-    ');
-    $dupStmt->execute([$groupId, $targetId]);
-    if ($dupStmt->fetch() !== false) {
-        return [
-            'ok' => false,
-            'message' => 'Prośba o dodanie użytkownika ' . $targetUser['username'] . ' czeka już na decyzję administratora.',
-            'status' => 409,
-        ];
-    }
+    $hasInvitationsTable = group_invitations_table_exists($pdo);
+    $promotedToAdmin = false;
 
     $pdo->beginTransaction();
     try {
-        $insert = $pdo->prepare('
-            INSERT INTO group_member_requests (group_id, requested_by_user_id, target_user_id, status)
-            VALUES (?, ?, ?, \'pending\')
-        ');
-        $insert->execute([$groupId, $memberUserId, $targetId]);
+        $lockGroupStmt = $pdo->prepare('SELECT id FROM watch_groups WHERE id = ? FOR UPDATE');
+        $lockGroupStmt->execute([$groupId]);
+        if ($lockGroupStmt->fetchColumn() === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie jesteś jej uczestnikiem.', 'status' => 404];
+        }
 
-        touch_watch_group($pdo, $groupId);
-        $pdo->commit();
+        $callerRoleStmt = $pdo->prepare('SELECT role FROM group_members WHERE group_id = ? AND user_id = ? LIMIT 1');
+        $callerRoleStmt->execute([$groupId, $memberUserId]);
+        $callerRole = $callerRoleStmt->fetchColumn();
+        if ($callerRole === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie jesteś jej uczestnikiem.', 'status' => 404];
+        }
+        if ($callerRole === 'admin') {
+            $pdo->rollBack();
+            $promotedToAdmin = true;
+        } else {
+            $targetMemberStmt = $pdo->prepare('
+                SELECT 1
+                FROM group_members
+                WHERE group_id = ? AND user_id = ?
+                LIMIT 1
+            ');
+            $targetMemberStmt->execute([$groupId, $targetId]);
+            if ($targetMemberStmt->fetchColumn() !== false) {
+                $pdo->rollBack();
+                return ['ok' => false, 'message' => 'Użytkownik ' . $targetUser['username'] . ' należy już do tej grupy.', 'status' => 409];
+            }
+
+            $countStmt = $pdo->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ?');
+            $countStmt->execute([$groupId]);
+            if ((int) $countStmt->fetchColumn() >= GROUP_MAX_MEMBERS) {
+                $pdo->rollBack();
+                return [
+                    'ok' => false,
+                    'message' => 'Grupa osiągnęła maksymalny limit ' . GROUP_MAX_MEMBERS . ' członków.',
+                    'status' => 409,
+                ];
+            }
+
+            if ($hasInvitationsTable) {
+                $dupInvStmt = $pdo->prepare('
+                    SELECT id
+                    FROM group_invitations
+                    WHERE group_id = ? AND invited_user_id = ? AND status = \'pending\'
+                    LIMIT 1
+                ');
+                $dupInvStmt->execute([$groupId, $targetId]);
+                if ($dupInvStmt->fetch() !== false) {
+                    $pdo->rollBack();
+                    return [
+                        'ok' => false,
+                        'message' => 'Użytkownik ' . $targetUser['username'] . ' ma już wysłane zaproszenie do tej grupy i czeka ono na jego potwierdzenie.',
+                        'status' => 409,
+                    ];
+                }
+            }
+
+            $dupStmt = $pdo->prepare('
+                SELECT id
+                FROM group_member_requests
+                WHERE group_id = ? AND target_user_id = ? AND status = \'pending\'
+                LIMIT 1
+            ');
+            $dupStmt->execute([$groupId, $targetId]);
+            if ($dupStmt->fetch() !== false) {
+                $pdo->rollBack();
+                return [
+                    'ok' => false,
+                    'message' => 'Prośba o dodanie użytkownika ' . $targetUser['username'] . ' czeka już na decyzję administratora.',
+                    'status' => 409,
+                ];
+            }
+
+            $insert = $pdo->prepare('
+                INSERT INTO group_member_requests (group_id, requested_by_user_id, target_user_id, status)
+                VALUES (?, ?, ?, \'pending\')
+            ');
+            $insert->execute([$groupId, $memberUserId, $targetId]);
+
+            touch_watch_group($pdo, $groupId);
+            $pdo->commit();
+        }
     } catch (Throwable $exception) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
         throw $exception;
+    }
+
+    if ($promotedToAdmin) {
+        return add_member_to_group_as_admin($pdo, $groupId, $memberUserId, $targetId, '');
     }
 
     return [
@@ -1057,6 +1241,14 @@ function review_member_add_request(
     int $requestId,
     string $decision
 ): array {
+    if ($decision !== 'approve' && $decision !== 'reject') {
+        return ['ok' => false, 'message' => 'Nieprawidłowa decyzja.', 'status' => 400];
+    }
+
+    if ($requestId <= 0) {
+        return ['ok' => false, 'message' => 'Prośba nie istnieje lub została już rozpatrzona.', 'status' => 404];
+    }
+
     $membership = fetch_group_membership($pdo, $groupId, $adminUserId);
     if ($membership === null) {
         return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
@@ -1065,41 +1257,75 @@ function review_member_add_request(
         return ['ok' => false, 'message' => 'Tylko administrator grupy może rozpatrywać prośby.', 'status' => 403];
     }
 
-    if ($decision !== 'approve' && $decision !== 'reject') {
-        return ['ok' => false, 'message' => 'Nieprawidłowa decyzja.', 'status' => 400];
+    if ($decision === 'approve' && !group_invitations_table_exists($pdo)) {
+        return ['ok' => false, 'message' => 'Brakuje tabeli zaproszeń. Uruchom migrację 009_group_invitations.sql.', 'status' => 500];
     }
-
-    $reqStmt = $pdo->prepare('
-        SELECT
-            r.id,
-            r.target_user_id,
-            r.status,
-            u.username AS target_username
-        FROM group_member_requests r
-        INNER JOIN users u ON u.id = r.target_user_id
-        WHERE r.id = ? AND r.group_id = ?
-        LIMIT 1
-    ');
-    $reqStmt->execute([$requestId, $groupId]);
-    $requestRow = $reqStmt->fetch();
-
-    if ($requestRow === false || $requestRow['status'] !== 'pending') {
-        return ['ok' => false, 'message' => 'Prośba nie istnieje lub została już rozpatrzona.', 'status' => 404];
-    }
-
-    $targetId = (int) $requestRow['target_user_id'];
-    $targetUsername = (string) $requestRow['target_username'];
 
     $pdo->beginTransaction();
     try {
-        if ($decision === 'approve') {
-            if (!group_invitations_table_exists($pdo)) {
-                $pdo->rollBack();
-                return ['ok' => false, 'message' => 'Brakuje tabeli zaproszeń. Uruchom migrację 009_group_invitations.sql.', 'status' => 500];
-            }
+        $lockGroupStmt = $pdo->prepare('SELECT id FROM watch_groups WHERE id = ? FOR UPDATE');
+        $lockGroupStmt->execute([$groupId]);
+        if ($lockGroupStmt->fetchColumn() === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
+        }
 
-            $alreadyMember = fetch_group_membership($pdo, $groupId, $targetId) !== null;
+        $callerRoleStmt = $pdo->prepare('SELECT role FROM group_members WHERE group_id = ? AND user_id = ? LIMIT 1');
+        $callerRoleStmt->execute([$groupId, $adminUserId]);
+        $callerRole = $callerRoleStmt->fetchColumn();
+        if ($callerRole === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
+        }
+        if ($callerRole !== 'admin') {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Tylko administrator grupy może rozpatrywać prośby.', 'status' => 403];
+        }
+
+        $reqStmt = $pdo->prepare('
+            SELECT
+                r.id,
+                r.target_user_id,
+                r.status,
+                u.username AS target_username
+            FROM group_member_requests r
+            INNER JOIN users u ON u.id = r.target_user_id
+            WHERE r.id = ? AND r.group_id = ?
+            LIMIT 1
+        ');
+        $reqStmt->execute([$requestId, $groupId]);
+        $requestRow = $reqStmt->fetch();
+
+        if ($requestRow === false || $requestRow['status'] !== 'pending') {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Prośba nie istnieje lub została już rozpatrzona.', 'status' => 404];
+        }
+
+        $targetId = (int) $requestRow['target_user_id'];
+        $targetUsername = (string) $requestRow['target_username'];
+
+        if ($decision === 'approve') {
+            $alreadyMemberStmt = $pdo->prepare('
+                SELECT 1
+                FROM group_members
+                WHERE group_id = ? AND user_id = ?
+                LIMIT 1
+            ');
+            $alreadyMemberStmt->execute([$groupId, $targetId]);
+            $alreadyMember = $alreadyMemberStmt->fetchColumn() !== false;
+
             if (!$alreadyMember) {
+                $countStmt = $pdo->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ?');
+                $countStmt->execute([$groupId]);
+                if ((int) $countStmt->fetchColumn() >= GROUP_MAX_MEMBERS) {
+                    $pdo->rollBack();
+                    return [
+                        'ok' => false,
+                        'message' => 'Grupa osiągnęła maksymalny limit ' . GROUP_MAX_MEMBERS . ' członków.',
+                        'status' => 409,
+                    ];
+                }
+
                 $existsInv = $pdo->prepare('
                     SELECT id FROM group_invitations
                     WHERE group_id = ? AND invited_user_id = ? AND status = \'pending\'
@@ -1121,6 +1347,10 @@ function review_member_add_request(
                 WHERE group_id = ? AND target_user_id = ? AND status = \'pending\'
             ');
             $updateStmt->execute([$adminUserId, $groupId, $targetId]);
+            if ($updateStmt->rowCount() === 0) {
+                $pdo->rollBack();
+                return ['ok' => false, 'message' => 'Prośba nie istnieje lub została już rozpatrzona.', 'status' => 409];
+            }
 
             $msg = $alreadyMember
                 ? 'Użytkownik ' . $targetUsername . ' jest już w grupie — oznaczono prośbę jako rozpatrzoną.'
@@ -1129,9 +1359,13 @@ function review_member_add_request(
             $updateStmt = $pdo->prepare('
                 UPDATE group_member_requests
                 SET status = \'rejected\', reviewed_by_user_id = ?, reviewed_at = NOW()
-                WHERE id = ? AND group_id = ?
+                WHERE id = ? AND group_id = ? AND status = \'pending\'
             ');
             $updateStmt->execute([$adminUserId, $requestId, $groupId]);
+            if ($updateStmt->rowCount() === 0) {
+                $pdo->rollBack();
+                return ['ok' => false, 'message' => 'Prośba nie istnieje lub została już rozpatrzona.', 'status' => 409];
+            }
 
             $msg = 'Odrzucono prośbę o dodanie użytkownika ' . $targetUsername . '.';
         }
@@ -1156,41 +1390,63 @@ function review_member_add_request(
  */
 function leave_watch_group(PDO $pdo, int $groupId, int $userId): array
 {
-    $membership = fetch_group_membership($pdo, $groupId, $userId);
-    if ($membership === null) {
+    if ($groupId <= 0 || $userId <= 0) {
         return ['ok' => false, 'message' => 'Nie należysz do tej grupy lub grupa już nie istnieje.', 'status' => 404];
     }
 
-    $countStmt = $pdo->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ?');
-    $countStmt->execute([$groupId]);
-    $totalMembers = (int) $countStmt->fetchColumn();
+    purge_expired_temporary_groups($pdo);
 
-    if ($membership['is_admin']) {
-        $adminCountStmt = $pdo->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ? AND role = \'admin\'');
-        $adminCountStmt->execute([$groupId]);
-        $adminCount = (int) $adminCountStmt->fetchColumn();
-
-        if ($adminCount <= 1 && $totalMembers > 1) {
-            return [
-                'ok' => false,
-                'message' => 'Jesteś jedynym administratorem tej grupy. Przekaż rolę administratora innemu uczestnikowi lub usuń grupę w ustawieniach.',
-                'status' => 409,
-            ];
+    $pdo->beginTransaction();
+    try {
+        $lockGroupStmt = $pdo->prepare('SELECT id, name, created_by FROM watch_groups WHERE id = ? FOR UPDATE');
+        $lockGroupStmt->execute([$groupId]);
+        $groupRow = $lockGroupStmt->fetch();
+        if ($groupRow === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Nie należysz do tej grupy lub grupa już nie istnieje.', 'status' => 404];
         }
+
+        $memberStmt = $pdo->prepare('SELECT role FROM group_members WHERE group_id = ? AND user_id = ? LIMIT 1');
+        $memberStmt->execute([$groupId, $userId]);
+        $role = $memberStmt->fetchColumn();
+        if ($role === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Nie należysz do tej grupy lub grupa już nie istnieje.', 'status' => 404];
+        }
+
+        $groupName = (string) $groupRow['name'];
+        $isAdmin = ((string) $role === 'admin');
+
+        $countStmt = $pdo->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ?');
+        $countStmt->execute([$groupId]);
+        $totalMembers = (int) $countStmt->fetchColumn();
 
         if ($totalMembers <= 1) {
             $delGroup = $pdo->prepare('DELETE FROM watch_groups WHERE id = ?');
             $delGroup->execute([$groupId]);
+            $pdo->commit();
             return [
                 'ok' => true,
-                'message' => 'Opuszczono i usunięto pustą grupę "' . $membership['name'] . '".',
+                'message' => 'Opuszczono i usunięto pustą grupę "' . $groupName . '".',
                 'group_deleted' => true,
             ];
         }
-    }
 
-    $pdo->beginTransaction();
-    try {
+        if ($isAdmin) {
+            $adminCountStmt = $pdo->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ? AND role = \'admin\'');
+            $adminCountStmt->execute([$groupId]);
+            $adminCount = (int) $adminCountStmt->fetchColumn();
+
+            if ($adminCount <= 1) {
+                $pdo->rollBack();
+                return [
+                    'ok' => false,
+                    'message' => 'Jesteś jedynym administratorem tej grupy. Przekaż rolę administratora innemu uczestnikowi lub usuń grupę w ustawieniach.',
+                    'status' => 409,
+                ];
+            }
+        }
+
         $delMember = $pdo->prepare('DELETE FROM group_members WHERE group_id = ? AND user_id = ?');
         $delMember->execute([$groupId, $userId]);
 
@@ -1199,6 +1455,22 @@ function leave_watch_group(PDO $pdo, int $groupId, int $userId): array
             WHERE group_id = ? AND requested_by_user_id = ? AND status = \'pending\'
         ');
         $delReqs->execute([$groupId, $userId]);
+
+        if ($groupRow['created_by'] !== null && (int) $groupRow['created_by'] === $userId) {
+            $nextOwnerStmt = $pdo->prepare('
+                SELECT user_id
+                FROM group_members
+                WHERE group_id = ?
+                ORDER BY CASE WHEN role = \'admin\' THEN 0 ELSE 1 END, joined_at ASC, user_id ASC
+                LIMIT 1
+            ');
+            $nextOwnerStmt->execute([$groupId]);
+            $nextOwnerId = $nextOwnerStmt->fetchColumn();
+            if ($nextOwnerId !== false) {
+                $pdo->prepare('UPDATE watch_groups SET created_by = ? WHERE id = ?')
+                    ->execute([(int) $nextOwnerId, $groupId]);
+            }
+        }
 
         touch_watch_group($pdo, $groupId);
         $pdo->commit();
@@ -1211,7 +1483,7 @@ function leave_watch_group(PDO $pdo, int $groupId, int $userId): array
 
     return [
         'ok' => true,
-        'message' => 'Opuszczono grupę "' . $membership['name'] . '".',
+        'message' => 'Opuszczono grupę "' . $groupName . '".',
         'group_deleted' => false,
     ];
 }
@@ -1232,27 +1504,46 @@ function transfer_group_admin(PDO $pdo, int $groupId, int $currentAdminId, int $
         return ['ok' => false, 'message' => 'Wybierz innego uczestnika grupy.', 'status' => 422];
     }
 
-    $targetStmt = $pdo->prepare('
-        SELECT u.username
-        FROM group_members gm
-        INNER JOIN users u ON u.id = gm.user_id
-        WHERE gm.group_id = ? AND gm.user_id = ?
-        LIMIT 1
-    ');
-    $targetStmt->execute([$groupId, $newAdminUserId]);
-    $target = $targetStmt->fetch();
-
-    if ($target === false) {
-        return ['ok' => false, 'message' => 'Wybrany użytkownik nie należy do tej grupy.', 'status' => 404];
-    }
-
     $pdo->beginTransaction();
     try {
+        $lockGroupStmt = $pdo->prepare('SELECT id FROM watch_groups WHERE id = ? FOR UPDATE');
+        $lockGroupStmt->execute([$groupId]);
+        if ($lockGroupStmt->fetchColumn() === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Grupa nie istnieje.', 'status' => 404];
+        }
+
+        $callerRoleStmt = $pdo->prepare('SELECT role FROM group_members WHERE group_id = ? AND user_id = ? LIMIT 1');
+        $callerRoleStmt->execute([$groupId, $currentAdminId]);
+        if ($callerRoleStmt->fetchColumn() !== 'admin') {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Tylko administrator może przekazać uprawnienia.', 'status' => 403];
+        }
+
+        $targetStmt = $pdo->prepare('
+            SELECT u.username
+            FROM group_members gm
+            INNER JOIN users u ON u.id = gm.user_id
+            WHERE gm.group_id = ? AND gm.user_id = ?
+            LIMIT 1
+        ');
+        $targetStmt->execute([$groupId, $newAdminUserId]);
+        $target = $targetStmt->fetch();
+
+        if ($target === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Wybrany użytkownik nie należy do tej grupy.', 'status' => 404];
+        }
+
         $pdo->prepare('UPDATE group_members SET role = \'admin\' WHERE group_id = ? AND user_id = ?')
             ->execute([$groupId, $newAdminUserId]);
         $pdo->prepare('UPDATE group_members SET role = \'member\' WHERE group_id = ? AND user_id = ?')
             ->execute([$groupId, $currentAdminId]);
-        touch_watch_group($pdo, $groupId);
+        $pdo->prepare('
+            UPDATE watch_groups
+            SET created_by = ?, state_version = state_version + 1, last_activity_at = NOW()
+            WHERE id = ?
+        ')->execute([$newAdminUserId, $groupId]);
         $pdo->commit();
     } catch (Throwable $exception) {
         if ($pdo->inTransaction()) {
@@ -1496,39 +1787,43 @@ function pick_group_movie(
     string $mode = 'next',
     ?int $dismissMovieId = null
 ): array {
+    if ($mode === 'dismiss_one' && ($dismissMovieId === null || $dismissMovieId <= 0 || !movie_exists($pdo, $dismissMovieId))) {
+        return [
+            'ok' => false,
+            'message' => 'Nieprawidłowy identyfikator filmu do odrzucenia.',
+            'status' => 400,
+        ];
+    }
+
     $membership = fetch_group_membership($pdo, $groupId, $userId);
     if ($membership === null) {
         return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
     }
 
     $hasMoviesJson = watch_groups_has_movies_json_column($pdo);
-    $currentMoviesRaw = is_array($membership['current_movies_raw'] ?? null) ? $membership['current_movies_raw'] : [];
-    $keptMovies = [];
+    $initialMoviesRaw = is_array($membership['current_movies_raw'] ?? null) ? $membership['current_movies_raw'] : [];
+    $initialKeptIds = [];
 
-    if ($mode === 'reset') {
-        $pdo->prepare('DELETE FROM group_rejected_movies WHERE group_id = ?')->execute([$groupId]);
-        $resetSql = $hasMoviesJson
-            ? 'UPDATE watch_groups SET current_movie_id = NULL, current_match_percent = NULL, current_match_reason = NULL, current_movies_json = NULL, current_movie_picked_by = NULL, current_movie_updated_at = NULL, state_version = state_version + 1, last_activity_at = NOW() WHERE id = ?'
-            : 'UPDATE watch_groups SET current_movie_id = NULL, current_match_percent = NULL, current_match_reason = NULL, current_movie_picked_by = NULL, current_movie_updated_at = NULL, state_version = state_version + 1, last_activity_at = NOW() WHERE id = ?';
-        $pdo->prepare($resetSql)->execute([$groupId]);
-        $currentMoviesRaw = [];
-    } elseif ($mode === 'dismiss_one' && $dismissMovieId !== null && $dismissMovieId > 0) {
+    // Dla trybu reset NIE czyścimy jeszcze bazy ani current_movies_json przed wywołaniem ML,
+    // aby inni uczestnicy odpytujący pokój nie zobaczyli chwilowo pustej listy.
+    if ($mode === 'dismiss_one') {
         $pdo->prepare('
             INSERT IGNORE INTO group_rejected_movies (group_id, movie_id, rejected_by_user_id)
             VALUES (?, ?, ?)
         ')->execute([$groupId, $dismissMovieId, $userId]);
 
-        foreach ($currentMoviesRaw as $item) {
-            if ((int) $item['movie_id'] !== $dismissMovieId) {
-                $keptMovies[] = $item;
+        foreach ($initialMoviesRaw as $item) {
+            $mid = (int) $item['movie_id'];
+            if ($mid > 0 && $mid !== $dismissMovieId) {
+                $initialKeptIds[] = $mid;
             }
         }
-    } elseif ($currentMoviesRaw !== [] && ($mode === 'next' || $mode === 'random')) {
+    } elseif ($initialMoviesRaw !== [] && ($mode === 'next' || $mode === 'random')) {
         $rejStmt = $pdo->prepare('
             INSERT IGNORE INTO group_rejected_movies (group_id, movie_id, rejected_by_user_id)
             VALUES (?, ?, ?)
         ');
-        foreach ($currentMoviesRaw as $item) {
+        foreach ($initialMoviesRaw as $item) {
             $mid = (int) $item['movie_id'];
             if ($mid > 0) {
                 $rejStmt->execute([$groupId, $mid, $userId]);
@@ -1540,140 +1835,271 @@ function pick_group_movie(
     $membersStmt->execute([$groupId]);
     $memberIds = array_map('intval', $membersStmt->fetchAll(PDO::FETCH_COLUMN));
 
-    $rejectedStmt = $pdo->prepare('SELECT movie_id FROM group_rejected_movies WHERE group_id = ?');
-    $rejectedStmt->execute([$groupId]);
-    $groupRejectedIds = array_map('intval', $rejectedStmt->fetchAll(PDO::FETCH_COLUMN));
+    if ($mode === 'reset') {
+        $excludeForMl = [];
+    } else {
+        $rejectedStmt = $pdo->prepare('SELECT movie_id FROM group_rejected_movies WHERE group_id = ?');
+        $rejectedStmt->execute([$groupId]);
+        $groupRejectedIds = array_map('intval', $rejectedStmt->fetchAll(PDO::FETCH_COLUMN));
 
-    $excludeForMl = $groupRejectedIds;
-    foreach ($keptMovies as $kept) {
-        $excludeForMl[] = (int) $kept['movie_id'];
+        $excludeForMl = array_merge($groupRejectedIds, $initialKeptIds);
+        $excludeForMl = array_values(array_unique(array_filter($excludeForMl, static fn(int $id): bool => $id > 0)));
     }
-    $excludeForMl = array_values(array_unique(array_filter($excludeForMl, static fn(int $id): bool => $id > 0)));
 
-    $neededCount = max(0, GROUP_MATCH_LIST_SIZE - count($keptMovies));
-    $newlyPicked = [];
+    $requestLimit = ($mode === 'random') ? 25 : max(15, GROUP_MATCH_LIST_SIZE * 3);
+    $candidates = ml_get_group_recommendations($memberIds, $excludeForMl, $requestLimit);
+    if ($candidates === null) {
+        $candidates = fetch_fallback_sql_group_recommendations($pdo, $memberIds, $excludeForMl, $requestLimit);
+    }
 
-    if ($neededCount > 0) {
-        $requestLimit = ($mode === 'random') ? 25 : max(12, $neededCount * 3);
-        $candidates = ml_get_group_recommendations($memberIds, $excludeForMl, $requestLimit);
-        if ($candidates === null) {
-            $candidates = fetch_fallback_sql_group_recommendations($pdo, $memberIds, $excludeForMl, $requestLimit);
+    // Wsadowa weryfikacja istnienia filmów w MariaDB (1 zapytanie zamiast N)
+    $candidateIds = [];
+    foreach ($candidates as $cand) {
+        if (is_array($cand) && isset($cand['movie_id']) && is_numeric($cand['movie_id'])) {
+            $cid = (int) $cand['movie_id'];
+            if ($cid > 0) {
+                $candidateIds[$cid] = $cid;
+            }
+        }
+    }
+
+    $existingSummaries = $candidateIds !== [] ? fetch_movie_summaries_by_ids($pdo, array_values($candidateIds)) : [];
+    $validCandidates = [];
+    $seenCandidateIds = [];
+    foreach ($candidates as $cand) {
+        if (!is_array($cand) || !isset($cand['movie_id']) || !is_numeric($cand['movie_id'])) {
+            continue;
+        }
+        $mid = (int) $cand['movie_id'];
+        if ($mid <= 0 || isset($seenCandidateIds[$mid]) || !isset($existingSummaries[$mid])) {
+            continue;
+        }
+        $seenCandidateIds[$mid] = true;
+
+        $matchPercent = isset($cand['match_percent']) && is_numeric($cand['match_percent'])
+            ? max(0, min(100, (int) round((float) $cand['match_percent'])))
+            : null;
+        $reason = isset($cand['reason']) && is_string($cand['reason']) && trim($cand['reason']) !== ''
+            ? utf8_substr(trim($cand['reason']), 0, 255)
+            : 'Dopasowane wspólnie dla grupy';
+        if ($mode === 'random') {
+            $reason = 'Wylosowane z najlepszych dopasowań grupy';
         }
 
-        // Wsadowa weryfikacja istnienia filmów w MariaDB (1 zapytanie zamiast N)
-        $candidateIds = [];
-        foreach ($candidates as $cand) {
-            if (is_array($cand) && isset($cand['movie_id']) && is_numeric($cand['movie_id'])) {
-                $cid = (int) $cand['movie_id'];
-                if ($cid > 0) {
-                    $candidateIds[$cid] = $cid;
+        $validCandidates[] = [
+            'movie_id' => $mid,
+            'match_percent' => $matchPercent,
+            'reason' => $reason,
+        ];
+    }
+
+    if ($mode === 'random' && count($validCandidates) > 1) {
+        for ($i = count($validCandidates) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            $tmp = $validCandidates[$i];
+            $validCandidates[$i] = $validCandidates[$j];
+            $validCandidates[$j] = $tmp;
+        }
+    }
+
+    // Atomowy odczyt bieżącego stanu grupy, odfiltrowanie wszystkich odrzuconych filmów i zapis pod FOR UPDATE.
+    $selectMoviesJson = $hasMoviesJson ? 'current_movies_json,' : 'NULL AS current_movies_json,';
+    $finalMovies = [];
+    $addedCount = 0;
+
+    $pdo->beginTransaction();
+    try {
+        $lockStmt = $pdo->prepare("
+            SELECT
+                id,
+                current_movie_id,
+                current_match_percent,
+                current_match_reason,
+                $selectMoviesJson
+                state_version
+            FROM watch_groups
+            WHERE id = ?
+            FOR UPDATE
+        ");
+        $lockStmt->execute([$groupId]);
+        $lockedGroup = $lockStmt->fetch();
+
+        if ($lockedGroup === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
+        }
+
+        $memberCheckStmt = $pdo->prepare('
+            SELECT 1
+            FROM group_members
+            WHERE group_id = ? AND user_id = ?
+            LIMIT 1
+        ');
+        $memberCheckStmt->execute([$groupId, $userId]);
+        if ($memberCheckStmt->fetchColumn() === false) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Grupa nie istnieje lub nie masz do niej dostępu.', 'status' => 404];
+        }
+
+        $currentRejectedSet = [];
+        $keptMovies = [];
+
+        if ($mode === 'reset') {
+            $pdo->prepare('DELETE FROM group_rejected_movies WHERE group_id = ?')->execute([$groupId]);
+        } else {
+            if ($mode === 'dismiss_one' && $dismissMovieId !== null && $dismissMovieId > 0) {
+                $pdo->prepare('
+                    INSERT IGNORE INTO group_rejected_movies (group_id, movie_id, rejected_by_user_id)
+                    VALUES (?, ?, ?)
+                ')->execute([$groupId, $dismissMovieId, $userId]);
+            }
+
+            $freshRejectedStmt = $pdo->prepare('SELECT movie_id FROM group_rejected_movies WHERE group_id = ?');
+            $freshRejectedStmt->execute([$groupId]);
+            foreach ($freshRejectedStmt->fetchAll(PDO::FETCH_COLUMN) as $rejId) {
+                $intRejId = (int) $rejId;
+                if ($intRejId > 0) {
+                    $currentRejectedSet[$intRejId] = true;
+                }
+            }
+
+            if ($mode === 'dismiss_one') {
+                $freshMoviesRaw = parse_group_current_movies_raw(
+                    $lockedGroup['current_movies_json'] !== null ? (string) $lockedGroup['current_movies_json'] : null,
+                    $lockedGroup['current_movie_id'] !== null ? (int) $lockedGroup['current_movie_id'] : null,
+                    $lockedGroup['current_match_percent'] !== null ? (int) $lockedGroup['current_match_percent'] : null,
+                    $lockedGroup['current_match_reason'] !== null ? (string) $lockedGroup['current_match_reason'] : null
+                );
+
+                foreach ($freshMoviesRaw as $item) {
+                    $mid = (int) $item['movie_id'];
+                    if ($mid > 0 && !isset($currentRejectedSet[$mid])) {
+                        $keptMovies[] = $item;
+                    }
                 }
             }
         }
 
-        $existingSummaries = $candidateIds !== [] ? fetch_movie_summaries_by_ids($pdo, array_values($candidateIds)) : [];
-        $validCandidates = [];
-        $seenCandidateIds = [];
-        foreach ($candidates as $cand) {
-            if (!is_array($cand) || !isset($cand['movie_id']) || !is_numeric($cand['movie_id'])) {
+        $usedIds = [];
+        foreach ($keptMovies as $kept) {
+            $mid = (int) $kept['movie_id'];
+            if ($mid <= 0 || isset($usedIds[$mid]) || isset($currentRejectedSet[$mid])) {
                 continue;
+            }
+            $usedIds[$mid] = true;
+            $finalMovies[] = $kept;
+            if (count($finalMovies) >= GROUP_MATCH_LIST_SIZE) {
+                break;
+            }
+        }
+
+        $skippedByConcurrentReject = 0;
+        foreach ($validCandidates as $cand) {
+            if (count($finalMovies) >= GROUP_MATCH_LIST_SIZE) {
+                break;
             }
             $mid = (int) $cand['movie_id'];
-            if ($mid <= 0 || isset($seenCandidateIds[$mid]) || !isset($existingSummaries[$mid])) {
+            if (isset($usedIds[$mid])) {
                 continue;
             }
-            $seenCandidateIds[$mid] = true;
-            $validCandidates[] = $cand;
+            if (isset($currentRejectedSet[$mid])) {
+                $skippedByConcurrentReject++;
+                continue;
+            }
+            $usedIds[$mid] = true;
+            $finalMovies[] = $cand;
+            $addedCount++;
         }
 
-        if ($mode === 'random' && count($validCandidates) > 1) {
-            for ($i = count($validCandidates) - 1; $i > 0; $i--) {
-                $j = random_int(0, $i);
-                $tmp = $validCandidates[$i];
-                $validCandidates[$i] = $validCandidates[$j];
-                $validCandidates[$j] = $tmp;
+        if ($skippedByConcurrentReject > 0 && count($finalMovies) < GROUP_MATCH_LIST_SIZE) {
+            $excludeAll = array_values(array_unique(array_merge(array_keys($currentRejectedSet), array_keys($usedIds))));
+            $extraNeeded = GROUP_MATCH_LIST_SIZE - count($finalMovies);
+            $sqlTopUp = fetch_fallback_sql_group_recommendations($pdo, $memberIds, $excludeAll, $extraNeeded);
+            foreach ($sqlTopUp as $extra) {
+                if (count($finalMovies) >= GROUP_MATCH_LIST_SIZE) {
+                    break;
+                }
+                $mid = (int) $extra['movie_id'];
+                if ($mid <= 0 || isset($usedIds[$mid]) || isset($currentRejectedSet[$mid])) {
+                    continue;
+                }
+                $usedIds[$mid] = true;
+                $finalMovies[] = [
+                    'movie_id' => $mid,
+                    'match_percent' => $extra['match_percent'],
+                    'reason' => ($mode === 'random') ? 'Wylosowane z najlepszych dopasowań grupy' : $extra['reason'],
+                ];
+                $addedCount++;
             }
         }
 
-        foreach (array_slice($validCandidates, 0, $neededCount) as $chosen) {
-            $matchPercent = isset($chosen['match_percent']) && is_numeric($chosen['match_percent'])
-                ? max(0, min(100, (int) round((float) $chosen['match_percent'])))
-                : null;
-            $reason = isset($chosen['reason']) && is_string($chosen['reason']) && trim($chosen['reason']) !== ''
-                ? utf8_substr(trim($chosen['reason']), 0, 255)
-                : 'Dopasowane wspólnie dla grupy';
-            if ($mode === 'random') {
-                $reason = 'Wylosowane z najlepszych dopasowań grupy';
-            }
+        if ($finalMovies === []) {
+            $clearSql = $hasMoviesJson
+                ? 'UPDATE watch_groups SET current_movie_id = NULL, current_match_percent = NULL, current_match_reason = NULL, current_movies_json = NULL, current_movie_picked_by = NULL, current_movie_updated_at = NULL, state_version = state_version + 1, last_activity_at = NOW() WHERE id = ?'
+                : 'UPDATE watch_groups SET current_movie_id = NULL, current_match_percent = NULL, current_match_reason = NULL, current_movie_picked_by = NULL, current_movie_updated_at = NULL, state_version = state_version + 1, last_activity_at = NOW() WHERE id = ?';
+            $pdo->prepare($clearSql)->execute([$groupId]);
+            $pdo->commit();
 
-            $newlyPicked[] = [
-                'movie_id' => (int) $chosen['movie_id'],
-                'match_percent' => $matchPercent,
-                'reason' => $reason,
+            $state = fetch_group_room_state($pdo, $groupId, $userId);
+            return [
+                'ok' => true,
+                'exhausted' => true,
+                'message' => 'Wszystkie dostępne propozycje dla tej grupy zostały już sprawdzone.',
+                'state' => $state ?? [],
             ];
         }
-    }
 
-    $finalMovies = array_slice(array_merge($keptMovies, $newlyPicked), 0, GROUP_MATCH_LIST_SIZE);
+        $primary = $finalMovies[0];
+        $encodedList = json_encode($finalMovies, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-    if ($finalMovies === []) {
-        $clearSql = $hasMoviesJson
-            ? 'UPDATE watch_groups SET current_movie_id = NULL, current_match_percent = NULL, current_match_reason = NULL, current_movies_json = NULL, current_movie_picked_by = NULL, current_movie_updated_at = NULL, state_version = state_version + 1, last_activity_at = NOW() WHERE id = ?'
-            : 'UPDATE watch_groups SET current_movie_id = NULL, current_match_percent = NULL, current_match_reason = NULL, current_movie_picked_by = NULL, current_movie_updated_at = NULL, state_version = state_version + 1, last_activity_at = NOW() WHERE id = ?';
-        $pdo->prepare($clearSql)->execute([$groupId]);
+        if ($hasMoviesJson) {
+            $updateGroup = $pdo->prepare('
+                UPDATE watch_groups
+                SET current_movie_id = ?,
+                    current_match_percent = ?,
+                    current_match_reason = ?,
+                    current_movies_json = ?,
+                    current_movie_picked_by = ?,
+                    current_movie_updated_at = NOW(),
+                    state_version = state_version + 1,
+                    last_activity_at = NOW()
+                WHERE id = ?
+            ');
+            $updateGroup->execute([
+                $primary['movie_id'],
+                $primary['match_percent'],
+                $primary['reason'],
+                is_string($encodedList) ? $encodedList : null,
+                $userId,
+                $groupId,
+            ]);
+        } else {
+            $updateGroup = $pdo->prepare('
+                UPDATE watch_groups
+                SET current_movie_id = ?,
+                    current_match_percent = ?,
+                    current_match_reason = ?,
+                    current_movie_picked_by = ?,
+                    current_movie_updated_at = NOW(),
+                    state_version = state_version + 1,
+                    last_activity_at = NOW()
+                WHERE id = ?
+            ');
+            $updateGroup->execute([
+                $primary['movie_id'],
+                $primary['match_percent'],
+                $primary['reason'],
+                $userId,
+                $groupId,
+            ]);
+        }
 
-        $state = fetch_group_room_state($pdo, $groupId, $userId);
-        return [
-            'ok' => true,
-            'exhausted' => true,
-            'message' => 'Wszystkie dostępne propozycje dla tej grupy zostały już sprawdzone.',
-            'state' => $state ?? [],
-        ];
-    }
-
-    $primary = $finalMovies[0];
-    $encodedList = json_encode($finalMovies, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-
-    if ($hasMoviesJson) {
-        $updateGroup = $pdo->prepare('
-            UPDATE watch_groups
-            SET current_movie_id = ?,
-                current_match_percent = ?,
-                current_match_reason = ?,
-                current_movies_json = ?,
-                current_movie_picked_by = ?,
-                current_movie_updated_at = NOW(),
-                state_version = state_version + 1,
-                last_activity_at = NOW()
-            WHERE id = ?
-        ');
-        $updateGroup->execute([
-            $primary['movie_id'],
-            $primary['match_percent'],
-            $primary['reason'],
-            is_string($encodedList) ? $encodedList : null,
-            $userId,
-            $groupId,
-        ]);
-    } else {
-        $updateGroup = $pdo->prepare('
-            UPDATE watch_groups
-            SET current_movie_id = ?,
-                current_match_percent = ?,
-                current_match_reason = ?,
-                current_movie_picked_by = ?,
-                current_movie_updated_at = NOW(),
-                state_version = state_version + 1,
-                last_activity_at = NOW()
-            WHERE id = ?
-        ');
-        $updateGroup->execute([
-            $primary['movie_id'],
-            $primary['match_percent'],
-            $primary['reason'],
-            $userId,
-            $groupId,
-        ]);
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $exception;
     }
 
     $state = fetch_group_room_state($pdo, $groupId, $userId);
@@ -1682,7 +2108,7 @@ function pick_group_movie(
     $message = match ($mode) {
         'reset' => 'Zresetowano odrzucone propozycje i dobrano nową listę ' . $pickedCount . ' filmów dla grupy.',
         'random' => 'Wylosowano ' . $pickedCount . ' filmów z najlepszych dopasowań grupy.',
-        'dismiss_one' => $newlyPicked !== []
+        'dismiss_one' => $addedCount > 0
             ? 'Odrzucono film i dobrano nową propozycję na jego miejsce.'
             : 'Odrzucono film z listy propozycji.',
         default => 'Dobrano listę ' . $pickedCount . ' filmów dla grupy.',
@@ -1781,6 +2207,7 @@ function fetch_group_room_state(PDO $pdo, int $groupId, int $userId): ?array
     // - Zwykły członek widzi swoje prośby (oczekujące + ostatnio rozpatrzone).
     $pendingRequests = [];
     $myRequests = [];
+    $pendingRequestedUserIdSet = [];
 
     if ($membership['is_admin']) {
         $reqStmt = $pdo->prepare('
@@ -1800,17 +2227,29 @@ function fetch_group_room_state(PDO $pdo, int $groupId, int $userId): ?array
         ');
         $reqStmt->execute([$groupId]);
         foreach ($reqStmt->fetchAll() as $rRow) {
+            $targetUid = (int) $rRow['target_id'];
+            $pendingRequestedUserIdSet[$targetUid] = true;
             $pendingRequests[] = [
                 'id' => (int) $rRow['id'],
                 'requester_id' => (int) $rRow['requester_id'],
                 'requester_username' => (string) $rRow['requester_username'],
-                'target_id' => (int) $rRow['target_id'],
+                'target_id' => $targetUid,
                 'target_username' => (string) $rRow['target_username'],
                 'status' => (string) $rRow['status'],
                 'created_at' => format_timestamp_iso($rRow['created_at'] !== null ? (string) $rRow['created_at'] : null),
             ];
         }
     } else {
+        $pendingReqTargetsStmt = $pdo->prepare('
+            SELECT target_user_id
+            FROM group_member_requests
+            WHERE group_id = ? AND status = \'pending\'
+        ');
+        $pendingReqTargetsStmt->execute([$groupId]);
+        foreach ($pendingReqTargetsStmt->fetchAll(PDO::FETCH_COLUMN) as $targetUid) {
+            $pendingRequestedUserIdSet[(int) $targetUid] = true;
+        }
+
         $myReqStmt = $pdo->prepare('
             SELECT
                 r.id,
@@ -1871,11 +2310,14 @@ function fetch_group_room_state(PDO $pdo, int $groupId, int $userId): ?array
         }
     }
 
-    // Znajomi zalogowanego użytkownika, którzy NIE są jeszcze w tej grupie ani nie mają oczekującego zaproszenia
+    // Znajomi zalogowanego użytkownika, którzy NIE są jeszcze w tej grupie,
+    // ani nie mają oczekującego zaproszenia lub prośby o dodanie
     $allFriends = fetch_accepted_friends_simple($pdo, $userId);
     $invitableFriends = array_values(array_filter(
         $allFriends,
-        static fn(array $friend): bool => !isset($memberIdSet[$friend['id']]) && !isset($pendingInvitedUserIdSet[$friend['id']])
+        static fn(array $friend): bool => !isset($memberIdSet[$friend['id']])
+            && !isset($pendingInvitedUserIdSet[$friend['id']])
+            && !isset($pendingRequestedUserIdSet[$friend['id']])
     ));
 
     $memberCount = count($members);

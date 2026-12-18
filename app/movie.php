@@ -44,6 +44,7 @@ if ($catalogPage > 1) {
 $catalogReturnUrl = $returnParts !== [] ? 'movies.php?' . implode('&', $returnParts) : 'movies.php';
 
 $movie = null;
+$movieId = 0;
 $stateMessage = null;
 $httpStatus = 200;
 $canRetry = false;
@@ -139,8 +140,11 @@ if ($httpStatus !== 200) {
     http_response_code($httpStatus);
 }
 
-$currentMovieParts = $movie !== null ? array_merge(['id=' . rawurlencode((string) $movie['id'])], $returnParts) : [];
-$currentMovieUrl = $movie !== null
+$resolvedMovieId = $movie !== null ? (int) $movie['id'] : ($movieId > 0 ? $movieId : null);
+$currentMovieParts = $resolvedMovieId !== null
+    ? array_merge(['id=' . rawurlencode((string) $resolvedMovieId)], $returnParts)
+    : [];
+$currentMovieUrl = $resolvedMovieId !== null
     ? 'movie.php?' . implode('&', $currentMovieParts)
     : $catalogReturnUrl;
 
@@ -232,7 +236,7 @@ if ($movie !== null && $user !== null) {
         ><?= e((string) ($movie['user_review'] ?? '')) ?></textarea>
       </div>
 
-      <p id="rating-error" role="status" class="mt-3 text-sm leading-5 text-error empty:sr-only"></p>
+      <p id="rating-error" role="alert" class="mt-3 text-sm leading-5 text-error empty:sr-only"></p>
       <p id="rating-status" role="status" class="mt-3 text-sm leading-5 text-muted empty:sr-only"></p>
 
       <div class="mt-5 grid grid-cols-[1fr_1.3fr] gap-2.5 lg:mt-6 lg:gap-3">

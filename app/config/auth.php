@@ -72,8 +72,10 @@ function send_security_headers(): void
 /**
  * Bezpiecznie uruchamia sesję PHP z flagami HttpOnly, SameSite=Lax, Secure (HTTPS)
  * oraz automatycznym wygasaniem po bezczynności.
+ * Parametr $touchActivity = false pozwala endpointom pollingowym sprawdzić ważność sesji
+ * bez przedłużania znacznika ostatniej aktywności użytkownika.
  */
-function start_session(): void
+function start_session(bool $touchActivity = true): void
 {
     send_security_headers();
 
@@ -111,7 +113,9 @@ function start_session(): void
         ];
     }
 
-    $_SESSION['_last_activity'] = $now;
+    if ($touchActivity || !isset($_SESSION['_last_activity']) || !is_int($_SESSION['_last_activity'])) {
+        $_SESSION['_last_activity'] = $now;
+    }
 }
 
 /**
@@ -141,14 +145,41 @@ function asset_url(string $relativePath): string
 
 /**
  * Zapisuje identyfikator konta oczekującego na weryfikację adresu e-mail.
+ * Parametr $trusted = true ustawiamy WYŁĄCZNIE po poprawnej rejestracji lub uwierzytelnieniu hasłem w tej samej sesji.
  */
-function set_pending_verification_user(int $userId, ?string $nextUrl = null): void
+function set_pending_verification_user(int $userId, ?string $nextUrl = null, bool $trusted = false): void
 {
     start_session();
     $_SESSION['pending_verification_user_id'] = $userId;
+    $_SESSION['pending_verification_trusted'] = $trusted;
     if ($nextUrl !== null && $nextUrl !== '') {
         $_SESSION['pending_verification_next'] = safe_redirect_target($nextUrl, 'index.php');
     }
+}
+
+/**
+ * Czyści dane oczekującej weryfikacji e-mail z sesji.
+ */
+function clear_pending_verification_user(): void
+{
+    start_session();
+    unset(
+        $_SESSION['pending_verification_user_id'],
+        $_SESSION['pending_verification_next'],
+        $_SESSION['pending_verification_trusted']
+    );
+}
+
+/**
+ * Zwraca true wyłącznie gdy konto oczekujące na weryfikację zostało zweryfikowane hasłem/rejestracją w bieżącej sesji.
+ */
+function is_pending_verification_trusted(int $userId): bool
+{
+    start_session();
+    return !empty($_SESSION['pending_verification_trusted'])
+        && isset($_SESSION['pending_verification_user_id'])
+        && is_numeric($_SESSION['pending_verification_user_id'])
+        && (int) $_SESSION['pending_verification_user_id'] === $userId;
 }
 
 /**
@@ -164,9 +195,8 @@ function get_pending_verification_user_id(): ?int
 }
 
 /**
- * Sprawdza raz na żądanie, czy zalogowany w sesji użytkownik ma zweryfikowany adres e-mail.
- * Jeśli stare/niezweryfikowane konto posiada aktywną sesję, natychmiast odcina dostęp
- * i przekierowuje na stronę weryfikacji (lub zwraca HTTP 403 dla żądań JSON).
+ * Sprawdza raz na żądanie, czy zalogowany w sesji użytkownik ma ważną wersję sesji oraz zweryfikowany adres e-mail.
+ * Unieważnia sesję po resecie hasła (session_version) i odcina dostęp dla niezweryfikowanych kont.
  */
 function enforce_verified_session_user(int $userId): bool
 {
@@ -195,27 +225,80 @@ function enforce_verified_session_user(int $userId): bool
         require_once __DIR__ . '/account_security.php';
         $pdo = get_db();
 
-        if (!users_has_email_verification_columns($pdo)) {
+        $hasVerificationColumns = users_has_email_verification_columns($pdo);
+        $hasSessionVersionColumn = users_has_session_version_column($pdo);
+
+        if (!$hasVerificationColumns && !$hasSessionVersionColumn) {
             return true;
         }
 
-        $state = fetch_user_verification_state($pdo, $userId);
-        if ($state === null || !$state['is_active']) {
-            logout_user();
-            $isVerified = false;
-            return false;
+        $state = null;
+        $dbSessionVersion = null;
+
+        if ($hasVerificationColumns) {
+            $state = fetch_user_verification_state($pdo, $userId);
+            if ($state === null || !$state['is_active']) {
+                logout_user();
+                $isVerified = false;
+                return false;
+            }
+            $dbSessionVersion = $state['session_version'] ?? null;
+        } else {
+            $dbSessionVersion = fetch_user_session_version($pdo, $userId);
+            if ($dbSessionVersion === null) {
+                logout_user();
+                $isVerified = false;
+                return false;
+            }
         }
 
-        if ($state['is_verified']) {
+        // Unieważnienie aktywnych sesji po resecie/zmianie hasła (users.session_version)
+        if ($hasSessionVersionColumn && $dbSessionVersion !== null) {
+            $sessionHasVersion = isset($_SESSION['session_version']) && is_int($_SESSION['session_version']);
+            $versionMismatch = $sessionHasVersion
+                ? ($_SESSION['session_version'] !== $dbSessionVersion)
+                : ($dbSessionVersion > 1);
+
+            if ($versionMismatch) {
+                $isVerified = false;
+                $_SESSION = [];
+                session_regenerate_id(true);
+                set_flash('login_notice', 'Hasło zostało zmienione. Zaloguj się ponownie.');
+
+                if (in_array($scriptName, $verificationBypassScripts, true)) {
+                    return false;
+                }
+
+                $inApiDir = str_ends_with(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/'))), '/api');
+                $loginTarget = $inApiDir ? '../login.php' : 'login.php';
+
+                if (wants_json()) {
+                    json_response([
+                        'ok' => false,
+                        'error' => 'Hasło zostało zmienione. Zaloguj się ponownie.',
+                        'login_url' => 'login.php',
+                    ], 401);
+                }
+
+                header('Location: ' . $loginTarget);
+                exit;
+            }
+
+            if (!$sessionHasVersion) {
+                $_SESSION['session_version'] = $dbSessionVersion;
+            }
+        }
+
+        if (!$hasVerificationColumns || ($state !== null && $state['is_verified'])) {
             return true;
         }
 
         // Konto (w tym stare konto sprzed migracji) nie jest zweryfikowane — odcinamy dostęp!
         $isVerified = false;
-        unset($_SESSION['user_id'], $_SESSION['username']);
-        set_pending_verification_user($userId);
+        unset($_SESSION['user_id'], $_SESSION['username'], $_SESSION['session_version']);
+        set_pending_verification_user($userId, null, false);
 
-        if (!$state['has_active_code']) {
+        if ($state !== null && !$state['has_active_code']) {
             $issue = issue_email_verification_code($pdo, $userId, false);
             if (!empty($issue['dev_code'])) {
                 set_flash('verify_dev_code', (string) $issue['dev_code']);
@@ -346,14 +429,36 @@ function is_logged_in(): bool
 /**
  * Zapisuje sesję po udanym logowaniu i regeneruje identyfikator sesji.
  */
-function login_user(int $userId, string $username): void
+function login_user(int $userId, string $username, ?int $sessionVersion = null): void
 {
     start_session();
     session_regenerate_id(true);
-    unset($_SESSION['pending_verification_user_id'], $_SESSION['pending_verification_next']);
+    unset(
+        $_SESSION['pending_verification_user_id'],
+        $_SESSION['pending_verification_next'],
+        $_SESSION['pending_verification_trusted']
+    );
     $_SESSION['user_id'] = $userId;
     $_SESSION['username'] = $username;
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    $_SESSION['_last_activity'] = time();
+
+    if ($sessionVersion === null) {
+        try {
+            require_once __DIR__ . '/db.php';
+            require_once __DIR__ . '/account_security.php';
+            $pdo = get_db();
+            $sessionVersion = fetch_user_session_version($pdo, $userId);
+        } catch (Throwable $exception) {
+            error_log('MovieMatch login_user session_version fetch error: ' . $exception->getMessage());
+        }
+    }
+
+    if ($sessionVersion !== null) {
+        $_SESSION['session_version'] = $sessionVersion;
+    } else {
+        unset($_SESSION['session_version']);
+    }
 }
 
 /**

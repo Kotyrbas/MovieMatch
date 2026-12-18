@@ -111,6 +111,12 @@ try {
 
         $hint = ml_game_hint($targetMovieId, $bestRank, $excludeIds);
         if ($hint === null) {
+            if (ml_last_http_status() === 404) {
+                json_response([
+                    'ok' => false,
+                    'error' => 'Wybrany film nie jest jeszcze dostępny w indeksie gry dnia.',
+                ], 422);
+            }
             json_response([
                 'ok' => false,
                 'error' => 'Nie udało się pobrać podpowiedzi. Sprawdź, czy mikroserwis ML działa i jest zaktualizowany.',
@@ -134,6 +140,14 @@ try {
                 (float) $hint['similarity'],
                 true
             );
+        }
+
+        if (!empty($recorded['game_already_finished'])) {
+            $state = build_daily_game_state_payload($pdo, $puzzle, $user);
+            $state['ok'] = false;
+            $state['error'] = 'Dzisiejsza rozgrywka została już zakończona.';
+            $state['game_already_finished'] = true;
+            json_response($state, 409);
         }
 
         $state = build_daily_game_state_payload(
@@ -169,6 +183,12 @@ try {
 
     $scored = ml_game_rank($targetMovieId, $guessMovieId);
     if ($scored === null) {
+        if (ml_last_http_status() === 404) {
+            json_response([
+                'ok' => false,
+                'error' => 'Wybrany film nie jest jeszcze dostępny w indeksie gry dnia.',
+            ], 422);
+        }
         json_response([
             'ok' => false,
             'error' => 'Mikroserwis ML jest chwilowo niedostępny albo nie ma jeszcze endpointów gry (/ml/game/rank).',
@@ -192,6 +212,14 @@ try {
             (float) $scored['similarity'],
             false
         );
+    }
+
+    if (!empty($recorded['game_already_finished'])) {
+        $state = build_daily_game_state_payload($pdo, $puzzle, $user);
+        $state['ok'] = false;
+        $state['error'] = 'Dzisiejsza rozgrywka została już zakończona.';
+        $state['game_already_finished'] = true;
+        json_response($state, 409);
     }
 
     $state = build_daily_game_state_payload(

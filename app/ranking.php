@@ -6,7 +6,7 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
 
 start_session();
-$user = require_login('ranking.php', false, 'Zaloguj się, aby zobaczyć swoje recenzje.');
+$user = require_login('ranking.php', false, 'Zaloguj się, aby zobaczyć swój ranking ocen.');
 
 $allowedSorts = ['rating_desc', 'rating_asc', 'date_desc', 'date_asc'];
 $rawSort = isset($_GET['sort']) && is_string($_GET['sort']) ? trim($_GET['sort']) : 'rating_desc';
@@ -49,7 +49,7 @@ $rankingConfigJson = json_encode(
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP
 );
 
-$pageTitle = 'Moje recenzje — MovieMatch';
+$pageTitle = 'Ranking ocen — MovieMatch';
 $activeNav = 'ranking';
 $searchQuery = '';
 $catalogHref = 'movies.php';
@@ -59,7 +59,7 @@ $extraScripts = ['js/movie-rating-dialog.js', 'js/ranking.js', 'js/ranking-php.j
 require __DIR__ . '/templates/header.php';
 ?>
     <div class="grid min-w-0 items-center gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
-      <h1 id="ranking-title" tabindex="-1" class="app-title">Moje recenzje</h1>
+      <h1 id="ranking-title" tabindex="-1" class="app-title">Ranking ocen</h1>
       <label class="flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-control bg-surface px-3 text-sm font-semibold lg:min-w-60">
         <span>Sortuj</span>
         <select id="ranking-sort" name="sort" class="min-h-11 min-w-0 flex-1 rounded-lg bg-surface pr-1 text-ink" disabled>

@@ -118,7 +118,22 @@ try {
     $formattedRating = format_rating_pl($savedRating);
 
     // Fail-safe przeliczenie wektora użytkownika po zapisie oceny w MariaDB
-    ml_recompute_user($user['id']);
+    $mlRecomputed = false;
+    try {
+        $mlRecomputed = ml_recompute_user($user['id']);
+    } catch (Throwable $mlException) {
+        error_log('MovieMatch rate_movie.php ML recompute error: ' . $mlException->getMessage());
+    }
+    if (!$mlRecomputed) {
+        try {
+            $invalidateStmt = $pdo->prepare('DELETE FROM user_vectors WHERE user_id = ?');
+            $invalidateStmt->execute([$user['id']]);
+        } catch (PDOException $invalidateException) {
+            error_log('MovieMatch rate_movie.php user_vectors invalidate error: ' . $invalidateException->getMessage());
+        }
+    }
+
+    $savedWithReview = $hasReviewField && $reviewText !== null;
 
     if (wants_json()) {
         $jsonPayload = [
@@ -126,7 +141,7 @@ try {
             'movie_id' => $movieId,
             'rating' => $savedRating,
             'formatted_rating' => $formattedRating,
-            'message' => $hasReviewField ? 'Zapisano recenzję i ocenę.' : 'Zapisano ocenę.',
+            'message' => $savedWithReview ? 'Zapisano recenzję i ocenę.' : 'Zapisano ocenę.',
         ];
         if ($hasReviewField) {
             $jsonPayload['review_text'] = $reviewText;
@@ -136,7 +151,7 @@ try {
 
     set_flash(
         'rating_success',
-        $hasReviewField
+        $savedWithReview
             ? 'Zapisano recenzję i ocenę: ' . $formattedRating . ' / 10.'
             : 'Zapisano ocenę: ' . $formattedRating . ' / 10.'
     );

@@ -191,13 +191,16 @@
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
-      hour12: false,
+      hourCycle: "h23",
     }).formatToParts(now);
 
-    const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
+    const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24;
     const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
     const s = Number(parts.find((p) => p.type === "second")?.value ?? 0);
-    const remainingSec = Math.max(0, 24 * 3600 - (h * 3600 + m * 60 + s));
+    let remainingSec = Math.max(0, 24 * 3600 - (h * 3600 + m * 60 + s));
+    if (remainingSec >= 86400) {
+      remainingSec = 0;
+    }
 
     const rh = String(Math.floor(remainingSec / 3600)).padStart(2, "0");
     const rm = String(Math.floor((remainingSec % 3600) / 60)).padStart(2, "0");
@@ -376,7 +379,11 @@
     });
     const data = await response.json().catch(() => null);
     if (!response.ok || !data || data.ok !== true) {
-      throw new Error(data?.error || "Nie udało się zapisać ruchu. Spróbuj ponownie.");
+      const err = new Error(data?.error || "Nie udało się zapisać ruchu. Spróbuj ponownie.");
+      if (data && typeof data === "object" && typeof data.status === "string") {
+        err.state = data;
+      }
+      throw err;
     }
     return data;
   }
@@ -522,20 +529,27 @@
     errorEl.textContent = "";
     noticeEl.textContent = "";
     setBusy(true);
+    let focusTarget = "input";
 
     try {
       const nextState = await apiPost({ action: "guess", movie_id: movieId });
       renderState(nextState);
-      if (nextState.status === "won") {
-        solutionHeading.focus({ preventScroll: true });
-      } else {
-        input.focus({ preventScroll: true });
-      }
+      focusTarget = nextState.status === "playing" ? "input" : "solution";
     } catch (error) {
       errorEl.textContent = error.message;
-      input.focus({ preventScroll: true });
+      if (error.state) {
+        renderState(error.state);
+        focusTarget = error.state.status === "playing" ? "input" : "solution";
+      } else {
+        focusTarget = inputSection.hidden ? null : "input";
+      }
     } finally {
       setBusy(false);
+      if (focusTarget === "solution" && solutionHeading && !solutionCard.hidden) {
+        solutionHeading.focus({ preventScroll: true });
+      } else if (focusTarget === "input" && input && !inputSection.hidden) {
+        input.focus({ preventScroll: true });
+      }
     }
   }
 
@@ -545,15 +559,27 @@
     errorEl.textContent = "";
     noticeEl.textContent = "";
     setBusy(true);
+    let focusTarget = null;
 
     try {
       const nextState = await apiPost({ action: "hint" });
       renderState(nextState);
-      input.focus({ preventScroll: true });
+      focusTarget = nextState.status === "playing" ? "input" : "solution";
     } catch (error) {
       errorEl.textContent = error.message;
+      if (error.state) {
+        renderState(error.state);
+        focusTarget = error.state.status === "playing" ? "input" : "solution";
+      } else {
+        focusTarget = inputSection.hidden ? null : "input";
+      }
     } finally {
       setBusy(false);
+      if (focusTarget === "solution" && solutionHeading && !solutionCard.hidden) {
+        solutionHeading.focus({ preventScroll: true });
+      } else if (focusTarget === "input" && input && !inputSection.hidden) {
+        input.focus({ preventScroll: true });
+      }
     }
   }
 
@@ -564,15 +590,19 @@
     errorEl.textContent = "";
     noticeEl.textContent = "";
     setBusy(true);
+    let shouldFocusSolution = false;
 
     try {
       const nextState = await apiPost({ action: "give_up" });
       renderState(nextState);
-      solutionHeading.focus({ preventScroll: true });
+      shouldFocusSolution = nextState.status !== "playing";
     } catch (error) {
       errorEl.textContent = error.message;
     } finally {
       setBusy(false);
+      if (shouldFocusSolution && solutionHeading && !solutionCard.hidden) {
+        solutionHeading.focus({ preventScroll: true });
+      }
     }
   }
 

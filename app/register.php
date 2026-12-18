@@ -150,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $newUserId = (int) $pdo->lastInsertId();
 
                     if (users_has_email_verification_columns($pdo) && $newUserId > 0) {
-                        set_pending_verification_user($newUserId);
+                        set_pending_verification_user($newUserId, null, true);
                         $verifyIssue = issue_email_verification_code($pdo, $newUserId, false);
                         if (!empty($verifyIssue['dev_code'])) {
                             set_flash('verify_dev_code', (string) $verifyIssue['dev_code']);

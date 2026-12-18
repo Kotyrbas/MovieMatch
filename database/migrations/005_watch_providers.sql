@@ -5,8 +5,6 @@
 -- Uruchomienie:
 --   mariadb -u moviematch_user -p moviematch < database/migrations/005_watch_providers.sql
 
-USE moviematch;
-
 CREATE TABLE IF NOT EXISTS watch_providers (
     id INT AUTO_INCREMENT PRIMARY KEY,
     tmdb_provider_id INT NOT NULL,

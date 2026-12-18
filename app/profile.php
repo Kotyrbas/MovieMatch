@@ -72,6 +72,8 @@ try {
 
 $isOwnProfile = $viewer !== null && $profile !== null && (int) $viewer['id'] === (int) $profile['id'];
 $flashSuccess = get_flash('profile_success');
+$flashFriendsNotice = get_flash('friends_notice');
+$flashFriendsError = get_flash('friends_error');
 
 $joinedFormatted = '';
 if ($profile !== null && $profile['created_at'] !== '') {
@@ -145,6 +147,18 @@ require __DIR__ . '/templates/header.php';
       <?php if ($flashSuccess !== null): ?>
         <p role="status" class="mb-4 rounded-xl border border-match/40 bg-match/10 px-4 py-3 text-sm font-medium text-match">
           <?= e($flashSuccess) ?>
+        </p>
+      <?php endif; ?>
+
+      <?php if ($flashFriendsNotice !== null): ?>
+        <p role="status" class="mb-4 rounded-xl border border-match/40 bg-match/10 px-4 py-3 text-sm font-medium text-match">
+          <?= e($flashFriendsNotice) ?>
+        </p>
+      <?php endif; ?>
+
+      <?php if ($flashFriendsError !== null): ?>
+        <p role="alert" class="mb-4 rounded-xl border border-error/40 bg-error/10 px-4 py-3 text-sm font-medium text-error">
+          <?= e($flashFriendsError) ?>
         </p>
       <?php endif; ?>
 

@@ -227,32 +227,34 @@ track_user_activity_cookie(
     <?php endif; ?>
 
     <nav id="<?= e($navPrefix) ?>-profile" popover aria-label="Menu profilu" class="app-menu-panel app-profile-popover app-profile-pointer">
-      <?php if ($user !== null): ?>
-        <div class="border-b border-line px-3 py-2">
-          <p class="text-xs text-muted">Zalogowano jako</p>
-          <p class="font-semibold text-ink wrap-anywhere"><?= e($user['username']) ?></p>
-        </div>
-        <div class="pt-1">
-          <a href="profile.php" class="panel-action">Mój profil</a>
-          <a href="edit_profile.php" class="panel-action">Edytuj profil</a>
-          <a href="recommendations.php" class="panel-action"<?= $activeNav === 'recommendations' ? ' aria-current="page"' : '' ?>>Polecane dla Ciebie</a>
-          <a href="my_reviews.php" class="panel-action"<?= $activeNav === 'reviews' ? ' aria-current="page"' : '' ?>>Moje recenzje</a>
-          <a href="ranking.php" class="panel-action"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>Ranking ocen</a>
-          <a href="groups.php" class="panel-action"<?= $activeNav === 'groups' ? ' aria-current="page"' : '' ?>>Grupy i lobby</a>
-          <a href="friends.php" class="panel-action"<?= $activeNav === 'friends' ? ' aria-current="page"' : '' ?>>Znajomi</a>
-          <a href="movies.php" class="panel-action"<?= $activeNav === 'movies' ? ' aria-current="page"' : '' ?>>Katalog filmów</a>
-          <a href="account.php" class="panel-action"<?= $activeNav === 'account' ? ' aria-current="page"' : '' ?>>Ustawienia konta</a>
-          <button type="button" data-open-browser-settings class="panel-action">Ustawienia przeglądarki</button>
-          <form action="logout.php" method="post" class="mt-1 border-t border-line pt-1">
-            <?= csrf_field() ?>
-            <button type="submit" class="panel-action">Wyloguj się</button>
-          </form>
-        </div>
-      <?php else: ?>
-        <a href="login.php" class="panel-action">Zaloguj się</a>
-        <a href="register.php" class="panel-action">Zarejestruj się</a>
-        <button type="button" data-open-browser-settings class="panel-action mt-1 border-t border-line pt-1">Ustawienia przeglądarki</button>
-      <?php endif; ?>
+      <div class="max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain rounded-[inherit] p-2">
+        <?php if ($user !== null): ?>
+          <div class="border-b border-line px-3 py-2">
+            <p class="text-xs text-muted">Zalogowano jako</p>
+            <p class="font-semibold text-ink wrap-anywhere"><?= e($user['username']) ?></p>
+          </div>
+          <div class="pt-1">
+            <a href="profile.php" class="panel-action">Mój profil</a>
+            <a href="edit_profile.php" class="panel-action">Edytuj profil</a>
+            <a href="recommendations.php" class="panel-action"<?= $activeNav === 'recommendations' ? ' aria-current="page"' : '' ?>>Polecane dla Ciebie</a>
+            <a href="my_reviews.php" class="panel-action"<?= $activeNav === 'reviews' ? ' aria-current="page"' : '' ?>>Moje recenzje</a>
+            <a href="ranking.php" class="panel-action"<?= $activeNav === 'ranking' ? ' aria-current="page"' : '' ?>>Ranking ocen</a>
+            <a href="groups.php" class="panel-action"<?= $activeNav === 'groups' ? ' aria-current="page"' : '' ?>>Grupy i lobby</a>
+            <a href="friends.php" class="panel-action"<?= $activeNav === 'friends' ? ' aria-current="page"' : '' ?>>Znajomi</a>
+            <a href="movies.php" class="panel-action"<?= $activeNav === 'movies' ? ' aria-current="page"' : '' ?>>Katalog filmów</a>
+            <a href="account.php" class="panel-action"<?= $activeNav === 'account' ? ' aria-current="page"' : '' ?>>Ustawienia konta</a>
+            <button type="button" data-open-browser-settings class="panel-action">Ustawienia przeglądarki</button>
+            <form action="logout.php" method="post" class="mt-1 border-t border-line pt-1">
+              <?= csrf_field() ?>
+              <button type="submit" class="panel-action">Wyloguj się</button>
+            </form>
+          </div>
+        <?php else: ?>
+          <a href="login.php" class="panel-action">Zaloguj się</a>
+          <a href="register.php" class="panel-action">Zarejestruj się</a>
+          <button type="button" data-open-browser-settings class="panel-action mt-1 border-t border-line pt-1">Ustawienia przeglądarki</button>
+        <?php endif; ?>
+      </div>
     </nav>
   </header>
 

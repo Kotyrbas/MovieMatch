@@ -5,6 +5,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
 require_once __DIR__ . '/config/profile_repository.php';
+require_once __DIR__ . '/config/rate_limiter.php';
 
 start_session();
 $user = require_login('account.php');
@@ -40,37 +41,54 @@ try {
         if ($action === 'delete_account') {
             $openDeleteDialog = true;
             $password = isset($_POST['password']) && is_string($_POST['password']) ? $_POST['password'] : '';
+            $deleteLimitKey = (string) $user['id'];
 
             if (!verify_csrf($csrf)) {
                 $deleteError = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
                 if (wants_json()) {
                     json_response(['ok' => false, 'error' => $deleteError], 403);
                 }
-            } elseif ($password === '') {
-                $deleteError = 'Wpisz swoje obecne hasło, aby potwierdzić usunięcie konta.';
-                if (wants_json()) {
-                    json_response(['ok' => false, 'error' => $deleteError], 422);
-                }
-            } elseif (!password_verify($password, $account['password_hash'])) {
-                $deleteError = 'Nieprawidłowe hasło. Konto nie zostało usunięte.';
-                if (wants_json()) {
-                    json_response(['ok' => false, 'error' => $deleteError], 422);
-                }
             } else {
-                delete_user_account($pdo, $user['id']);
-                logout_user();
-                start_session();
-                set_flash(
-                    'logout_notice',
-                    'Twoje konto oraz wszystkie powiązane dane (oceny, ankieta i profil rekomendacji) zostały trwale usunięte.'
-                );
+                $deleteLimit = rate_limit_check('delete_account', $deleteLimitKey, 5, 900);
+                if (!$deleteLimit['allowed']) {
+                    http_response_code(429);
+                    header('Retry-After: ' . $deleteLimit['retry_after']);
+                    $deleteError = 'Zbyt wiele nieudanych prób potwierdzenia hasła. Spróbuj ponownie za ' . format_retry_after_pl($deleteLimit['retry_after']) . '.';
+                    if (wants_json()) {
+                        json_response(['ok' => false, 'error' => $deleteError], 429);
+                    }
+                } elseif ($password === '') {
+                    $deleteError = 'Wpisz swoje obecne hasło, aby potwierdzić usunięcie konta.';
+                    if (wants_json()) {
+                        json_response(['ok' => false, 'error' => $deleteError], 422);
+                    }
+                } elseif (!password_verify($password, $account['password_hash'])) {
+                    rate_limit_hit('delete_account', $deleteLimitKey, 5, 900);
+                    $deleteError = 'Nieprawidłowe hasło. Konto nie zostało usunięte.';
+                    if (wants_json()) {
+                        json_response(['ok' => false, 'error' => $deleteError], 422);
+                    }
+                } else {
+                    $avatarPathToDelete = is_array($profileSummary) && isset($profileSummary['avatar_path']) && is_string($profileSummary['avatar_path'])
+                        ? $profileSummary['avatar_path']
+                        : null;
+                    delete_user_account($pdo, $user['id']);
+                    delete_avatar_file($avatarPathToDelete);
+                    rate_limit_clear('delete_account', $deleteLimitKey);
+                    logout_user();
+                    start_session();
+                    set_flash(
+                        'logout_notice',
+                        'Twoje konto oraz wszystkie powiązane dane (oceny, ankieta i profil rekomendacji) zostały trwale usunięte.'
+                    );
 
-                if (wants_json()) {
-                    json_response(['ok' => true, 'redirect' => 'login.php']);
+                    if (wants_json()) {
+                        json_response(['ok' => true, 'redirect' => 'login.php']);
+                    }
+
+                    header('Location: login.php');
+                    exit;
                 }
-
-                header('Location: login.php');
-                exit;
             }
         }
     }

@@ -334,7 +334,11 @@ function fetch_user_play_guesses_raw(PDO $pdo, int $playId): array
 /**
  * Zapisuje próbę / podpowiedź zalogowanego użytkownika w jednej transakcji SQL.
  *
- * @return array{already_guessed: bool, guess: array{movie_id: int, rank: int, similarity: float, is_hint: bool, attempt_order: int}}
+ * @return array{
+ *     already_guessed: bool,
+ *     game_already_finished: bool,
+ *     guess: ?array{movie_id: int, rank: int, similarity: float, is_hint: bool, attempt_order: int}
+ * }
  */
 function record_user_daily_guess(
     PDO $pdo,
@@ -346,6 +350,23 @@ function record_user_daily_guess(
 ): array {
     $pdo->beginTransaction();
     try {
+        $lockStmt = $pdo->prepare('
+            SELECT status, attempts_count, hints_count
+            FROM daily_game_plays
+            WHERE id = ?
+            FOR UPDATE
+        ');
+        $lockStmt->execute([$playId]);
+        $playRow = $lockStmt->fetch();
+        if ($playRow === false || (string) $playRow['status'] !== 'playing') {
+            $pdo->rollBack();
+            return [
+                'already_guessed' => false,
+                'game_already_finished' => true,
+                'guess' => null,
+            ];
+        }
+
         $existingStmt = $pdo->prepare('
             SELECT movie_id, rank_position, similarity_score, is_hint, attempt_order
             FROM daily_game_guesses
@@ -358,6 +379,7 @@ function record_user_daily_guess(
             $pdo->commit();
             return [
                 'already_guessed' => true,
+                'game_already_finished' => false,
                 'guess' => [
                     'movie_id' => (int) $existing['movie_id'],
                     'rank' => (int) $existing['rank_position'],
@@ -373,7 +395,7 @@ function record_user_daily_guess(
         $nextOrder = ((int) $maxOrderStmt->fetchColumn()) + 1;
 
         $insertGuess = $pdo->prepare('
-            INSERT INTO daily_game_guesses (play_id, movie_id, rank_position, similarity_score, is_hint, attempt_order)
+            INSERT IGNORE INTO daily_game_guesses (play_id, movie_id, rank_position, similarity_score, is_hint, attempt_order)
             VALUES (?, ?, ?, ?, ?, ?)
         ');
         $insertGuess->bindValue(1, $playId, PDO::PARAM_INT);
@@ -384,6 +406,29 @@ function record_user_daily_guess(
         $insertGuess->bindValue(6, $nextOrder, PDO::PARAM_INT);
         $insertGuess->execute();
 
+        if ($insertGuess->rowCount() === 0) {
+            $existingStmt->execute([$playId, $movieId]);
+            $concurrentExisting = $existingStmt->fetch();
+            $pdo->commit();
+            return [
+                'already_guessed' => true,
+                'game_already_finished' => false,
+                'guess' => $concurrentExisting !== false ? [
+                    'movie_id' => (int) $concurrentExisting['movie_id'],
+                    'rank' => (int) $concurrentExisting['rank_position'],
+                    'similarity' => round((float) $concurrentExisting['similarity_score'], 4),
+                    'is_hint' => (int) $concurrentExisting['is_hint'] === 1,
+                    'attempt_order' => (int) $concurrentExisting['attempt_order'],
+                ] : [
+                    'movie_id' => $movieId,
+                    'rank' => $rank,
+                    'similarity' => round($similarity, 4),
+                    'is_hint' => $isHint,
+                    'attempt_order' => $nextOrder,
+                ],
+            ];
+        }
+
         $isWon = !$isHint && $rank === 1;
         if ($isWon) {
             $updatePlay = $pdo->prepare('
@@ -392,7 +437,7 @@ function record_user_daily_guess(
                     best_rank = 1,
                     status = \'won\',
                     finished_at = NOW()
-                WHERE id = ?
+                WHERE id = ? AND status = \'playing\'
             ');
             $updatePlay->execute([$playId]);
         } elseif ($isHint) {
@@ -403,7 +448,7 @@ function record_user_daily_guess(
                         WHEN best_rank IS NULL OR ? < best_rank THEN ?
                         ELSE best_rank
                     END
-                WHERE id = ?
+                WHERE id = ? AND status = \'playing\'
             ');
             $updatePlay->execute([$rank, $rank, $playId]);
         } else {
@@ -414,7 +459,7 @@ function record_user_daily_guess(
                         WHEN best_rank IS NULL OR ? < best_rank THEN ?
                         ELSE best_rank
                     END
-                WHERE id = ?
+                WHERE id = ? AND status = \'playing\'
             ');
             $updatePlay->execute([$rank, $rank, $playId]);
         }
@@ -422,6 +467,7 @@ function record_user_daily_guess(
         $pdo->commit();
         return [
             'already_guessed' => false,
+            'game_already_finished' => false,
             'guess' => [
                 'movie_id' => $movieId,
                 'rank' => $rank,
@@ -459,6 +505,7 @@ function mark_user_daily_play_gave_up(PDO $pdo, int $playId): void
 function fetch_user_daily_game_stats(PDO $pdo, int $userId, ?string $todayDate = null): array
 {
     $today = $todayDate ?? daily_game_today_date();
+    $tz = new DateTimeZone('Europe/Warsaw');
     $stmt = $pdo->prepare('
         SELECT puzzle_date, status, attempts_count
         FROM daily_game_plays
@@ -472,12 +519,17 @@ function fetch_user_daily_game_stats(PDO $pdo, int $userId, ?string $todayDate =
     $gamesWon = 0;
     $wonAttemptsSum = 0;
     $wonDates = [];
+    $gaveUpToday = false;
 
     foreach ($rows as $row) {
-        if ((string) $row['status'] === 'won') {
+        $rowDate = (string) $row['puzzle_date'];
+        $rowStatus = (string) $row['status'];
+        if ($rowStatus === 'won') {
             $gamesWon++;
             $wonAttemptsSum += (int) $row['attempts_count'];
-            $wonDates[] = (string) $row['puzzle_date'];
+            $wonDates[] = $rowDate;
+        } elseif ($rowDate === $today && $rowStatus === 'gave_up') {
+            $gaveUpToday = true;
         }
     }
 
@@ -487,7 +539,7 @@ function fetch_user_daily_game_stats(PDO $pdo, int $userId, ?string $todayDate =
     $prevDate = null;
 
     foreach ($wonDates as $dateStr) {
-        $currentDt = DateTimeImmutable::createFromFormat('Y-m-d', $dateStr);
+        $currentDt = DateTimeImmutable::createFromFormat('!Y-m-d', $dateStr, $tz);
         if ($currentDt === false) {
             continue;
         }
@@ -503,9 +555,9 @@ function fetch_user_daily_game_stats(PDO $pdo, int $userId, ?string $todayDate =
     }
 
     $currentStreak = 0;
-    if ($wonDates !== []) {
+    if ($wonDates !== [] && !$gaveUpToday) {
         $lastWonStr = end($wonDates);
-        $todayDt = DateTimeImmutable::createFromFormat('Y-m-d', $today);
+        $todayDt = DateTimeImmutable::createFromFormat('!Y-m-d', $today, $tz);
         $yesterdayStr = $todayDt !== false ? $todayDt->modify('-1 day')->format('Y-m-d') : '';
         if ($lastWonStr === $today || $lastWonStr === $yesterdayStr) {
             $currentStreak = $running;
@@ -560,7 +612,11 @@ function get_guest_daily_play(string $puzzleDate): array
 /**
  * Zapisuje próbę / podpowiedź Gościa w $_SESSION.
  *
- * @return array{already_guessed: bool, guess: array{movie_id: int, rank: int, similarity: float, is_hint: bool, attempt_order: int}}
+ * @return array{
+ *     already_guessed: bool,
+ *     game_already_finished: bool,
+ *     guess: ?array{movie_id: int, rank: int, similarity: float, is_hint: bool, attempt_order: int}
+ * }
  */
 function record_guest_daily_guess(
     string $puzzleDate,
@@ -570,9 +626,13 @@ function record_guest_daily_guess(
     bool $isHint
 ): array {
     $play = get_guest_daily_play($puzzleDate);
+    if ($play['status'] !== 'playing') {
+        return ['already_guessed' => false, 'game_already_finished' => true, 'guess' => null];
+    }
+
     foreach ($play['guesses'] as $existing) {
         if ((int) $existing['movie_id'] === $movieId) {
-            return ['already_guessed' => true, 'guess' => $existing];
+            return ['already_guessed' => true, 'game_already_finished' => false, 'guess' => $existing];
         }
     }
 
@@ -607,7 +667,7 @@ function record_guest_daily_guess(
     });
 
     $_SESSION['daily_game'][$puzzleDate] = $play;
-    return ['already_guessed' => false, 'guess' => $guess];
+    return ['already_guessed' => false, 'game_already_finished' => false, 'guess' => $guess];
 }
 
 /**

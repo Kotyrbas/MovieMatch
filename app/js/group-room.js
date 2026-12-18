@@ -18,10 +18,14 @@
   let stateVersion = Number(currentState?.group?.state_version || 0);
   let pollTimer = null;
   let isBusy = false;
+  let isActionBusy = false;
+  let isPolling = false;
+  let sessionExpired = false;
 
   const titleEl = document.querySelector("#group-room-title");
   const summaryEl = document.querySelector("#group-room-summary");
   const roleBadgeEl = document.querySelector("#group-role-badge");
+  const syncIndicatorEl = document.querySelector("#group-sync-indicator");
   const managePendingBadge = document.querySelector("#manage-pending-badge");
   const noticeEl = document.querySelector("#group-room-notice");
   const errorEl = document.querySelector("#group-room-error");
@@ -523,6 +527,11 @@
   function applyState(state) {
     if (!state || !state.group) return;
 
+    const incomingVersion = Number(state.group.state_version);
+    if (Number.isFinite(incomingVersion) && incomingVersion < stateVersion) {
+      return;
+    }
+
     // Jeśli zmieniła się rola użytkownika (np. przekazano administratora), przeładuj stronę aby odświeżyć układ przycisków.
     if (currentState && currentState.group && Boolean(currentState.group.is_admin) !== Boolean(state.group.is_admin)) {
       window.location.reload();
@@ -530,7 +539,7 @@
     }
 
     currentState = state;
-    stateVersion = Number(state.group.state_version || stateVersion);
+    stateVersion = Number.isFinite(incomingVersion) ? incomingVersion : stateVersion;
 
     if (titleEl) titleEl.textContent = String(state.group.name || "");
     if (summaryEl) summaryEl.textContent = String(state.group.summary || "");
@@ -543,6 +552,72 @@
     renderMovie(state);
     renderMembers(state);
     renderRequestsAndFriends(state);
+
+    if (isBusy) {
+      setMatchButtonsDisabled(true);
+    }
+    if (isActionBusy) {
+      setGroupActionControlsDisabled(true);
+    }
+  }
+
+  function updateSummaryExpiryLabel(expiryLabel) {
+    if (typeof expiryLabel !== "string" || !expiryLabel) return;
+    if (currentState && currentState.group) {
+      currentState.group.expiry_label = expiryLabel;
+      const parts = [
+        currentState.group.is_temporary ? "Lobby tymczasowe" : "Grupa stała",
+        String(currentState.group.member_count_label || ""),
+      ].filter(Boolean);
+      if (currentState.group.is_temporary) {
+        parts.push(expiryLabel);
+      }
+      const updatedSummary = parts.join(" · ");
+      currentState.group.summary = updatedSummary;
+      if (summaryEl) {
+        summaryEl.textContent = updatedSummary;
+      }
+    } else if (summaryEl) {
+      const currentText = (summaryEl.textContent || "").trim();
+      const parts = currentText.split(" · ");
+      if (parts.length >= 3) {
+        parts[parts.length - 1] = expiryLabel;
+        summaryEl.textContent = parts.join(" · ");
+      }
+    }
+  }
+
+  function handleSessionExpired(loginUrl) {
+    if (sessionExpired) return;
+    sessionExpired = true;
+    stopPolling();
+
+    const targetUrl =
+      typeof loginUrl === "string" &&
+      loginUrl.startsWith("login.php") &&
+      !loginUrl.includes("://")
+        ? loginUrl
+        : `login.php?next=${encodeURIComponent(`group.php?id=${groupId}`)}`;
+
+    if (syncIndicatorEl) {
+      syncIndicatorEl.replaceChildren();
+      const dot = document.createElement("span");
+      dot.className = "size-2 rounded-full bg-error";
+      dot.setAttribute("aria-hidden", "true");
+
+      const label = document.createElement("span");
+      label.className = "text-error";
+      label.textContent = "Sesja wygasła · ";
+
+      const link = document.createElement("a");
+      link.href = targetUrl;
+      link.className = "font-semibold text-accent underline hover:text-ink";
+      link.textContent = "Zaloguj się ponownie";
+
+      syncIndicatorEl.append(dot, label, link);
+    }
+
+    setError("Twoja sesja wygasła. Zaloguj się ponownie, aby wznowić synchronizację pokoju.");
   }
 
   function setMatchButtonsDisabled(disabled) {
@@ -551,8 +626,22 @@
     }
   }
 
+  function setGroupActionControlsDisabled(disabled) {
+    const selectors = [
+      "#group-members-list button",
+      "#admin-requests-list button",
+      "#invitable-friends-list button",
+      "#admin-invitations-list button",
+      "#my-requests-list button",
+      "#group-member-add-form button[type='submit']",
+    ];
+    for (const btn of root.querySelectorAll(selectors.join(", "))) {
+      btn.disabled = disabled;
+    }
+  }
+
   async function postGroupMatch(mode, movieId = null) {
-    if (isBusy) return;
+    if (isBusy || sessionExpired) return;
     isBusy = true;
     setMatchButtonsDisabled(true);
 
@@ -574,6 +663,10 @@
         },
       });
       const data = await response.json().catch(() => null);
+      if (response.status === 401) {
+        handleSessionExpired(data?.login_url);
+        return;
+      }
       if (!response.ok || !data || data.ok !== true) {
         setError(data?.error || "Nie udało się dobrać filmów.");
         return;
@@ -591,6 +684,10 @@
   }
 
   async function postGroupAction(fields) {
+    if (isActionBusy || sessionExpired) return false;
+    isActionBusy = true;
+    setGroupActionControlsDisabled(true);
+
     const formData = new FormData();
     formData.set("csrf_token", csrfToken);
     for (const [k, v] of Object.entries(fields)) {
@@ -609,6 +706,10 @@
         },
       });
       const data = await response.json().catch(() => null);
+      if (response.status === 401) {
+        handleSessionExpired(data?.login_url);
+        return false;
+      }
       if (!response.ok || !data || data.ok !== true) {
         setError(data?.error || "Nie udało się wykonać akcji.");
         return false;
@@ -621,6 +722,9 @@
     } catch {
       setError("Błąd połączenia z serwerem. Spróbuj ponownie.");
       return false;
+    } finally {
+      isActionBusy = false;
+      setGroupActionControlsDisabled(false);
     }
   }
 
@@ -650,7 +754,8 @@
 
   // Polling stanu pokoju co 2,5 sekundy (synchronizacja na żywo dla wszystkich uczestników)
   async function pollGroupState() {
-    if (document.hidden) return;
+    if (document.hidden || isPolling || sessionExpired) return;
+    isPolling = true;
     try {
       const url = `api/group_state.php?id=${encodeURIComponent(String(groupId))}&since_version=${encodeURIComponent(String(stateVersion))}`;
       const response = await fetch(url, {
@@ -662,6 +767,10 @@
       });
 
       const data = await response.json().catch(() => null);
+      if (response.status === 401) {
+        handleSessionExpired(data?.login_url);
+        return;
+      }
       if (response.status === 404 || data?.removed) {
         stopPolling();
         window.location.href = data?.redirect || "groups.php";
@@ -669,16 +778,25 @@
       }
       if (!response.ok || !data || data.ok !== true) return;
 
+      if (data.unchanged === true && typeof data.expiry_label === "string") {
+        updateSummaryExpiryLabel(data.expiry_label);
+        return;
+      }
+
       if (data.unchanged === false && data.state) {
-        applyState(data.state);
+        if (!isBusy && !isActionBusy) {
+          applyState(data.state);
+        }
       }
     } catch {
       // Cichy retry przy kolejnym cyklu pollingu
+    } finally {
+      isPolling = false;
     }
   }
 
   function startPolling() {
-    if (pollTimer !== null) return;
+    if (pollTimer !== null || sessionExpired) return;
     pollTimer = window.setInterval(pollGroupState, 2500);
   }
 
@@ -692,7 +810,7 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       stopPolling();
-    } else {
+    } else if (!sessionExpired) {
       pollGroupState();
       startPolling();
     }

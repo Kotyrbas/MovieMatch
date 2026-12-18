@@ -38,7 +38,7 @@ $afterFooterHtml = <<<'HTML'
       <ul class="grid gap-1.5 rounded-xl border border-line/70 bg-raised/50 p-3 text-xs sm:text-sm">
         <li class="flex items-center justify-between gap-2"><span class="font-semibold text-match">#1</span><span>Trafiony film dnia!</span></li>
         <li class="flex items-center justify-between gap-2"><span class="font-semibold text-match">#2 – #300</span><span>Bardzo blisko (gorąco!)</span></li>
-        <li class="flex items-center justify-between gap-2"><span class="font-semibold" style="color:#f5c56b">#301 – #1500</span><span>Dobry trop (ciepło)</span></li>
+        <li class="flex items-center justify-between gap-2"><span class="font-semibold" style="color:var(--color-warm)">#301 – #1500</span><span>Dobry trop (ciepło)</span></li>
         <li class="flex items-center justify-between gap-2"><span class="font-semibold text-error">&gt; #1500</span><span>Daleko (zimno)</span></li>
       </ul>
       <p>Utknąłeś? Kliknij <strong class="text-ink">Podpowiedź</strong> — system dobierze film w połowie drogi między Twoim najlepszym strzałem a #1.</p>

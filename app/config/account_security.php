@@ -68,11 +68,44 @@ function mask_email_address(string $email): string
 
 /**
  * Buduje pełny URL do pliku w katalogu app/ (np. dla linku resetowania hasła).
+ * Używa zaufanego APP_URL z .env lub zweryfikowanego SERVER_NAME (nigdy surowego HTTP_HOST).
  */
 function build_app_absolute_url(string $relativePath): string
 {
+    $appUrl = trim(env_value('APP_URL', ''));
+    if ($appUrl !== '') {
+        $parsedAppUrl = parse_url($appUrl);
+        $appScheme = strtolower((string) ($parsedAppUrl['scheme'] ?? ''));
+        $appHost = (string) ($parsedAppUrl['host'] ?? '');
+        if (
+            filter_var($appUrl, FILTER_VALIDATE_URL) !== false
+            && in_array($appScheme, ['http', 'https'], true)
+            && $appHost !== ''
+        ) {
+            return rtrim($appUrl, '/') . '/' . ltrim($relativePath, '/');
+        }
+    }
+
     $scheme = is_https_request() ? 'https' : 'http';
-    $host = (string) ($_SERVER['HTTP_HOST'] ?? '127.0.0.1:8000');
+    $serverName = trim((string) ($_SERVER['SERVER_NAME'] ?? ''));
+    if (
+        $serverName !== ''
+        && preg_match('/^[a-zA-Z0-9.-]+$/', $serverName) === 1
+        && !str_starts_with($serverName, '.')
+        && !str_ends_with($serverName, '.')
+        && !str_contains($serverName, '..')
+    ) {
+        $host = $serverName;
+        $serverPort = isset($_SERVER['SERVER_PORT']) && ctype_digit((string) $_SERVER['SERVER_PORT'])
+            ? (int) $_SERVER['SERVER_PORT']
+            : 0;
+        if ($serverPort > 0 && $serverPort !== 80 && $serverPort !== 443) {
+            $host .= ':' . $serverPort;
+        }
+    } else {
+        $host = '127.0.0.1:8000';
+    }
+
     $scriptName = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
     $dir = dirname($scriptName);
 
@@ -87,7 +120,7 @@ function build_app_absolute_url(string $relativePath): string
 }
 
 /**
- * Sprawdza raz na żądanie, czy tabela users posiada kolumny weryfikacji e-mail (migracja 006).
+ * Sprawdza raz na żądanie, czy tabela users posiada kolumny weryfikacji e-mail (migracja 008).
  */
 function users_has_email_verification_columns(PDO $pdo): bool
 {
@@ -99,12 +132,52 @@ function users_has_email_verification_columns(PDO $pdo): bool
     $hasColumns = false;
     try {
         $stmt = $pdo->query("SHOW COLUMNS FROM users LIKE 'email_verified_at'");
-        $hasColumns = $stmt->fetch() !== false;
+        $hasColumns = $stmt !== false && $stmt->fetch() !== false;
     } catch (PDOException $exception) {
         error_log('MovieMatch users_has_email_verification_columns error: ' . $exception->getMessage());
     }
 
     return $hasColumns;
+}
+
+/**
+ * Sprawdza raz na żądanie, czy tabela users posiada kolumnę session_version (migracja 012).
+ */
+function users_has_session_version_column(PDO $pdo): bool
+{
+    static $hasColumn = null;
+    if ($hasColumn !== null) {
+        return $hasColumn;
+    }
+
+    $hasColumn = false;
+    try {
+        $stmt = $pdo->query("SHOW COLUMNS FROM users LIKE 'session_version'");
+        $hasColumn = $stmt !== false && $stmt->fetch() !== false;
+    } catch (PDOException $exception) {
+        error_log('MovieMatch users_has_session_version_column error: ' . $exception->getMessage());
+    }
+
+    return $hasColumn;
+}
+
+/**
+ * Pobiera bieżący numer wersji sesji użytkownika (lub null, jeśli brak kolumny lub aktywnego konta).
+ */
+function fetch_user_session_version(PDO $pdo, int $userId): ?int
+{
+    if ($userId <= 0 || !users_has_session_version_column($pdo)) {
+        return null;
+    }
+
+    $stmt = $pdo->prepare('SELECT session_version FROM users WHERE id = ? AND is_active = 1 LIMIT 1');
+    $stmt->execute([$userId]);
+    $value = $stmt->fetchColumn();
+    if ($value === false || $value === null) {
+        return null;
+    }
+
+    return (int) $value;
 }
 
 /**
@@ -117,7 +190,8 @@ function users_has_email_verification_columns(PDO $pdo): bool
  *     is_active: bool,
  *     is_verified: bool,
  *     has_active_code: bool,
- *     seconds_until_resend: int
+ *     seconds_until_resend: int,
+ *     session_version: ?int
  * }|null
  */
 function fetch_user_verification_state(PDO $pdo, int $userId): ?array
@@ -126,12 +200,17 @@ function fetch_user_verification_state(PDO $pdo, int $userId): ?array
         return null;
     }
 
-    $stmt = $pdo->prepare('
+    $selectSessionVersion = users_has_session_version_column($pdo)
+        ? 'session_version,'
+        : 'NULL AS session_version,';
+
+    $stmt = $pdo->prepare("
         SELECT
             id,
             username,
             email,
             is_active,
+            {$selectSessionVersion}
             email_verified_at,
             email_verification_code_hash,
             email_verification_expires_at,
@@ -145,7 +224,7 @@ function fetch_user_verification_state(PDO $pdo, int $userId): ?array
         FROM users
         WHERE id = ?
         LIMIT 1
-    ');
+    ");
     $stmt->execute([VERIFICATION_RESEND_COOLDOWN_SECONDS, $userId]);
     $row = $stmt->fetch();
 
@@ -161,6 +240,7 @@ function fetch_user_verification_state(PDO $pdo, int $userId): ?array
         'is_verified' => $row['email_verified_at'] !== null,
         'has_active_code' => !empty($row['email_verification_code_hash']) && (int) $row['code_not_expired'] === 1,
         'seconds_until_resend' => (int) $row['seconds_until_resend'],
+        'session_version' => $row['session_version'] !== null ? (int) $row['session_version'] : null,
     ];
 }
 
@@ -282,9 +362,8 @@ function verify_user_email_code(PDO $pdo, int $userId, string $rawCode): array
 
     if ($row['email_verified_at'] !== null) {
         return [
-            'ok' => true,
-            'message' => 'Adres e-mail jest już zweryfikowany.',
-            'user' => ['id' => (int) $row['id'], 'username' => (string) $row['username']],
+            'ok' => false,
+            'message' => 'Adres e-mail jest już zweryfikowany. Zaloguj się na swoje konto.',
         ];
     }
 
@@ -578,10 +657,17 @@ function complete_password_reset(PDO $pdo, int $resetId, int $userId, string $ne
 {
     $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
 
+    $hasSessionVersion = users_has_session_version_column($pdo);
+
     $pdo->beginTransaction();
     try {
-        $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')
-            ->execute([$newHash, $userId]);
+        if ($hasSessionVersion) {
+            $pdo->prepare('UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?')
+                ->execute([$newHash, $userId]);
+        } else {
+            $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+                ->execute([$newHash, $userId]);
+        }
 
         $pdo->prepare('
             UPDATE password_reset_tokens

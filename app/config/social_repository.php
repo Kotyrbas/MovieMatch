@@ -291,10 +291,8 @@ function send_friend_request(PDO $pdo, int $userId, ?int $targetUserId = null, s
         WHERE user_low_id = ? AND user_high_id = ?
         LIMIT 1
     ');
-    $existingStmt->execute([$lowId, $highId]);
-    $existing = $existingStmt->fetch();
 
-    if ($existing !== false) {
+    $resolveExisting = static function (array $existing) use ($pdo, $existingStmt, $lowId, $highId, $userId, $targetUser): array {
         if ($existing['status'] === 'accepted') {
             return ['ok' => false, 'message' => 'Użytkownik ' . $targetUser['username'] . ' jest już na Twojej liście znajomych.', 'status' => 409];
         }
@@ -303,21 +301,59 @@ function send_friend_request(PDO $pdo, int $userId, ?int $targetUserId = null, s
             return ['ok' => false, 'message' => 'Zaproszenie do użytkownika ' . $targetUser['username'] . ' zostało już wysłane.', 'status' => 409];
         }
 
-        // Druga strona już zaprosiła — akceptujemy automatycznie.
-        $acceptStmt = $pdo->prepare('UPDATE friendships SET status = \'accepted\' WHERE id = ?');
+        // Druga strona już zaprosiła — akceptujemy automatycznie (atomowo tylko gdy wciąż pending).
+        $acceptStmt = $pdo->prepare('UPDATE friendships SET status = \'accepted\' WHERE id = ? AND status = \'pending\'');
         $acceptStmt->execute([(int) $existing['id']]);
-        return [
-            'ok' => true,
-            'message' => 'Użytkownik ' . $targetUser['username'] . ' już Cię zaprosił — zostaliście znajomymi!',
-            'auto_accepted' => true,
-        ];
+        if ($acceptStmt->rowCount() > 0) {
+            return [
+                'ok' => true,
+                'message' => 'Użytkownik ' . $targetUser['username'] . ' już Cię zaprosił — zostaliście znajomymi!',
+                'auto_accepted' => true,
+            ];
+        }
+
+        $existingStmt->execute([$lowId, $highId]);
+        $rechecked = $existingStmt->fetch();
+        if ($rechecked !== false && $rechecked['status'] === 'accepted') {
+            return ['ok' => false, 'message' => 'Użytkownik ' . $targetUser['username'] . ' jest już na Twojej liście znajomych.', 'status' => 409];
+        }
+
+        return ['ok' => false, 'message' => 'Zaproszenie zostało anulowane lub zmienione. Spróbuj ponownie.', 'status' => 409];
+    };
+
+    $existingStmt->execute([$lowId, $highId]);
+    $existing = $existingStmt->fetch();
+
+    if ($existing !== false) {
+        return $resolveExisting($existing);
     }
 
-    $insertStmt = $pdo->prepare('
-        INSERT INTO friendships (user_low_id, user_high_id, requester_id, addressee_id, status)
-        VALUES (?, ?, ?, ?, \'pending\')
-    ');
-    $insertStmt->execute([$lowId, $highId, $userId, $targetId]);
+    try {
+        $insertStmt = $pdo->prepare('
+            INSERT INTO friendships (user_low_id, user_high_id, requester_id, addressee_id, status)
+            VALUES (?, ?, ?, ?, \'pending\')
+        ');
+        $insertStmt->execute([$lowId, $highId, $userId, $targetId]);
+    } catch (PDOException $exception) {
+        $isDuplicateKey = ((string) $exception->getCode() === '23000')
+            || (isset($exception->errorInfo[1]) && (int) $exception->errorInfo[1] === 1062);
+
+        if (!$isDuplicateKey) {
+            throw $exception;
+        }
+
+        $existingStmt->execute([$lowId, $highId]);
+        $racedRow = $existingStmt->fetch();
+        if ($racedRow !== false) {
+            return $resolveExisting($racedRow);
+        }
+
+        return [
+            'ok' => false,
+            'message' => 'Stan zaproszenia uległ zmianie. Spróbuj ponownie.',
+            'status' => 409,
+        ];
+    }
 
     return [
         'ok' => true,
@@ -354,8 +390,21 @@ function accept_friend_request(PDO $pdo, int $userId, int $friendshipId): array
         return ['ok' => true, 'message' => 'Jesteście już znajomymi.'];
     }
 
-    $updateStmt = $pdo->prepare('UPDATE friendships SET status = \'accepted\' WHERE id = ? AND addressee_id = ?');
+    $updateStmt = $pdo->prepare('
+        UPDATE friendships
+        SET status = \'accepted\'
+        WHERE id = ? AND addressee_id = ? AND status = \'pending\'
+    ');
     $updateStmt->execute([$friendshipId, $userId]);
+
+    if ($updateStmt->rowCount() === 0) {
+        $stmt->execute([$friendshipId]);
+        $rechecked = $stmt->fetch();
+        if ($rechecked !== false && $rechecked['status'] === 'accepted' && (int) $rechecked['addressee_id'] === $userId) {
+            return ['ok' => true, 'message' => 'Jesteście już znajomymi.'];
+        }
+        return ['ok' => false, 'message' => 'Zaproszenie nie istnieje lub zostało już rozpatrzone.', 'status' => 404];
+    }
 
     return [
         'ok' => true,
@@ -385,14 +434,26 @@ function remove_friend_request(PDO $pdo, int $userId, int $friendshipId): array
 
     if (
         $row === false ||
-        $row['status'] !== 'pending' ||
         ((int) $row['requester_id'] !== $userId && (int) $row['addressee_id'] !== $userId)
     ) {
         return ['ok' => false, 'message' => 'Zaproszenie nie istnieje.', 'status' => 404];
     }
 
-    $deleteStmt = $pdo->prepare('DELETE FROM friendships WHERE id = ?');
-    $deleteStmt->execute([$friendshipId]);
+    if ($row['status'] !== 'pending') {
+        return ['ok' => false, 'message' => 'Zaproszenie zostało już rozpatrzone lub anulowane.', 'status' => 409];
+    }
+
+    $deleteStmt = $pdo->prepare('
+        DELETE FROM friendships
+        WHERE id = ?
+          AND status = \'pending\'
+          AND (requester_id = ? OR addressee_id = ?)
+    ');
+    $deleteStmt->execute([$friendshipId, $userId, $userId]);
+
+    if ($deleteStmt->rowCount() === 0) {
+        return ['ok' => false, 'message' => 'Zaproszenie zostało już rozpatrzone lub anulowane.', 'status' => 409];
+    }
 
     $message = ((int) $row['requester_id'] === $userId)
         ? 'Anulowano wysłane zaproszenie.'

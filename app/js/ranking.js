@@ -31,6 +31,11 @@ function initializeMovieRanking(root, dataSource) {
     onSaved(movie, rating) {
       movie.rating = rating;
       renderList();
+      if (retry.hidden) {
+        state.textContent = "";
+        state.classList.remove("text-error");
+        state.classList.add("text-muted");
+      }
       notice.textContent = "Zapisano ocenę.";
     },
   });
@@ -112,7 +117,7 @@ function initializeMovieRanking(root, dataSource) {
     sort.disabled = movies.length === 0;
   }
 
-  async function loadRanking() {
+  async function loadRanking({ preserveFlash = false } = {}) {
     if (loading) return;
     loading = true;
     closeActions();
@@ -120,16 +125,33 @@ function initializeMovieRanking(root, dataSource) {
     list.hidden = true;
     empty.hidden = true;
     retry.hidden = true;
-    notice.textContent = "";
-    state.classList.replace("text-error", "text-muted");
-    state.textContent = "Wczytywanie ocen…";
+
+    const initialNotice = preserveFlash ? notice.textContent.trim() : "";
+    const initialState = preserveFlash ? state.textContent.trim() : "";
+    const initialStateIsError = preserveFlash && state.classList.contains("text-error");
+
+    if (!initialNotice) {
+      notice.textContent = "";
+    }
+    if (!initialState) {
+      state.classList.remove("text-error");
+      state.classList.add("text-muted");
+      state.textContent = "Wczytywanie ocen…";
+    }
 
     try {
       movies = await dataSource.load();
       renderList();
-      state.textContent = "";
+      if (initialState) {
+        state.textContent = initialState;
+        state.classList.toggle("text-error", initialStateIsError);
+        state.classList.toggle("text-muted", !initialStateIsError);
+      } else {
+        state.textContent = "";
+      }
     } catch {
-      state.classList.replace("text-muted", "text-error");
+      state.classList.remove("text-muted");
+      state.classList.add("text-error");
       state.textContent = "Nie udało się wczytać ocen.";
       retry.hidden = false;
     } finally {
@@ -212,6 +234,11 @@ function initializeMovieRanking(root, dataSource) {
       await dataSource.remove(movieToRemove.id);
       movies = movies.filter((movie) => movie.id !== movieToRemove.id);
       renderList();
+      if (retry.hidden) {
+        state.textContent = "";
+        state.classList.remove("text-error");
+        state.classList.add("text-muted");
+      }
       notice.textContent = "Usunięto ocenę.";
       closeRemoveDialog(neighbor == null ? empty.querySelector("a") : ratingButton(neighbor));
     } catch (error) {
@@ -239,7 +266,7 @@ function initializeMovieRanking(root, dataSource) {
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) loadRanking();
   });
-  loadRanking();
+  loadRanking({ preserveFlash: true });
 }
 
 function createDemoRankingDataSource() {

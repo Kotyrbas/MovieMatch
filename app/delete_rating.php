@@ -68,7 +68,20 @@ try {
     $deleted = delete_movie_rating($pdo, $user['id'], $movieId);
 
     // Fail-safe przeliczenie wektora preferencji po usunięciu oceny
-    ml_recompute_user($user['id']);
+    $mlRecomputed = false;
+    try {
+        $mlRecomputed = ml_recompute_user($user['id']);
+    } catch (Throwable $mlException) {
+        error_log('MovieMatch delete_rating.php ML recompute error: ' . $mlException->getMessage());
+    }
+    if (!$mlRecomputed) {
+        try {
+            $invalidateStmt = $pdo->prepare('DELETE FROM user_vectors WHERE user_id = ?');
+            $invalidateStmt->execute([$user['id']]);
+        } catch (PDOException $invalidateException) {
+            error_log('MovieMatch delete_rating.php user_vectors invalidate error: ' . $invalidateException->getMessage());
+        }
+    }
 
     if (wants_json()) {
         json_response([

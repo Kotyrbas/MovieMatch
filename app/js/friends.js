@@ -34,6 +34,13 @@
   let searchTimer = null;
   let searchController = null;
   let lastQuery = typeof config.initialQuery === "string" ? config.initialQuery : "";
+  let isActionBusy = false;
+
+  function setActionButtonsDisabled(disabled) {
+    for (const btn of root.querySelectorAll("button")) {
+      btn.disabled = disabled;
+    }
+  }
 
   function showNotice(msg) {
     if (errorEl) errorEl.textContent = "";
@@ -236,6 +243,10 @@
   }
 
   async function performFriendAction(fields) {
+    if (isActionBusy) return false;
+    isActionBusy = true;
+    setActionButtonsDisabled(true);
+
     const formData = new FormData();
     formData.set("csrf_token", csrfToken);
     if (lastQuery.trim().length >= 2) {
@@ -259,13 +270,18 @@
       const data = await response.json().catch(() => null);
       if (!response.ok || !data || data.ok !== true) {
         showError(data?.error || "Nie udało się wykonać akcji.");
-        return;
+        return false;
       }
 
       showNotice(data.message || "Zapisano zmiany.");
       renderOverview(data);
+      return true;
     } catch {
       showError("Błąd połączenia z serwerem. Spróbuj ponownie.");
+      return false;
+    } finally {
+      isActionBusy = false;
+      setActionButtonsDisabled(false);
     }
   }
 
@@ -274,6 +290,10 @@
     lastQuery = clean;
 
     if (clean.length < 2) {
+      if (searchController) {
+        searchController.abort();
+        searchController = null;
+      }
       renderSearchResults([], clean);
       return;
     }
@@ -281,19 +301,21 @@
     if (searchController) {
       searchController.abort();
     }
-    searchController = new AbortController();
+    const controller = new AbortController();
+    searchController = controller;
 
     try {
       const url = `api/friends.php?q=${encodeURIComponent(clean)}`;
       const response = await fetch(url, {
         method: "GET",
-        signal: searchController.signal,
+        signal: controller.signal,
         headers: {
           Accept: "application/json",
           "X-Requested-With": "XMLHttpRequest",
         },
       });
       const data = await response.json().catch(() => null);
+      if (clean !== lastQuery) return;
       if (!response.ok || !data || data.ok !== true) return;
       renderSearchResults(data.results || [], clean);
     } catch (err) {
@@ -311,13 +333,20 @@
   if (addForm) {
     addForm.addEventListener("submit", async (event) => {
       event.preventDefault();
+      if (isActionBusy) return;
       const identifier = (input?.value || "").trim();
       if (!identifier) {
         showError("Podaj nazwę użytkownika lub login (e-mail).");
         return;
       }
-      await performFriendAction({ action: "send_request", identifier });
-      if (input) {
+      window.clearTimeout(searchTimer);
+      searchTimer = null;
+      if (searchController) {
+        searchController.abort();
+        searchController = null;
+      }
+      const ok = await performFriendAction({ action: "send_request", identifier });
+      if (ok && input) {
         input.value = "";
         lastQuery = "";
         renderSearchResults([], "");

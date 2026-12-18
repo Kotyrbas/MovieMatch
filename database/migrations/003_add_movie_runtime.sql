@@ -4,3 +4,5 @@
 
 ALTER TABLE movies
     ADD COLUMN IF NOT EXISTS runtime SMALLINT UNSIGNED NULL AFTER release_year;
+
+CREATE INDEX IF NOT EXISTS idx_runtime ON movies (runtime);

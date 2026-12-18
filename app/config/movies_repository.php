@@ -1638,9 +1638,93 @@ function delete_user_account(PDO $pdo, int $userId): bool
         return false;
     }
 
+    // Sprawdź przed transakcją, czy tabele grup istnieją (bezpieczne także na starszych schematach).
+    $hasGroupsTables = false;
+    try {
+        $wgCheck = $pdo->query("SHOW TABLES LIKE 'watch_groups'");
+        $gmCheck = $pdo->query("SHOW TABLES LIKE 'group_members'");
+        $hasGroupsTables = ($wgCheck !== false && $wgCheck->fetch() !== false)
+            && ($gmCheck !== false && $gmCheck->fetch() !== false);
+    } catch (PDOException $exception) {
+        error_log('MovieMatch delete_user_account table check error: ' . $exception->getMessage());
+    }
+
     $pdo->beginTransaction();
 
     try {
+        if ($hasGroupsTables) {
+            $groupIdsStmt = $pdo->prepare('
+                SELECT DISTINCT group_id
+                FROM (
+                    SELECT group_id FROM group_members WHERE user_id = ?
+                    UNION
+                    SELECT id AS group_id FROM watch_groups WHERE created_by = ?
+                ) affected_groups
+                ORDER BY group_id ASC
+            ');
+            $groupIdsStmt->execute([$userId, $userId]);
+            $affectedGroupIds = array_map('intval', $groupIdsStmt->fetchAll(PDO::FETCH_COLUMN));
+
+            if ($affectedGroupIds !== []) {
+                $lockGroupStmt = $pdo->prepare('SELECT id, created_by FROM watch_groups WHERE id = ? FOR UPDATE');
+                $remainingStmt = $pdo->prepare('
+                    SELECT user_id, role
+                    FROM group_members
+                    WHERE group_id = ? AND user_id <> ?
+                    ORDER BY CASE WHEN role = \'admin\' THEN 0 ELSE 1 END, joined_at ASC, user_id ASC
+                ');
+                $deleteGroupStmt = $pdo->prepare('DELETE FROM watch_groups WHERE id = ?');
+                $promoteAdminStmt = $pdo->prepare('
+                    UPDATE group_members
+                    SET role = \'admin\'
+                    WHERE group_id = ? AND user_id = ?
+                ');
+                $transferOwnerStmt = $pdo->prepare('
+                    UPDATE watch_groups
+                    SET created_by = ?, state_version = state_version + 1, last_activity_at = NOW()
+                    WHERE id = ?
+                ');
+                $touchGroupStmt = $pdo->prepare('
+                    UPDATE watch_groups
+                    SET state_version = state_version + 1, last_activity_at = NOW()
+                    WHERE id = ?
+                ');
+
+                foreach ($affectedGroupIds as $groupId) {
+                    if ($groupId <= 0) {
+                        continue;
+                    }
+
+                    $lockGroupStmt->execute([$groupId]);
+                    $groupRow = $lockGroupStmt->fetch();
+                    if ($groupRow === false) {
+                        continue;
+                    }
+
+                    $remainingStmt->execute([$groupId, $userId]);
+                    $remainingMembers = $remainingStmt->fetchAll();
+
+                    if ($remainingMembers === []) {
+                        $deleteGroupStmt->execute([$groupId]);
+                        continue;
+                    }
+
+                    $designatedAdminId = (int) $remainingMembers[0]['user_id'];
+                    $hasRemainingAdmin = ((string) $remainingMembers[0]['role'] === 'admin');
+                    if (!$hasRemainingAdmin) {
+                        $promoteAdminStmt->execute([$groupId, $designatedAdminId]);
+                    }
+
+                    $wasCreator = $groupRow['created_by'] !== null && (int) $groupRow['created_by'] === $userId;
+                    if ($wasCreator) {
+                        $transferOwnerStmt->execute([$designatedAdminId, $groupId]);
+                    } else {
+                        $touchGroupStmt->execute([$groupId]);
+                    }
+                }
+            }
+        }
+
         $dependentTables = [
             'ratings',
             'user_onboarding_movie_responses',

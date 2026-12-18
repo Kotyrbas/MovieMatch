@@ -8,36 +8,147 @@ declare(strict_types=1);
  */
 
 /**
- * Zwraca adres IP klienta (z bezpieczną obsługą X-Forwarded-For tylko za lokalnym proxy).
+ * Sprawdza, czy podany adres IP (IPv4 lub IPv6) mieści się w pojedynczym adresie lub zakresie CIDR.
+ */
+function ip_in_cidr(string $ip, string $cidr): bool
+{
+    $cidr = trim($cidr);
+    if ($cidr === '') {
+        return false;
+    }
+
+    if (!str_contains($cidr, '/')) {
+        $ipBin = @inet_pton($ip);
+        $cidrBin = @inet_pton($cidr);
+        return $ipBin !== false && $cidrBin !== false && $ipBin === $cidrBin;
+    }
+
+    [$subnet, $prefixStr] = explode('/', $cidr, 2);
+    if (!ctype_digit($prefixStr)) {
+        return false;
+    }
+
+    $ipBin = @inet_pton($ip);
+    $subnetBin = @inet_pton($subnet);
+    if ($ipBin === false || $subnetBin === false || strlen($ipBin) !== strlen($subnetBin)) {
+        return false;
+    }
+
+    $prefixLen = (int) $prefixStr;
+    $maxBits = strlen($ipBin) * 8;
+    if ($prefixLen < 0 || $prefixLen > $maxBits) {
+        return false;
+    }
+
+    $fullBytes = intdiv($prefixLen, 8);
+    $remBits = $prefixLen % 8;
+
+    if ($fullBytes > 0 && substr($ipBin, 0, $fullBytes) !== substr($subnetBin, 0, $fullBytes)) {
+        return false;
+    }
+
+    if ($remBits > 0) {
+        $mask = (~((1 << (8 - $remBits)) - 1)) & 0xFF;
+        if ((ord($ipBin[$fullBytes]) & $mask) !== (ord($subnetBin[$fullBytes]) & $mask)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Zwraca listę zaufanych adresów/zakresów CIDR serwerów proxy (z .env TRUSTED_PROXIES lub domyślnych lokalnych).
+ *
+ * @return list<string>
+ */
+function get_trusted_proxy_cidrs(): array
+{
+    if (!function_exists('env_value') && is_file(__DIR__ . '/db.php')) {
+        require_once __DIR__ . '/db.php';
+    }
+
+    $raw = function_exists('env_value') ? trim(env_value('TRUSTED_PROXIES', '')) : '';
+    if ($raw !== '') {
+        $entries = [];
+        foreach (explode(',', $raw) as $part) {
+            $clean = trim($part);
+            if ($clean !== '') {
+                $entries[] = $clean;
+            }
+        }
+        if ($entries !== []) {
+            return $entries;
+        }
+    }
+
+    return [
+        '127.0.0.0/8',
+        '::1',
+        '10.0.0.0/8',
+        '172.16.0.0/12',
+        '192.168.0.0/16',
+        '100.64.0.0/10',
+    ];
+}
+
+/**
+ * Sprawdza, czy podany adres IP należy do zaufanego reverse proxy.
+ */
+function is_trusted_proxy_ip(string $ip): bool
+{
+    if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+        return false;
+    }
+
+    foreach (get_trusted_proxy_cidrs() as $cidr) {
+        if (ip_in_cidr($ip, $cidr)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Zwraca adres IP klienta (z bezpieczną obsługą X-Forwarded-For / X-Real-IP wyłącznie za zaufanym proxy).
  */
 function get_client_ip(): string
 {
     $remoteAddr = trim((string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'));
+    $validRemote = filter_var($remoteAddr, FILTER_VALIDATE_IP) !== false ? $remoteAddr : '0.0.0.0';
 
-    $isLocalProxy = in_array($remoteAddr, ['127.0.0.1', '::1'], true)
-        || str_starts_with($remoteAddr, '10.')
-        || str_starts_with($remoteAddr, '172.16.')
-        || str_starts_with($remoteAddr, '192.168.')
-        || str_starts_with($remoteAddr, '100.');
-
-    if ($isLocalProxy && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-        $parts = explode(',', (string) $_SERVER['HTTP_X_FORWARDED_FOR']);
-        $candidate = trim($parts[0]);
-        if (filter_var($candidate, FILTER_VALIDATE_IP) !== false) {
-            return $candidate;
+    if ($validRemote !== '0.0.0.0' && is_trusted_proxy_ip($validRemote)) {
+        $xff = trim((string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''));
+        if ($xff !== '') {
+            $parts = explode(',', $xff);
+            for ($i = count($parts) - 1; $i >= 0; $i--) {
+                $candidate = trim($parts[$i]);
+                if (filter_var($candidate, FILTER_VALIDATE_IP) === false) {
+                    break;
+                }
+                if (!is_trusted_proxy_ip($candidate)) {
+                    return $candidate;
+                }
+            }
+        } else {
+            $realIp = trim((string) ($_SERVER['HTTP_X_REAL_IP'] ?? ''));
+            if ($realIp !== '' && filter_var($realIp, FILTER_VALIDATE_IP) !== false && !is_trusted_proxy_ip($realIp)) {
+                return $realIp;
+            }
         }
     }
 
-    return filter_var($remoteAddr, FILTER_VALIDATE_IP) !== false ? $remoteAddr : '0.0.0.0';
+    return $validRemote;
 }
 
 /**
  * Zwraca ścieżkę pliku bucketa dla danego zakresu i klucza.
  */
-function rate_limit_bucket_path(string $scope, string $identifier): string
+function rate_limit_bucket_path(string $scope, string $identifier, bool $createDir = true): string
 {
     $dir = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . 'rate_limits';
-    if (!is_dir($dir)) {
+    if ($createDir && !is_dir($dir)) {
         @mkdir($dir, 0750, true);
     }
 
@@ -45,6 +156,45 @@ function rate_limit_bucket_path(string $scope, string $identifier): string
     $hash = hash('sha256', $safeScope . '|' . strtolower(trim($identifier)));
 
     return $dir . DIRECTORY_SEPARATOR . $safeScope . '_' . substr($hash, 0, 32) . '.json';
+}
+
+/**
+ * Lekkie probabilistyczne czyszczenie (1% zapisów) przestarzałych plików bucketów (> 24h).
+ */
+function rate_limit_maybe_gc(string $dir, int $maxAgeSeconds = 86400): void
+{
+    try {
+        if (random_int(1, 100) !== 1) {
+            return;
+        }
+    } catch (Throwable) {
+        return;
+    }
+
+    if (!is_dir($dir)) {
+        return;
+    }
+
+    $cutoff = time() - $maxAgeSeconds;
+    $entries = @scandir($dir);
+    if (!is_array($entries)) {
+        return;
+    }
+
+    $checked = 0;
+    foreach ($entries as $entry) {
+        if (!str_ends_with($entry, '.json')) {
+            continue;
+        }
+        $fullPath = $dir . DIRECTORY_SEPARATOR . $entry;
+        $mtime = @filemtime($fullPath);
+        if (is_int($mtime) && $mtime < $cutoff) {
+            @unlink($fullPath);
+        }
+        if (++$checked >= 200) {
+            break;
+        }
+    }
 }
 
 /**
@@ -61,7 +211,17 @@ function rate_limit_consume(
 ): array {
     $maxAttempts = max(1, $maxAttempts);
     $windowSeconds = max(1, $windowSeconds);
-    $path = rate_limit_bucket_path($scope, $identifier);
+    $path = rate_limit_bucket_path($scope, $identifier, $recordAttempt);
+
+    if (!$recordAttempt && !is_file($path)) {
+        return [
+            'allowed' => true,
+            'remaining' => $maxAttempts,
+            'retry_after' => 0,
+            'attempts' => 0,
+        ];
+    }
+
     $now = time();
     $cutoff = $now - $windowSeconds;
 
@@ -137,6 +297,9 @@ function rate_limit_consume(
     } finally {
         flock($fp, LOCK_UN);
         fclose($fp);
+        if ($recordAttempt) {
+            rate_limit_maybe_gc(dirname($path));
+        }
     }
 }
 
@@ -165,7 +328,7 @@ function rate_limit_hit(string $scope, string $identifier, int $maxAttempts, int
  */
 function rate_limit_clear(string $scope, string $identifier): void
 {
-    $path = rate_limit_bucket_path($scope, $identifier);
+    $path = rate_limit_bucket_path($scope, $identifier, false);
     if (is_file($path)) {
         @unlink($path);
     }

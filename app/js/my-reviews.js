@@ -13,6 +13,7 @@
   const csrfToken = typeof config.csrfToken === "string" ? config.csrfToken : "";
   let reviews = Array.isArray(config.reviews) ? [...config.reviews] : [];
   let onlyWithText = Boolean(config.onlyWithText);
+  const hasLoadError = Boolean(config.loadError);
 
   const listEl = document.querySelector("#my-reviews-list");
   const emptyEl = document.querySelector("#my-reviews-empty");
@@ -163,6 +164,10 @@
 
     if (visible.length === 0) {
       listEl.hidden = true;
+      if (hasLoadError) {
+        emptyEl.hidden = true;
+        return;
+      }
       emptyEl.hidden = false;
       if (onlyWithText && reviews.length > 0) {
         if (emptyTitleEl) emptyTitleEl.textContent = "Brak recenzji z opisem";
@@ -369,8 +374,14 @@
           },
         });
         const data = await response.json().catch(() => null);
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401 || (response.status === 403 && Boolean(data?.redirect || data?.login_url))) {
           location.assign(data?.redirect || data?.login_url || "login.php");
+          return;
+        }
+        if (response.status === 403) {
+          if (editErrorEl) {
+            editErrorEl.textContent = data?.error || "Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.";
+          }
           return;
         }
         if (!response.ok || !data?.ok) {
@@ -423,8 +434,14 @@
           },
         });
         const data = await response.json().catch(() => null);
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401 || (response.status === 403 && Boolean(data?.redirect || data?.login_url))) {
           location.assign(data?.redirect || data?.login_url || "login.php");
+          return;
+        }
+        if (response.status === 403) {
+          if (deleteErrorEl) {
+            deleteErrorEl.textContent = data?.error || "Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.";
+          }
           return;
         }
         if (!response.ok || !data?.ok) {

@@ -54,7 +54,13 @@ if (!verify_csrf($csrfToken)) {
 
 $rawMode = isset($payload['mode']) && is_string($payload['mode']) ? trim($payload['mode']) : 'next';
 $mode = in_array($rawMode, ['match', 'next', 'random', 'reset', 'dismiss_one'], true) ? $rawMode : 'next';
-$dismissMovieId = isset($payload['movie_id']) && is_numeric($payload['movie_id']) ? (int) $payload['movie_id'] : null;
+$rawDismissMovieId = $payload['movie_id'] ?? null;
+$dismissMovieId = null;
+if (is_int($rawDismissMovieId)) {
+    $dismissMovieId = $rawDismissMovieId;
+} elseif (is_string($rawDismissMovieId) && preg_match('/^-?\d+$/', trim($rawDismissMovieId)) === 1) {
+    $dismissMovieId = (int) trim($rawDismissMovieId);
+}
 
 if ($groupId <= 0) {
     $errMsg = 'Nieprawidłowy identyfikator grupy.';
