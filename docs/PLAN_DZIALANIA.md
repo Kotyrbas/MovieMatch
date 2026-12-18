@@ -28,7 +28,7 @@
 | :--- | :--- | :--- |
 | **Frontend (Widoki)** | **HTML5 + Tailwind CSS v4 (Standalone CLI) + lekki JS (`fetch`)** | Interfejs *mobile-first* bez ciężkich frameworków SPA. Style kompilujemy z `app/css/input.css` do `app/css/output.css` (trzymany w Gicie). JS obsługuje interakcje, suwak ocen, polling pokoju grupowego i centrum powiadomień. |
 | **Backend główny** | **PHP 8.2+** (`PDO`, `$_SESSION`, `password_hash`) | Sesje, weryfikacja e-mail, wymuszanie ankiety, CSRF, katalog filmów, oceny/recenzje, znajomi, grupy, powiadomienia i pośrednictwo do ML. |
-| **Baza danych** | **MariaDB** (`InnoDB`, `utf8mb4_unicode_ci`) | 26 tabel: filmy z TMDB, gatunki, aktorzy, słowa kluczowe, platformy VOD, użytkownicy, oceny/recenzje, ankiety, wektory ML, znajomi, grupy/lobby i gra dzienna. |
+| **Baza danych** | **MariaDB** (`InnoDB`, `utf8mb4_unicode_ci`) | 31 tabel obejmuje katalog, VOD, konta i profile, recenzje, listy do obejrzenia, ankiety, wektory ML, znajomych, grupy i dwa tryby gry dziennej. |
 | **Mikroserwis ML** | **Python 3.11 + FastAPI + `numpy`** *(offline: `sentence-transformers`)* | Generowanie macierzy 403D (offline), przeliczanie wektorów użytkowników, rekomendacje indywidualne i grupowe (*Blended Average + Least Misery*) oraz silnik gry „Film dnia”. |
 | **Serwer i Infrastruktura** | **Debian 12 (serwer projektowy) + Caddy/Nginx + `systemd` + Cron** | Hostowanie aplikacji, usługa `moviematch-ml` (`127.0.0.1:8001`), HTTPS, backupy bazy (`mysqldump`) i zadania porządkowe. |
 
@@ -53,12 +53,12 @@ flowchart LR
 
     subgraph PHP["2. Aplikacja główna (PHP 8.2)"]
         P_AUTH["auth.php, register/verify/login/survey"]
-        P_MOV["movies.php, movie.php, rate_movie.php, ranking.php"]
+        P_MOV["movies.php, movie.php, rate_movie.php, my_reviews.php"]
         P_SOC["groups.php, group.php, friends.php, api/notifications.php"]
         P_API["api/recommendation.php, api/group_match.php, api/daily_game.php"]
     end
 
-    subgraph DB["3. Baza danych (MariaDB — 26 tabel)"]
+    subgraph DB["3. Baza danych (MariaDB — 31 tabel)"]
         T_CORE[("users, movies, ratings, genres, actors, keywords, watch_providers")]
         T_ML[("user_onboarding_*, user_rejected_movies, user_vectors")]
         T_SOC[("friendships, watch_groups, group_members, group_invitations, group_member_requests, group_rejected_movies")]
@@ -116,17 +116,19 @@ sequenceDiagram
 
 ## 4. Struktura bazy danych (`moviematch`)
 
-Wszystkie tabele działają na silniku **`InnoDB`** z kodowaniem **`utf8mb4_unicode_ci`**. Pełny aktualny schemat zawiera plik [`database/schema.sql`](../database/schema.sql) (**26 tabel** + 3 triggery utrzymujące `users.rated_movies_count`).
+Wszystkie tabele działają na silniku **`InnoDB`** z kodowaniem **`utf8mb4_unicode_ci`**. Pełny aktualny schemat zawiera plik [`database/schema.sql`](../database/schema.sql) (**31 tabel** + 3 triggery utrzymujące `users.rated_movies_count`).
 
-### 4.1. Przegląd grup tabel (26 tabel)
+### 4.1. Przegląd grup tabel (31 tabel)
 
 | Moduł | Tabele | Opis |
 | :--- | :--- | :--- |
-| **Katalog filmów i metadane (8)** | `movies`, `genres`, `movie_genres`, `actors`, `movie_actors`, `keywords`, `movie_keywords`, `watch_providers`, `movie_watch_providers` *(razem 9)* | ~8 243 filmy z TMDB, gatunki, znormalizowana obsada, słowa kluczowe (łączone po `tmdb_id`) oraz dostępność VOD (`flatrate`, `rent`, `buy`). |
+| **Katalog filmów i metadane (9)** | `movies`, `genres`, `movie_genres`, `actors`, `movie_actors`, `keywords`, `movie_keywords`, `watch_providers`, `movie_watch_providers` | ~8 243 filmy z TMDB, gatunki, znormalizowana obsada, słowa kluczowe (łączone po `tmdb_id`) oraz dostępność VOD (`flatrate`, `rent`, `buy`). |
 | **Użytkownicy, bezpieczeństwo i oceny (3)** | `users`, `password_reset_tokens`, `ratings` | Konta z weryfikacją e-mail (`email_verified_at`, hashe kodu `XXXX-XXXX`), tokeny resetu hasła, oceny `1.0–10.0` z opcjonalną treścią recenzji (`review_text`). |
+| **Profile i listy do obejrzenia (2)** | `user_profiles`, `user_watchlist` | Dane profilowe i filmy zapisane przez użytkownika. |
 | **Onboarding i silnik ML (5)** | `user_onboarding_surveys`, `user_onboarding_genres`, `user_onboarding_movie_responses`, `user_rejected_movies`, `user_vectors` | Stan ankiety startowej, wybrane gatunki, odpowiedzi na filmy ze skalą `reaction_score` (`-2..+2`), odrzucone rekomendacje indywidualne i cache wektorów 403D (`MEDIUMBLOB`). |
 | **Znajomi i grupy / lobby (6)** | `friendships`, `watch_groups`, `group_members`, `group_member_requests`, `group_invitations`, `group_rejected_movies` | Relacje znajomości, grupy stałe i lobby tymczasowe (z `current_movies_json` dla 5 proponowanych filmów i `state_version` dla pollingu), role `admin`/`member`, prośby członków, zaproszenia wymagające akceptacji i grupowe odrzucenia. |
 | **Gra dzienna „Film dnia” (3)** | `daily_game_puzzles`, `daily_game_plays`, `daily_game_guesses` | Codziennie losowane hasło dnia, sesje rozgrywki użytkowników/gości oraz historia strzałów i podpowiedzi. |
+| **Tryb „Atrybuty” (3)** | `daily_loldle_puzzles`, `daily_loldle_plays`, `daily_loldle_guesses` | Zagadki, rozgrywki i próby odgadnięcia filmu po cechach. |
 
 ### 4.2. Diagram relacji kluczowych modułów (ERD)
 
@@ -268,6 +270,10 @@ erDiagram
 | `008_email_verification_reset_reviews.sql` | Kolumny weryfikacji e-mail w `users`, tabela `password_reset_tokens`, kolumna `ratings.review_text` | FR-02, FR-03, Moje recenzje |
 | `009_group_invitations.sql` | Tabela `group_invitations` (zaproszenia do grup wymagające potwierdzenia użytkownika) | FR-07, FR-13, Powiadomienia |
 | `010_survey_scale_and_group_list.sql` | `user_onboarding_movie_responses.reaction_score` (`-2..+2`) oraz `watch_groups.current_movies_json` (lista 5 filmów) | FR-01, FR-10 |
+| `011_user_profiles.sql` | Tabela `user_profiles` | Profile użytkowników |
+| `012_watchlist_and_daily_loldle.sql` | Tabele `user_watchlist` i `daily_loldle_*` | Lista do obejrzenia i gra „Atrybuty” |
+| `013_bilingual_pl_en.sql` | Nazwy gatunków, tytuły i opisy filmów po polsku i angielsku | Katalog PL/EN |
+| `014_security_and_consistency_fixes.sql` | Wersja sesji, własność grup, indeks czasu trwania i przeliczenie licznika ocen | Konto, grupy, katalog i oceny |
 
 ---
 
@@ -287,9 +293,9 @@ MovieMatch/
 │   ├── ONBOARDING_SURVEY.md / GENRE_FILTER.md / MOVIE_RANKING.md / PERSONAL_RECOMMENDATIONS.md
 │   └── atlas_moviematch/             # Makiety referencyjne UI (PNG)
 ├── database/
-│   ├── schema.sql                    # Kompletny schemat bazy (26 tabel + triggery)
+│   ├── schema.sql                    # Kompletny schemat bazy (31 tabel + triggery)
 │   ├── seed_sample.sql               # 30 przykładowych filmów + gatunki + obsada
-│   └── migrations/                   # Numerowane migracje SQL (002–010)
+│   └── migrations/                   # Numerowane migracje SQL (002–014)
 ├── scripts/                          # Skrypty synchronizacji danych z TMDB (Python + PHP)
 ├── app/                              # Aplikacja główna (DocumentRoot serwera WWW)
 │   ├── assets/                       # Font Inter (inter-variable.woff2), grafiki
@@ -314,7 +320,7 @@ MovieMatch/
 │   ├── recommendations.php           # FR-11: Pełna lista rekomendacji indywidualnych
 │   ├── movies.php / movie.php        # FR-04 + FR-09: Katalog, wyszukiwarka, filtry i szczegóły z VOD
 │   ├── rate_movie.php / delete_rating.php # FR-04 + FR-08: Zapis/edycja i usuwanie ocen/recenzji
-│   ├── ranking.php / my_reviews.php  # FR-08: Ranking ocen i widok „Moje recenzje”
+│   ├── ranking.php / my_reviews.php  # FR-08, przekierowanie i widok „Moje recenzje”
 │   ├── survey.php                    # FR-01: Ankieta startowa (min. 3 gatunki + 5-stopniowe opinie)
 │   ├── groups.php / group.php / group_manage.php / join_group.php # FR-06, FR-07, FR-10, FR-13
 │   ├── friends.php                   # FR-05: Znajomi i zaproszenia

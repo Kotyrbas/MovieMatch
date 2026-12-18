@@ -134,7 +134,7 @@ require __DIR__ . '/templates/header.php';
         <!-- Główna siatka pokoju (makieta 09): Lewa = Wspólne dopasowanie, Prawa = Kod/Link + Uczestnicy + Zarządzanie/Prośby -->
         <div class="mt-5 grid gap-5 lg:mt-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(19rem,0.85fr)] lg:items-start">
           <!-- LEWA KOLUMNA: Wspólne dobieranie filmu -->
-          <section aria-labelledby="group-match-heading" class="card-surface overflow-hidden rounded-2xl">
+          <fieldset id="group-match-controls" aria-labelledby="group-match-heading" class="card-surface min-w-0 overflow-hidden rounded-2xl"<?= count($members) < 2 ? ' disabled' : '' ?>>
             <div class="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-3 sm:px-5">
               <h2 id="group-match-heading" class="text-base font-bold text-ink lg:text-lg"><?= e(tr('Wspólne dopasowanie filmu', 'Group movie match')) ?></h2>
               <span id="group-sync-indicator" class="inline-flex items-center gap-1.5 text-xs text-muted">
@@ -142,6 +142,10 @@ require __DIR__ . '/templates/header.php';
                 <?= e(tr('Synchronizacja na żywo', 'Live sync')) ?>
               </span>
             </div>
+
+            <p id="group-match-waiting" role="status" class="px-4 pt-4 text-sm text-focus sm:px-5"<?= count($members) >= 2 ? ' hidden' : '' ?>>
+              <?= e(tr('Zaproś drugą osobę. Gdy dołączy, będziecie mogli wspólnie dobierać filmy.', 'Invite another person. Once they join, you can pick movies together.')) ?>
+            </p>
 
             <!-- Lista 5 dobranych filmów z plakatami -->
             <div id="group-movie-card" class="p-4 sm:p-5"<?= $currentMovies === [] ? ' hidden' : '' ?>>
@@ -309,7 +313,7 @@ require __DIR__ . '/templates/header.php';
                 </form>
               </div>
             </div>
-          </section>
+          </fieldset>
 
           <!-- PRAWA KOLUMNA: Kod/Link, Uczestnicy, Prośby i Dodawanie -->
           <div class="grid gap-5">

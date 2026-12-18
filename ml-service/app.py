@@ -24,6 +24,7 @@ from db import (
     UserProfileInputs,
     delete_user_vector,
     delete_user_vectors_batch,
+    fetch_catalog_movie_ids,
     fetch_user_profile_inputs,
     fetch_users_profile_inputs_batch,
     get_connection,
@@ -89,7 +90,14 @@ def get_game_engine() -> DailyGameEngine:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     global _recommender, _game_engine
-    _recommender = MovieRecommender(settings.embeddings_path)
+    try:
+        with get_connection() as conn:
+            catalog_ids = fetch_catalog_movie_ids(conn)
+    except pymysql.MySQLError:
+        # Gra może korzystać z pliku wektorów również podczas przerwy w dostępie do bazy.
+        logger.warning("Nie udało się odczytać katalogu. Po przywróceniu bazy uruchom ponownie usługę ML.")
+        catalog_ids = None
+    _recommender = MovieRecommender(settings.embeddings_path, catalog_ids)
     _game_engine = DailyGameEngine(_recommender)
     yield
     _game_engine = None

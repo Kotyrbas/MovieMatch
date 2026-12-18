@@ -265,6 +265,14 @@ try {
             ], 503);
         }
 
+        // Katalog mógł się zmienić od uruchomienia ML. Nie naliczaj niedostępnej podpowiedzi.
+        if (!movie_exists($pdo, (int) $hint['movie_id'])) {
+            json_response([
+                'ok' => false,
+                'error' => tr('Ta podpowiedź nie jest już dostępna w katalogu. Spróbuj ponownie później.', 'This hint is no longer in the catalog. Please try again later.'),
+            ], 503);
+        }
+
         if ($user !== null) {
             $recorded = record_user_daily_guess(
                 $pdo,

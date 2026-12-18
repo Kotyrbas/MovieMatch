@@ -32,6 +32,13 @@ class StoredUserVector:
     updated_at: datetime | None
 
 
+def fetch_catalog_movie_ids(conn: pymysql.Connection) -> list[int]:
+    """Identyfikatory katalogu używanego przez aplikację PHP."""
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT id FROM movies")
+        return [int(row["id"]) for row in cursor.fetchall()]
+
+
 def _max_dt(current: datetime | None, candidate: datetime | None) -> datetime | None:
     if not isinstance(candidate, datetime):
         return current

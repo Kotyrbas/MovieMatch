@@ -16,14 +16,14 @@ Projekt realizowany iteracyjnie (3 sprinty) w ramach przedmiotu **Inżynieria op
 ### Sprint 2 — Silnik ML, ankieta, filtry, ranking i rekomendacje indywidualne
 - **FR-01 — Początkowa ankieta preferencji** (`app/survey.php`): wybór co najmniej 3 ulubionych gatunków oraz opcjonalna 5-stopniowa ocena przykładowych filmów (*Bardzo mi się podobał*, *Podobał mi się*, *Nie podobał mi się*, *Bardzo mi się nie podobał*, *Nie oglądałem / nie mam zdania*). Ankieta jest wymuszana przez sesję aż do ukończenia (nie znika po zamknięciu przeglądarki), a robocze wybory zapamiętywane są lokalnie.
 - **FR-09 — Filtrowanie katalogu po gatunkach** (`app/movies.php`, `app/index.php`): filtrowanie wielogatunkowe (dialog „Filtry” + szybkie chipy gatunków) oraz przełącznik **„Tylko nieocenione”** (`?unrated=1`).
-- **FR-08 — Ranking własnych ocen i „Moje recenzje”** (`app/ranking.php`, `app/my_reviews.php`, `app/delete_rating.php`): lista ocenionych filmów z sortowaniem po ocenie/dacie, podglądem i edycją treści recenzji oraz usuwaniem ocen (z przeliczeniem wektora ML).
+- **FR-08 — Ranking własnych ocen i „Moje recenzje”** (`app/my_reviews.php`, `app/delete_rating.php`): lista ocenionych filmów z sortowaniem po ocenie/dacie, podglądem i edycją treści recenzji oraz usuwaniem ocen (z przeliczeniem wektora ML).
 - **FR-11 — Rekomendacje indywidualne ML** (`app/index.php`, `app/recommendations.php`, `app/api/recommendation.php`, `app/api/reject_movie.php`, `ml-service/`): podgląd Top 4 na stronie głównej i rozwijana lista do 48 filmów na podstronie „Polecane”, ukrywanie niechcianych tytułów z opcją cofnięcia i resetu oraz zapasowy fallback SQL.
 
 ### Sprint 3 — Grupy, lobby, znajomi, powiadomienia i funkcje dodatkowe
 - **FR-07 — Grupy stałe i tymczasowe lobby** (`app/groups.php`, `app/group.php`): wyraźny wybór rodzaju pokoju (grupa stała bez limitu czasu vs tymczasowe lobby automatycznie usuwane po 6 godzinach nieaktywności).
 - **FR-06 — Dołączanie kodem lub linkiem 1-kliknięciem** (`app/join_group.php`, `app/api/group_actions.php`): losowy 8-znakowy kod zaproszenia i gotowy link do skopiowania.
 - **FR-13 — Zarządzanie grupą, prośby i zaproszenia** (`app/group_manage.php`, `app/group.php`): rola administratora, przekazywanie roli, zmiana nazwy, regeneracja kodu, usuwanie członków/grupy, wysyłanie zaproszeń wymagających akceptacji (`group_invitations`) oraz prośby zwykłych członków o dodanie nowych osób (`group_member_requests`).
-- **FR-10 — Rekomendacje grupowe (lista 5 filmów z plakatami)** (`app/api/group_match.php`, `app/api/group_state.php`, `POST /ml/groups/recommend`): algorytm *Blended Average + Least Misery* proponuje **5 filmów jednocześnie** w formie listy z plakatami, procentem dopasowania, możliwością odrzucenia pojedynczego tytułu, dobrania kolejnych 5, losowania 5 z top dopasowań oraz synchronizacją na żywo (polling co 2,5 s).
+- **FR-10 — Rekomendacje grupowe (lista 5 filmów z plakatami)** (`app/api/group_match.php`, `app/api/group_state.php`, `POST /ml/groups/recommend`): gdy w grupie są co najmniej dwie aktywne osoby, algorytm *Blended Average + Least Misery* proponuje **5 filmów jednocześnie** w formie listy z plakatami, procentem dopasowania, możliwością odrzucenia pojedynczego tytułu, dobrania kolejnych 5, losowania 5 z top dopasowań oraz synchronizacją na żywo (polling co 2,5 s).
 - **FR-05 — Znajomi** (`app/friends.php`, `app/api/friends.php`): wyszukiwanie użytkowników, wysyłanie/akceptowanie/odrzucanie zaproszeń oraz szybkie zapraszanie znajomych do grup.
 - **System powiadomień** (`app/api/notifications.php`, `app/js/notifications.js`): ikona dzwonka w nagłówku z licznikiem i panelem popover (zaproszenia do znajomych, zaproszenia do grup, prośby członków dla administratorów) z akcjami **Akceptuj / Dołącz / Odrzuć** bez przeładowania strony oraz licznikami przy pozycjach **Grupy** i **Znajomi**.
 - **Codzienna gra wektorowa „Film dnia”** (`app/gra.php`, `app/api/daily_game.php`): minigra kontekstowa typu Contexto oparta o bliskość wektorów 403D z podpowiedziami i rankingiem dziennym.
@@ -35,7 +35,7 @@ Projekt realizowany iteracyjnie (3 sprinty) w ramach przedmiotu **Inżynieria op
 
 - **Frontend:** HTML5, Tailwind CSS v4 (Standalone CLI — gotowy `app/css/output.css` w repozytorium), Vanilla JS (`fetch`)
 - **Backend:** PHP 8.2+ (`PDO` + Prepared Statements, `$_SESSION`, `password_hash`)
-- **Baza danych:** MariaDB (`InnoDB`, `utf8mb4_unicode_ci`, 26 tabel + triggery)
+- **Baza danych:** MariaDB (`InnoDB`, `utf8mb4_unicode_ci`, 31 tabel + triggery)
 - **Mikroserwis ML:** Python 3.11 + FastAPI + `numpy` *(offline: `sentence-transformers`)*
 
 ---
@@ -46,7 +46,7 @@ Aplikację można uruchomić w pełni lokalnie na dowolnym komputerze (Windows /
 
 ### Wymagania wstępne
 - **PHP 8.2+** z włączonym rozszerzeniem `pdo_mysql` *(w XAMPP/Laragon jest już wbudowane)*
-- **MariaDB 10.4+** lub **MySQL 8.0+** *(np. z pakietu XAMPP, MariaDB Server albo Docker)*
+- **MariaDB 10.6+** zgodnie z wymaganiami `database/schema.sql`
 
 ### Krok 1: Pobranie repozytorium
 ```bash
@@ -65,13 +65,13 @@ mysql -u root -p moviematch < database/seed_sample.sql
 
 **Wariant B — graficznie w phpMyAdmin (np. XAMPP na Windows):**
 1. Uruchom moduł **MySQL** w panelu XAMPP i otwórz `http://localhost/phpmyadmin`.
-2. Przejdź do zakładki **Import**, wybierz plik `database/schema.sql` i kliknij **Wykonaj** (utworzy bazę `moviematch` i wszystkie 26 tabel).
+2. Przejdź do zakładki **Import**, wybierz plik `database/schema.sql` i kliknij **Wykonaj** (utworzy bazę `moviematch` z 31 tabelami).
 3. Wybierz bazę `moviematch` po lewej, wejdź ponownie w **Import**, wybierz `database/seed_sample.sql` i kliknij **Wykonaj** (załaduje 19 gatunków, 30 filmów i obsadę).
 
-> **Aktualizacja istniejącej bazy danych:** jeśli masz już wcześniejszą bazę `moviematch`, uruchom brakujące idempotentne migracje z `database/migrations/` po kolei (`002` → `010`), np.:
+> **Aktualizacja istniejącej bazy danych** wymaga uruchomienia brakujących migracji z `database/migrations/` po kolei od `002` do `014`. Dla bazy z migracją `012` wykonaj dwa ostatnie kroki.
 > ```bash
-> mariadb -u moviematch_user -p moviematch < database/migrations/009_group_invitations.sql
-> mariadb -u moviematch_user -p moviematch < database/migrations/010_survey_scale_and_group_list.sql
+> mariadb -u moviematch_user -p moviematch < database/migrations/013_bilingual_pl_en.sql
+> mariadb -u moviematch_user -p moviematch < database/migrations/014_security_and_consistency_fixes.sql
 > ```
 
 ### Krok 3: Konfiguracja pliku `.env`
@@ -101,6 +101,8 @@ MAIL_DEV_PREVIEW=1
 ```
 *(Pole `TMDB_BEARER_TOKEN` może pozostać puste — jest potrzebne wyłącznie skryptom synchronizacji w `scripts/`. Jeśli nie uruchamiasz lokalnie mikroserwisu ML, PHP automatycznie korzysta z trybu fail-safe i fallbacku SQL.)*
 
+Jeśli korzystasz z ML, uruchom usługę po imporcie katalogu. Przy starcie wybiera ona wektory filmów obecnych w MariaDB. [Instrukcja uruchomienia ML](ml-service/README.md) opisuje również odświeżanie indeksu po wymianie danych. Tryb „Kontekst” w grze wymaga działającego ML.
+
 ### Krok 4: Uruchomienie aplikacji
 Z katalogu głównego repozytorium uruchom wbudowany serwer PHP wskazując katalog `app` jako root:
 
@@ -118,7 +120,7 @@ Kluczowe adresy aplikacji:
 - Film dnia (codzienna gra wektorowa): `http://127.0.0.1:8000/gra.php`
 - Grupy i lobby (FR-06, FR-07, FR-10, FR-13): `http://127.0.0.1:8000/groups.php`
 - Znajomi (FR-05): `http://127.0.0.1:8000/friends.php`
-- Ranking ocen (FR-08) i Moje recenzje: `http://127.0.0.1:8000/ranking.php` · `http://127.0.0.1:8000/my_reviews.php`
+- [Moje recenzje](http://127.0.0.1:8000/my_reviews.php) i [ranking według oceny](http://127.0.0.1:8000/my_reviews.php?sort=rating_desc) (FR-08)
 - Ankieta preferencji (FR-01): `http://127.0.0.1:8000/survey.php`
 - Konto, rejestracja, weryfikacja e-mail, logowanie i reset hasła: `register.php` · `verify_email.php` · `login.php` · `forgot_password.php` · `account.php`
 
@@ -150,7 +152,7 @@ for f in app/*.php app/config/*.php app/templates/*.php app/api/*.php; do php -l
 ## Dokumentacja projektu
 
 ### Architektura, plan i wdrożenie
-- **[Plan działania i architektura (3 sprinty)](docs/PLAN_DZIALANIA.md)** — architektura systemu, aktualny schemat ERD bazy danych (26 tabel), migracje `002–010`, struktura plików i roadmapa.
+- **[Plan działania i architektura (3 sprinty)](docs/PLAN_DZIALANIA.md)** — architektura systemu, aktualny schemat ERD bazy danych (31 tabel), migracje `002–014`, struktura plików i roadmapa.
 - **[Jak korzystać z mikroserwisu ML (API)](docs/ML_API.md)** — poradnik integracji dla PHP/Frontendu (rekomendacje indywidualne, grupowe i gra), tunel SSH, przykłady `curl` i gotowy klient PHP.
 - **[Mikroserwis ML — administracja i wdrożenie](ml-service/README.md)** — instalacja, generowanie wektorów 403D i usługa `systemd`.
 - **[Instrukcje dla agentów AI](AGENTS.md)** — kontrakt techniczny, design system, schemat bazy i zasady bezpieczeństwa.

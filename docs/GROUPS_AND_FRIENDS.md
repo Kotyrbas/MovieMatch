@@ -26,13 +26,17 @@ Każdy pokój otrzymuje kryptograficznie losowy 8-znakowy kod zaproszenia (`invi
 ## 2. Dobieranie grupowe — lista 5 filmów z plakatami (FR‑10)
 
 ### Jak działa algorytm i synchronizacja
+Dobieranie wymaga **co najmniej dwóch aktywnych członków**. Po dołączeniu drugiej osoby pokój automatycznie odblokowuje przyciski. Gdy w grupie zostanie jedna osoba, dotychczasowe propozycje pozostają widoczne.
+
+API zwraca HTTP 400 dla nieznanego trybu lub próby odrzucenia filmu spoza bieżącej listy. Zbyt mała grupa oraz zmiana składu lub wersji pokoju w trakcie doboru skutkują HTTP 409. Serwer zapisuje odrzucenia i nową listę w jednej transakcji po ponownym sprawdzeniu stanu pokoju.
+
 1. Kliknięcie **„Dobierz 5 filmów dla grupy”** (lub **„Dobierz 5 innych filmów”** / **„Losuj 5 z dopasowanych”**) wysyła żądanie `POST app/api/group_match.php` z `group_id`, `csrf_token` i trybem `mode`:
    - `match` — pierwsze dobranie 5 najlepiej dopasowanych filmów dla wszystkich członków pokoju.
    - `next` — zapisuje obecnie wyświetlaną piątkę w `group_rejected_movies` i dobiera kolejne 5 tytułów.
    - `random` — odrzuca bieżącą piątkę i losuje 5 filmów z puli Top 25 najlepszych dopasowań grupowych.
    - `dismiss_one` (wymaga `movie_id`) — odrzuca jeden wskazany film z listy i natychmiast dobiera 1 zastępczy tytuł, utrzymując pełną listę 5 propozycji.
    - `reset` — czyści `group_rejected_movies` dla danej grupy i dobiera świeżą listę 5 filmów od nowa.
-2. Backend (`pick_group_movie()`) odpytuje mikroserwis ML przez `POST /ml/groups/recommend` (algorytm *Blended Average + Least Misery*, szczegóły w [ML_API.md](ML_API.md#34-post-mlgroupsrecommend--rekomendacje-grupowe-sprint-3-fr-10)). Przy niedostępności ML uruchamia się zapasowy fallback SQL (`fetch_fallback_sql_group_recommendations()`).
+2. Backend (`pick_group_movie()`) odpytuje mikroserwis ML przez `POST /ml/groups/recommend` (algorytm *Blended Average + Least Misery*, szczegóły w [ML_API.md](ML_API.md#34-post-mlgroupsrecommend--rekomendacje-grupowe-sprint-3-fr-10)). Gdy ML nie odpowiada lub po sprawdzeniu katalogu brakuje propozycji, PHP uzupełnia listę przez `fetch_fallback_sql_group_recommendations()`. Pomija odrzucone filmy i duplikaty.
 3. Wybrana lista 5 pozycji zapisywana jest w kolumnie `watch_groups.current_movies_json` (migracja [`010_survey_scale_and_group_list.sql`](../database/migrations/010_survey_scale_and_group_list.sql)), a pierwszy element dodatkowo aktualizuje `current_movie_id`, `current_match_percent` i `current_match_reason` (dla podglądu na `groups.php` i pełnej zgodności wstecznej).
 4. Każdy zapis podbija `watch_groups.state_version`. Skrypt `app/js/group-room.js` odpytuje co **2,5 s** (z pauzą w nieaktywnej karcie) `GET app/api/group_state.php?id=...&since_version=...`. Gdy `state_version` się zmieni, lista 5 filmów z plakatami (`aspect-[2/3]`), uczestnicy, prośby i zaproszenia odświeżają się na żywo u wszystkich osób w pokoju.
 

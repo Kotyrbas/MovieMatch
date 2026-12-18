@@ -79,12 +79,13 @@
   }
 
   .app-header {
-    @apply relative z-30 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-2 px-5 pt-2.5
+    @apply relative z-30 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-2 px-3 pt-2.5 sm:px-5
       lg:col-span-2 lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)_auto] lg:gap-0 lg:px-0 lg:pt-0;
   }
 
   .app-header-brand {
     @apply flex h-full items-center lg:border-r lg:border-line/40 lg:px-7;
+    container-type: inline-size;
   }
 
   .brand-link {
@@ -99,6 +100,17 @@
 
   .app-header .brand-link { @apply lg:text-[1.8125rem]; }
   .app-header .brand-icon { @apply lg:size-7; }
+
+  /* Liczba kontrolek zależy od zalogowania i aktywnego motywu sezonowego. */
+  @media (width < 64rem) {
+    @container (width < 12rem) {
+      .app-header .brand-link { @apply gap-1.5 text-lg; }
+    }
+    @container (width < 9.5rem) {
+      .app-header .brand-name { display: none; }
+      .app-header .brand-link { @apply w-11 justify-center; }
+    }
+  }
 
   .app-search {
     @apply relative col-span-2 col-start-1 row-start-2 flex h-11 min-w-0 items-center rounded-xl border
@@ -244,6 +256,8 @@
   .action {
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-center font-semibold leading-6 motion-safe:transition-colors;
   }
+
+  #group-match-controls:disabled button { @apply cursor-not-allowed opacity-50; }
 
   .action-primary {
     color: var(--color-on-accent);
