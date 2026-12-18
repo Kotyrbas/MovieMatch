@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS watch_groups (
     name VARCHAR(80) NOT NULL,
     invite_code VARCHAR(16) NOT NULL,
     is_temporary TINYINT(1) NOT NULL DEFAULT 0,
-    created_by INT NOT NULL,
+    created_by INT DEFAULT NULL,
     current_movie_id INT DEFAULT NULL,
     current_match_percent TINYINT UNSIGNED DEFAULT NULL,
     current_match_reason VARCHAR(255) DEFAULT NULL,
@@ -46,14 +46,14 @@ CREATE TABLE IF NOT EXISTS watch_groups (
     UNIQUE KEY uq_watch_groups_invite_code (invite_code),
     INDEX idx_watch_groups_activity (is_temporary, last_activity_at),
     INDEX idx_watch_groups_creator (created_by),
-    CONSTRAINT fk_wg_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_wg_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_wg_current_movie FOREIGN KEY (current_movie_id) REFERENCES movies(id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_wg_picked_by FOREIGN KEY (current_movie_picked_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Uzupełnienie kolumn, jeśli tabela watch_groups istniała już wcześniej ze starszej wersji schematu
+-- Uzupełnienie kolumn i indeksów, jeśli tabela watch_groups istniała już wcześniej ze starszej wersji schematu
 ALTER TABLE watch_groups
-    ADD COLUMN IF NOT EXISTS invite_code VARCHAR(16) NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS invite_code VARCHAR(16) DEFAULT NULL,
     ADD COLUMN IF NOT EXISTS is_temporary TINYINT(1) NOT NULL DEFAULT 0,
     ADD COLUMN IF NOT EXISTS created_by INT DEFAULT NULL,
     ADD COLUMN IF NOT EXISTS current_movie_id INT DEFAULT NULL,
@@ -63,6 +63,16 @@ ALTER TABLE watch_groups
     ADD COLUMN IF NOT EXISTS current_movie_updated_at TIMESTAMP NULL DEFAULT NULL,
     ADD COLUMN IF NOT EXISTS state_version INT UNSIGNED NOT NULL DEFAULT 1,
     ADD COLUMN IF NOT EXISTS last_activity_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+UPDATE watch_groups
+SET invite_code = UPPER(CONCAT('G', LPAD(HEX(id), 7, '0')))
+WHERE invite_code IS NULL OR invite_code = '';
+
+ALTER TABLE watch_groups
+    MODIFY COLUMN invite_code VARCHAR(16) NOT NULL,
+    ADD UNIQUE INDEX IF NOT EXISTS uq_watch_groups_invite_code (invite_code),
+    ADD INDEX IF NOT EXISTS idx_watch_groups_activity (is_temporary, last_activity_at),
+    ADD INDEX IF NOT EXISTS idx_watch_groups_creator (created_by);
 
 -- 3. Członkowie grupy i rola administratora (FR-07, FR-13)
 CREATE TABLE IF NOT EXISTS group_members (
@@ -78,7 +88,8 @@ CREATE TABLE IF NOT EXISTS group_members (
 
 ALTER TABLE group_members
     ADD COLUMN IF NOT EXISTS role ENUM('admin', 'member') NOT NULL DEFAULT 'member',
-    ADD COLUMN IF NOT EXISTS joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
+    ADD COLUMN IF NOT EXISTS joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ADD INDEX IF NOT EXISTS idx_gm_user (user_id, group_id);
 
 -- 4. Prośby członków grupy (niebędących administratorami) o dodanie innego użytkownika
 CREATE TABLE IF NOT EXISTS group_member_requests (

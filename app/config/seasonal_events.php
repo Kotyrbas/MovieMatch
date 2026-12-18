@@ -27,7 +27,7 @@ function get_active_seasonal_event(?DateTimeInterface $now = null): ?string
     }
 
     // Tryb automatyczny ('auto' lub pusta wartość)
-    $date = $now ?? new DateTimeImmutable('now');
+    $date = $now ?? new DateTimeImmutable('now', new DateTimeZone('Europe/Warsaw'));
     $month = (int) $date->format('n');
     $day = (int) $date->format('j');
 

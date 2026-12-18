@@ -56,6 +56,12 @@ END$$
 
 DELIMITER ;
 
+-- Przeliczenie licznika dla ocen istniejących przed utworzeniem triggerów
+UPDATE users u
+SET rated_movies_count = (
+    SELECT COUNT(*) FROM ratings r WHERE r.user_id = u.id
+);
+
 -- 2. Status początkowej ankiety użytkownika (FR-01 / SCRUM-19)
 CREATE TABLE IF NOT EXISTS user_onboarding_surveys (
     id INT AUTO_INCREMENT PRIMARY KEY,

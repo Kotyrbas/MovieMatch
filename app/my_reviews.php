@@ -47,6 +47,7 @@ $reviewsConfigJson = json_encode(
         'csrfToken' => csrf_token(),
         'initialSort' => $sort,
         'onlyWithText' => $onlyWithText,
+        'loadError' => $loadError,
         'reviews' => $reviews,
     ],
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP
@@ -201,7 +202,7 @@ require __DIR__ . '/templates/header.php';
         <?php endforeach; ?>
       </ul>
 
-      <section id="my-reviews-empty" aria-labelledby="my-reviews-empty-title" class="card-surface mt-4 rounded-2xl p-6 text-center sm:p-8"<?= $visibleReviews !== [] ? ' hidden' : '' ?>>
+      <section id="my-reviews-empty" aria-labelledby="my-reviews-empty-title" class="card-surface mt-4 rounded-2xl p-6 text-center sm:p-8"<?= ($visibleReviews !== [] || $loadError !== null) ? ' hidden' : '' ?>>
         <svg class="icon mx-auto size-10 text-accent" aria-hidden="true"><use href="#icon-star"/></svg>
         <h2 id="my-reviews-empty-title" class="mt-3 text-xl font-bold">
           <?= e($onlyWithText && $totalCount > 0 ? tr('Brak recenzji z opisem', 'No reviews with text') : tr('Nie masz jeszcze żadnych recenzji', 'You have no reviews yet')) ?>

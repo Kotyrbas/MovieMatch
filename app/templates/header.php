@@ -247,23 +247,25 @@ track_user_activity_cookie(
     <?php endif; ?>
 
     <nav id="<?= e($navPrefix) ?>-profile" popover aria-label="<?= e(tr('Menu profilu', 'Profile menu')) ?>" class="app-menu-panel app-profile-popover app-profile-pointer">
-      <?php if ($user !== null): ?>
-        <div class="border-b border-line px-3 py-2">
-          <p class="text-xs text-muted"><?= e(tr('Zalogowano jako', 'Signed in as')) ?></p>
-          <p class="font-semibold text-ink wrap-anywhere"><?= e($user['username']) ?></p>
-        </div>
-        <div class="pt-1">
-          <a href="profile.php" class="panel-action"<?= $activeNav === 'profile' ? ' aria-current="page"' : '' ?>><?= e(tr('Mój profil', 'My profile')) ?></a>
-          <a href="my_reviews.php" class="panel-action"<?= $activeNav === 'reviews' ? ' aria-current="page"' : '' ?>><?= e(tr('Moje recenzje', 'My reviews')) ?></a>
-          <form action="logout.php" method="post" class="mt-1 border-t border-line pt-1">
-            <?= csrf_field() ?>
-            <button type="submit" class="panel-action"><?= e(tr('Wyloguj się', 'Sign out')) ?></button>
-          </form>
-        </div>
-      <?php else: ?>
-        <a href="login.php" class="panel-action"><?= e(tr('Zaloguj się', 'Sign in')) ?></a>
-        <a href="register.php" class="panel-action"><?= e(tr('Zarejestruj się', 'Sign up')) ?></a>
-      <?php endif; ?>
+      <div class="max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain rounded-[inherit] p-2">
+        <?php if ($user !== null): ?>
+          <div class="border-b border-line px-3 py-2">
+            <p class="text-xs text-muted"><?= e(tr('Zalogowano jako', 'Signed in as')) ?></p>
+            <p class="font-semibold text-ink wrap-anywhere"><?= e($user['username']) ?></p>
+          </div>
+          <div class="pt-1">
+            <a href="profile.php" class="panel-action"<?= $activeNav === 'profile' ? ' aria-current="page"' : '' ?>><?= e(tr('Mój profil', 'My profile')) ?></a>
+            <a href="my_reviews.php" class="panel-action"<?= $activeNav === 'reviews' ? ' aria-current="page"' : '' ?>><?= e(tr('Moje recenzje', 'My reviews')) ?></a>
+            <form action="logout.php" method="post" class="mt-1 border-t border-line pt-1">
+              <?= csrf_field() ?>
+              <button type="submit" class="panel-action"><?= e(tr('Wyloguj się', 'Sign out')) ?></button>
+            </form>
+          </div>
+        <?php else: ?>
+          <a href="login.php" class="panel-action"><?= e(tr('Zaloguj się', 'Sign in')) ?></a>
+          <a href="register.php" class="panel-action"><?= e(tr('Zarejestruj się', 'Sign up')) ?></a>
+        <?php endif; ?>
+      </div>
     </nav>
   </header>
 

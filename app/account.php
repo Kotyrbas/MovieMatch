@@ -5,6 +5,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/movies_repository.php';
 require_once __DIR__ . '/config/profile_repository.php';
+require_once __DIR__ . '/config/rate_limiter.php';
 
 start_session();
 $user = require_login('account.php');
@@ -40,6 +41,7 @@ try {
         if ($action === 'delete_account') {
             $openDeleteDialog = true;
             $password = isset($_POST['password']) && is_string($_POST['password']) ? $_POST['password'] : '';
+            $deleteLimitKey = (string) $user['id'];
 
             if (!verify_csrf($csrf)) {
                 $deleteError = tr(
@@ -49,40 +51,60 @@ try {
                 if (wants_json()) {
                     json_response(['ok' => false, 'error' => $deleteError], 403);
                 }
-            } elseif ($password === '') {
-                $deleteError = tr(
-                    'Wpisz swoje obecne hasło, aby potwierdzić usunięcie konta.',
-                    'Enter your current password to confirm account deletion.'
-                );
-                if (wants_json()) {
-                    json_response(['ok' => false, 'error' => $deleteError], 422);
-                }
-            } elseif (!password_verify($password, $account['password_hash'])) {
-                $deleteError = tr(
-                    'Nieprawidłowe hasło. Konto nie zostało usunięte.',
-                    'Incorrect password. Your account was not deleted.'
-                );
-                if (wants_json()) {
-                    json_response(['ok' => false, 'error' => $deleteError], 422);
-                }
             } else {
-                delete_user_account($pdo, $user['id']);
-                logout_user();
-                start_session();
-                set_flash(
-                    'logout_notice',
-                    tr(
-                        'Twoje konto oraz wszystkie powiązane dane (oceny, ankieta i profil rekomendacji) zostały trwale usunięte.',
-                        'Your account and all associated data (ratings, survey, and recommendation profile) have been permanently deleted.'
-                    )
-                );
+                $deleteLimit = rate_limit_check('delete_account', $deleteLimitKey, 5, 900);
+                if (!$deleteLimit['allowed']) {
+                    http_response_code(429);
+                    header('Retry-After: ' . $deleteLimit['retry_after']);
+                    $deleteError = tr(
+                        'Zbyt wiele nieudanych prób potwierdzenia hasła. Spróbuj ponownie za :time.',
+                        'Too many failed password confirmation attempts. Please try again in :time.',
+                        ['time' => format_retry_after_pl($deleteLimit['retry_after'])]
+                    );
+                    if (wants_json()) {
+                        json_response(['ok' => false, 'error' => $deleteError], 429);
+                    }
+                } elseif ($password === '') {
+                    $deleteError = tr(
+                        'Wpisz swoje obecne hasło, aby potwierdzić usunięcie konta.',
+                        'Enter your current password to confirm account deletion.'
+                    );
+                    if (wants_json()) {
+                        json_response(['ok' => false, 'error' => $deleteError], 422);
+                    }
+                } elseif (!password_verify($password, $account['password_hash'])) {
+                    rate_limit_hit('delete_account', $deleteLimitKey, 5, 900);
+                    $deleteError = tr(
+                        'Nieprawidłowe hasło. Konto nie zostało usunięte.',
+                        'Incorrect password. Your account was not deleted.'
+                    );
+                    if (wants_json()) {
+                        json_response(['ok' => false, 'error' => $deleteError], 422);
+                    }
+                } else {
+                    $avatarPathToDelete = is_array($profileSummary) && isset($profileSummary['avatar_path']) && is_string($profileSummary['avatar_path'])
+                        ? $profileSummary['avatar_path']
+                        : null;
+                    delete_user_account($pdo, $user['id']);
+                    delete_avatar_file($avatarPathToDelete);
+                    rate_limit_clear('delete_account', $deleteLimitKey);
+                    logout_user();
+                    start_session();
+                    set_flash(
+                        'logout_notice',
+                        tr(
+                            'Twoje konto oraz wszystkie powiązane dane (oceny, ankieta i profil rekomendacji) zostały trwale usunięte.',
+                            'Your account and all associated data (ratings, survey, and recommendation profile) have been permanently deleted.'
+                        )
+                    );
 
-                if (wants_json()) {
-                    json_response(['ok' => true, 'redirect' => 'login.php']);
+                    if (wants_json()) {
+                        json_response(['ok' => true, 'redirect' => 'login.php']);
+                    }
+
+                    header('Location: login.php');
+                    exit;
                 }
-
-                header('Location: login.php');
-                exit;
             }
         }
     }

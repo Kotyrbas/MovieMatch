@@ -51,11 +51,24 @@
   const statusEl = document.querySelector("#recommendation-status");
   const errorEl = document.querySelector("#recommendation-action-error");
 
+  const ratingFormat = new Intl.NumberFormat("pl-PL", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+  const savedRatings = new Map();
+
   let items = [];
   let rejectedCount = 0;
   let visibleCount = persistVisible ? readSavedVisibleCount() : pageSize;
   let busy = false;
   let lastDismissed = null;
+
+  function parseUserRating(rawRating) {
+    if (rawRating === null || rawRating === undefined || rawRating === "") return null;
+    const numeric = Number(rawRating);
+    if (!Number.isFinite(numeric) || numeric < 1 || numeric > 10) return null;
+    return numeric;
+  }
 
   function readSavedVisibleCount() {
     try {
@@ -103,6 +116,17 @@
           ? tr(":pct% dopasowania", ":pct% match", { pct: raw.match_percent })
           : "");
 
+    const sessionRating = savedRatings.get(id) ?? null;
+    const apiRating = parseUserRating(raw.user_rating);
+    const userRating = sessionRating ? sessionRating.rating : apiRating;
+    const formattedUserRating = sessionRating
+      ? sessionRating.formattedRating
+      : (userRating !== null
+        ? (typeof raw.formatted_user_rating === "string" && raw.formatted_user_rating
+          ? raw.formatted_user_rating
+          : ratingFormat.format(userRating))
+        : null);
+
     return {
       id,
       title: String(raw.title ?? ""),
@@ -112,6 +136,8 @@
       poster: typeof raw.poster === "string" && raw.poster ? raw.poster : null,
       detailsUrl: sanitizeLocalUrl(raw.details_url, id),
       inWatchlist: Boolean(raw.in_watchlist),
+      user_rating: userRating,
+      formatted_user_rating: formattedUserRating,
     };
   }
 
@@ -186,7 +212,10 @@
     const metaEl = card.querySelector("[data-rec-meta]");
     const reasonEl = card.querySelector("[data-rec-reason]");
     const detailsLink = card.querySelector("[data-rec-details]");
+    const ratingRow = card.querySelector("[data-card-rating-row]");
+    const ratingValue = card.querySelector("[data-card-rating-value]");
     const quickRateBtn = card.querySelector("[data-quick-rate-btn]");
+    const quickRateLabel = quickRateBtn?.querySelector("[data-quick-rate-label]");
 
     card.dataset.movieCardId = String(item.id);
     posterLink.href = item.detailsUrl;
@@ -195,11 +224,37 @@
     detailsLink.href = item.detailsUrl;
     detailsLink.setAttribute("aria-label", tr("Pokaż film: :title", "View movie: :title", { title: item.title }));
 
+    const sessionEntry = savedRatings.get(item.id) ?? null;
+    const savedNumeric = sessionEntry ? sessionEntry.rating : parseUserRating(item.user_rating);
+    const savedFormatted = sessionEntry
+      ? sessionEntry.formattedRating
+      : (savedNumeric !== null
+        ? (typeof item.formatted_user_rating === "string" && item.formatted_user_rating
+          ? item.formatted_user_rating
+          : ratingFormat.format(savedNumeric))
+        : null);
+
+    if (savedNumeric !== null && savedFormatted !== null && ratingRow && ratingValue) {
+      ratingValue.textContent = `${savedFormatted} / 10`;
+      ratingRow.hidden = false;
+    }
+
     if (quickRateBtn) {
       quickRateBtn.dataset.movieId = String(item.id);
       quickRateBtn.dataset.movieTitle = item.title;
-      quickRateBtn.dataset.userRating = "";
-      quickRateBtn.setAttribute("aria-label", tr("Oceń film: :title", "Rate movie: :title", { title: item.title }));
+      if (savedNumeric !== null) {
+        quickRateBtn.dataset.userRating = savedNumeric.toFixed(1);
+        if (quickRateLabel) {
+          quickRateLabel.textContent = tr("Zmień ocenę", "Edit rating");
+        }
+        quickRateBtn.setAttribute("aria-label", tr("Zmień ocenę filmu: :title", "Edit rating for: :title", { title: item.title }));
+      } else {
+        quickRateBtn.dataset.userRating = "";
+        if (quickRateLabel) {
+          quickRateLabel.textContent = tr("Oceń film", "Rate movie");
+        }
+        quickRateBtn.setAttribute("aria-label", tr("Oceń film: :title", "Rate movie: :title", { title: item.title }));
+      }
     }
 
     if (item.match) {
@@ -466,6 +521,26 @@
   resetHeaderBtn?.addEventListener("click", handleReset);
   resetStateBtn.addEventListener("click", handleReset);
   retryBtn.addEventListener("click", () => loadRecommendations());
+
+  window.addEventListener("moviematch:rating-saved", (event) => {
+    const detail = event?.detail;
+    if (!detail) return;
+    const movieId = Number.parseInt(String(detail.movieId ?? ""), 10);
+    const rating = parseUserRating(detail.rating);
+    if (!Number.isInteger(movieId) || movieId <= 0 || rating === null) return;
+
+    const formattedRating = typeof detail.formattedRating === "string" && detail.formattedRating
+      ? detail.formattedRating
+      : ratingFormat.format(rating);
+
+    savedRatings.set(movieId, { rating, formattedRating });
+    for (const item of items) {
+      if (item.id === movieId) {
+        item.user_rating = rating;
+        item.formatted_user_rating = formattedRating;
+      }
+    }
+  });
 
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) {

@@ -5,7 +5,7 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/auth.php';
 require_once __DIR__ . '/../config/notifications_repository.php';
 
-start_session();
+start_session(false);
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
     json_response(['ok' => false, 'error' => tr('Metoda niedozwolona. Użyj żądania GET.', 'Method not allowed. Use a GET request.')], 405);

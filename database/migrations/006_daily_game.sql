@@ -1,8 +1,9 @@
 -- MovieMatch — Migracja 006: Codzienna gra kontekstowa „Film dnia” (Contextle)
 -- Dodaje wyłącznie 3 nowe, niezależne tabele — BEZ zmian w istniejących tabelach projektu.
--- Kompatybilne z MariaDB 10.4+ / MySQL 8.0+ (InnoDB, utf8mb4_unicode_ci).
-
-USE moviematch;
+-- Wymaga MariaDB 10.6+ (InnoDB, utf8mb4_unicode_ci).
+--
+-- Uruchomienie:
+--   mariadb -u moviematch_user -p moviematch < database/migrations/006_daily_game.sql
 
 CREATE TABLE IF NOT EXISTS daily_game_puzzles (
     puzzle_date DATE NOT NULL PRIMARY KEY,

@@ -26,12 +26,17 @@
     }
   }
 
+  let lastDisableEffects = null;
+
   function applySettings(settings, persist = true) {
     const clean = {
       theme: VALID_THEMES.has(settings.theme) ? settings.theme : "dark",
       colorblind: VALID_COLORBLIND.has(settings.colorblind) ? settings.colorblind : "none",
       disableEffects: Boolean(settings.disableEffects),
     };
+
+    const disableEffectsChanged = lastDisableEffects !== null && lastDisableEffects !== clean.disableEffects;
+    lastDisableEffects = clean.disableEffects;
 
     const root = document.documentElement;
     root.dataset.theme = clean.theme;
@@ -46,24 +51,36 @@
     if (persist) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
-        // Synchronizacja z nakładkami sezonowymi z innych branchy (np. Swiateczny_UI)
-        localStorage.setItem("mm_seasonal_fx", clean.disableEffects ? "off" : "on");
+        // Synchronizacja z nakładkami sezonowymi: zapisuj "off" przy wyłączeniu efektów,
+        // a przy ponownym włączeniu usuń blokadę zamiast nadpisywać ręczny przełącznik lub prefers-reduced-motion.
+        if (clean.disableEffects) {
+          localStorage.setItem("mm_seasonal_fx", "off");
+        } else if (disableEffectsChanged) {
+          localStorage.removeItem("mm_seasonal_fx");
+        }
       } catch {
         // ignore storage errors
       }
     }
 
-    // Jeśli aktywny jest canvas śniegu z nakładki świątecznej, zatrzymaj/ukryj go natychmiast
-    const snowCanvas = document.getElementById("seasonal-snow-canvas");
-    if (snowCanvas) {
-      snowCanvas.hidden = clean.disableEffects;
-    }
-    const garland = document.querySelector("[data-seasonal-garland]");
-    if (garland) {
-      garland.hidden = clean.disableEffects;
+    // Jeśli wyłączono efekty wizualne, natychmiast ukryj warstwę śniegu i girlandę;
+    // ich ponowne pokazanie obsługuje seasonal-effects.js zgodnie z mm_seasonal_fx i prefers-reduced-motion.
+    if (clean.disableEffects) {
+      const snowCanvas = document.getElementById("seasonal-snow-canvas");
+      if (snowCanvas) {
+        snowCanvas.hidden = true;
+      }
+      const garland = document.querySelector("[data-seasonal-garland]");
+      if (garland) {
+        garland.hidden = true;
+      }
     }
 
-    window.dispatchEvent(new CustomEvent("moviematch:browser-settings-changed", { detail: clean }));
+    window.dispatchEvent(
+      new CustomEvent("moviematch:browser-settings-changed", {
+        detail: { ...clean, disableEffectsChanged },
+      })
+    );
     return clean;
   }
 
@@ -111,6 +128,7 @@
   for (const opener of document.querySelectorAll("[data-open-browser-settings]")) {
     opener.addEventListener("click", () => {
       current = loadSettings();
+      lastDisableEffects = current.disableEffects;
       syncForm(current);
       showStatus("");
       // Zamknij ewentualny otwarty popover (np. menu profilu / Więcej)
@@ -134,7 +152,14 @@
   }
 
   dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) {
+    if (event.target !== dialog) return;
+    const bounds = dialog.getBoundingClientRect();
+    if (
+      event.clientX < bounds.left ||
+      event.clientX > bounds.right ||
+      event.clientY < bounds.top ||
+      event.clientY > bounds.bottom
+    ) {
       dialog.close();
     }
   });

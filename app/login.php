@@ -20,6 +20,9 @@ if ($existingUser !== null) {
     try {
         $pdo = get_db();
         if (!is_onboarding_completed($pdo, $existingUser['id'])) {
+            if ($nextTarget !== '' && $nextTarget !== 'index.php') {
+                $_SESSION['onboarding_next'] = $nextTarget;
+            }
             $redirectTarget = 'survey.php';
         }
     } catch (PDOException $exception) {
@@ -73,14 +76,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } else {
         $clientIp = get_client_ip();
-        $loginKey = $clientIp . '|' . utf8_strtolower($identifier);
+        $normalizedIdentifier = utf8_strtolower($identifier);
+        $loginKey = $clientIp . '|' . $normalizedIdentifier;
         $ipLimit = rate_limit_check('login_ip', $clientIp, 20, 900);
-        $accountLimit = $identifier !== ''
+        $accountLimit = $normalizedIdentifier !== ''
             ? rate_limit_check('login_account', $loginKey, 5, 900)
             : ['allowed' => true, 'retry_after' => 0];
+        $accountGlobalLimit = $normalizedIdentifier !== ''
+            ? rate_limit_check('login_account_global', $normalizedIdentifier, 15, 900)
+            : ['allowed' => true, 'retry_after' => 0];
 
-        if (!$ipLimit['allowed'] || !$accountLimit['allowed']) {
-            $retryAfter = max($ipLimit['retry_after'], $accountLimit['retry_after']);
+        if (!$ipLimit['allowed'] || !$accountLimit['allowed'] || !$accountGlobalLimit['allowed']) {
+            $retryAfter = max($ipLimit['retry_after'], $accountLimit['retry_after'], $accountGlobalLimit['retry_after']);
+            http_response_code(429);
             header('Retry-After: ' . $retryAfter);
             $statusMessage = tr(
                 'Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za :time.',
@@ -147,13 +155,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     if ($isValidCredentials) {
                         rate_limit_clear('login_account', $loginKey);
+                        if ($normalizedIdentifier !== '') {
+                            rate_limit_clear('login_account_global', $normalizedIdentifier);
+                        }
                         $userId = (int) $user['id'];
 
                         // Egzekwowanie weryfikacji adresu e-mail (również dla starych, niezweryfikowanych kont)
                         if (users_has_email_verification_columns($pdo)) {
                             $verState = fetch_user_verification_state($pdo, $userId);
                             if ($verState !== null && !$verState['is_verified']) {
-                                set_pending_verification_user($userId, $nextTarget);
+                                set_pending_verification_user($userId, $nextTarget, true);
 
                                 if (!$verState['has_active_code']) {
                                     $issue = issue_email_verification_code($pdo, $userId, false);
@@ -194,6 +205,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $redirectTarget = $nextTarget;
                         try {
                             if (!is_onboarding_completed($pdo, $userId)) {
+                                if ($nextTarget !== '' && $nextTarget !== 'index.php') {
+                                    $_SESSION['onboarding_next'] = $nextTarget;
+                                }
                                 $redirectTarget = 'survey.php';
                             }
                         } catch (PDOException $onboardingError) {
@@ -214,6 +228,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Zlicz nieudaną próbę w rate limiterze
                     rate_limit_hit('login_ip', $clientIp, 20, 900);
                     rate_limit_hit('login_account', $loginKey, 5, 900);
+                    if ($normalizedIdentifier !== '') {
+                        rate_limit_hit('login_account_global', $normalizedIdentifier, 15, 900);
+                    }
 
                     // Ogólny komunikat — nie zdradzamy, czy konto istnieje.
                     $statusMessage = tr('Nieprawidłowy login lub hasło.', 'Invalid login or password.');
